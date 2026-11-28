@@ -1,574 +1,502 @@
-# TinkerRogue Codebase Design Review
+# Codebase Design Review: Prioritized Plan
 
-**Date:** 2026-11-06 · **Commit reviewed:** `d99ffdd` (main) · **No code was changed by this review.**
+**Date:** 2026-11-28 · **Evidence from the design review of** commit `d99ffdd` (2026-11-06), merged into Appendix C
 
-## How to read this document
+This document is the plan and its evidence in one file. Sections 1 to 7 are the plan. Appendix A defines every bug ID. Appendix B lists what each `§N` section covers. Appendix C is the evidence, package by package: `file:line` citations, the recommended owner for each duplicated fact, the per-package dead-code lists, and effort and risk notes. Read Appendix C only when doing an item, and prune an item's evidence when the item is finished, so the file shrinks as the work does.
 
-- **Scope.** All shipped game code: 76 packages, about 55,000 non-test lines. `tools/`, `testing/` and `*_test.go` files were not reviewed. Earlier tech-debt documents were deliberately not read.
-- **Method.** Every non-test file in scope was read in full, package by package. `go build ./...` and `go vet ./...` were run and are clean. Nothing else was executed, so **every bug in this document comes from tracing code, not from reproducing it in a running game.** The most consequential claims were re-read against the source a second time; section 6 marks which.
-- **Lenses.** Internal design (duplication, sources of truth, abstraction level, coupling, complexity), game architecture (simulation vs presentation, data-driven content, determinism, save safety, ECS discipline), and mechanics that overlap or contradict each other. Probable bugs, dead code and design-related performance issues are reported separately inside each package section.
-- **Detail level.** Findings and direction. Each finding gives evidence (`file:line`), the problem, what to do, and rough effort (S/M/L) and risk. Detailed designs are left for the session that does the work.
-- **Tests.** Not reviewed and not recommended. "No tests" appears only as a risk note on a refactor.
-- **Structure.** Sections 1 to 8 are the synthesis: summary, verdicts, themes, target layout, decisions, bug index, roadmap, guardrails. Sections 9 to 20 are the detailed findings, one section per layer ("slice") and one subsection per package. Start with sections 1, 5 and 7; use the rest as reference when you work on a package.
+It replaces two earlier documents, both deleted on 2026-11-28: the full design review (4,368 lines; its synthesis sections 1 to 9 are superseded by Sections 1 to 7 here, and its evidence sections 10 to 20 are Appendix C unchanged), and an action plan (2026-11-08) that transcribed the review into about 170 equal-weight checkboxes with the instruction "work top to bottom"; its items are all here, re-ordered into tiers.
+
+**State of the tree when this was written.** HEAD is `8ab5495`. The only changes since the reviewed commit are documents, so every finding in the review still describes the current code. `go build ./...`, `go vet ./...` and `go test ./...` pass. Spot-checked on HEAD: `campaign/overworld/victory` is imported by nothing; `SquadDeploymentMode` is registered and never transitioned to; `HandleFlee` has no callers; 57 `Queries.ECSManager` reach-throughs in `gui/`; 56 references to `CombatQueryCache`; six gamedata files are still loaded by hand outside `templates`; the combat simulator has its own `RunBattle` loop and target picker; the turn sequence lives in `gui/guicombat/combat_turn_flow.go`; 91 files are not gofmt-clean; `staticcheck.conf` does not exist.
 
 ---
 
-## 1. Summary
+## 1. How this plan is organized, and why
 
-The codebase is in better shape at the bottom than at the top. The ECS foundations, the squad query layer, the damage formula, the save envelope, the `Loader[T]` data pipeline and the input `ActionMap` are sound and should be left alone. The problems concentrate in four places, and they explain most of the individual findings:
+Three themes in the review's findings cause most of the bugs and all of the extensibility problems: the game's control flow lives in GUI mode hooks (§3.1), the same fact is stored in more than one place (§3.2), and rules are enforced by whoever calls first, usually the GUI (§3.3). Design value is therefore concentrated in fewer than twenty items, and this plan schedules those first. Four judgments shape the rest.
 
-1. **The game's control flow lives in GUI mode hooks.** The combat turn loop, combat teardown, raid progression, commander recruitment and map regeneration are driven from `gui/` (`Enter`, `Exit`, click handlers). The simulation cannot run a battle or a raid without the GUI, the combat simulator re-implements its own loop, and several lifecycle bugs follow directly from it (a battle that ends mid-animation skips combat exit; a raid battle returns to the wrong screen after the first End Turn; the last raid floor never ends the raid).
+1. **Fixing a copy before deleting it is double work.** About a third of the review's small bug fixes patch code that a later owner change removes (the roster index, the spawning slot table, the AoE geometry in `visual/graphics`, the combat balance loader). Those bugs are fixed *by* the owner change here, not before it.
 
-2. **The same fact is stored in two or more places.** Movement speed and attack range, unit availability in the roster, kills in an attack, garrison membership, artifact equip state, the squad spellbook, walkability, screen and map dimensions, faction identity, the overworld turn counter. Each has a traced drift path. This is the single largest source of the bugs in section 6, and it is the thing the project's own ECS rules ("query-based, don't cache relationships") are meant to prevent.
+2. **Package moves are churn unless they remove a wrong-way import.** The review proposes removing about 16 packages (§4). Only the moves that fix a dependency pointing the wrong way (§3.12), or that remove setter injection across a split, change how easy the code is to work in. The rest wait until the area is being changed for another reason.
 
-3. **Rules are enforced by whoever calls first, usually the GUI.** Spell casting (action cost, valid targets, AoE area), artifact activation, perk unlock gating, zone of control, node placement and unit placement are checked in click handlers, while the system functions they call accept anything. The planned AI spell casting would have to copy those rules.
+3. **Refactoring needs a safety net.** The review did not look at tests. Most of the design work rewrites code in packages with no tests (`roster`, `combatstate`, `spells`, every `gui/*`). The repo's own history shows the right habit (`b88cfd4` added a worldmapcore/worldgen test net before `981b97e` encapsulated `GameMap`). This plan makes that habit a rule and makes the combat simulator a test target.
 
-4. **A noticeable share of the code is unreachable or inert.** A whole overworld win/lose package nothing imports, a squad deployment mode nothing transitions to, a 985-line garrison map generator only the debug menu can run, an undo system with no key binding, three render caches that cache nothing, six GUI panels that are never created, and many write-only fields. The six largest items alone are about 2,600 lines (section 3.8). Dead code that looks live is what makes the rest hard to trust.
+4. **Gameplay and visual bugs with no design consequence are a separate backlog.** Mixing them into design changes makes the design diffs hard to review.
 
-Two further themes matter for stability rather than structure: **save/load silently loses four pieces of state** (equipped perks, unassigned roster units, raid garrison data, the raid's player ID) and leaves the roster unusable after a load, and **game data is loaded through three different conventions with five failure policies**, so a broken file may stop the game, warn, or be silently replaced by code defaults.
+**The tiers.**
+- **Tier 1, critical path (Section 3):** ordered. Seventeen items of varying size. Each names the bugs it removes and what it unblocks.
+- **Tier 2, when touching the area (Section 4):** grouped by area. Do the item in the same change as the next feature or fix in that area. Never schedule it on its own.
+- **Tier 3, bug backlog (Section 5):** defects with no design consequence. Fix any time, in any order.
+- **Deferred (Section 6):** things the review schedules that this plan does not, with the reason.
 
-On package structure: the tree is over-split in three areas (ten overworld sub-packages that share one data kernel, seven combat packages, five combat-GUI packages) and has a handful of dependencies pointing the wrong way (`world → visual`, `tactical → campaign`, `mind ↔ campaign`, `setup → testing`). Section 4 proposes a layout that removes about 16 packages without adding files.
-
-**Verdict counts (76 packages):** 15 healthy, 49 need attention, 9 need significant rework, 3 should not exist as packages.
-
----
-
-## 2. Package verdicts
-
-Lines are non-test lines. "Main issue" is the one thing to know; details are in the linked section.
-
-### Core, setup, data, world (sections 10 and 11)
-
-| Package | Lines | Verdict | Main issue |
-|---|---:|---|---|
-| `core/common` | 893 | Needs attention | Speed/range stored twice; shared RNG never seeded; `WorldTags` string registry is write-mostly |
-| `core/coords` | 354 | Needs attention | Two screen-config singletons built before JSON loads, so display settings in JSON are dead knobs |
-| `core/config` | 133 | Needs attention (small) | Hand-copied mirror of `templates.GameConfig`, synced by a 17-argument positional setter |
-| `game_main` | 422 | Needs attention | Three setup paths repeat each other; a failed load leaves a half-built world |
-| `setup/gamesetup` | 1,189 | Needs attention | `initial_squads.go` is five copies of one function; data loading split over three places |
-| `setup/savesystem` | 371 | Healthy | Unmapped IDs silently become 0, which hides the chunk bugs |
-| `setup/savesystem/chunks` | 1,724 | Needs attention | Hand-mirrored DTOs and factories; four pieces of state lost on save/load |
-| `templates` | 2,383 | Needs attention | Loads 16 of 24 data files; uneven validation; carries an entity factory |
-| `world/worldmapcore` | 651 | Needs attention | Walkability has three stores; `Tile` carries presentation state |
-| `world/worldgen` | 1,790 | Needs attention | Mapgen config defined three times; generators reseed the global RNG |
-| `world/garrisongen` | 1,345 | Needs significant rework | Tile generator (985 lines) is debug-only and unrelated to the raid it is named for |
-| `world/garrisongen/roomtypes` | 38 | Healthy | Exists only to break one import cycle |
-
-### Tactical (sections 12, 13, 14)
-
-| Package | Lines | Verdict | Main issue |
-|---|---:|---|---|
-| `tactical/squads/squadcore` | 1,418 | Needs attention | Three diverging unit/squad construction paths; placement validated four ways |
-| `tactical/squads/roster` | 398 | Needs significant rework | Three derived structures that drift from the ECS; broken after load |
-| `tactical/squads/squadcommands` | 1,142 | Needs attention | `MoveSquadCommand` is a combat command; commands re-implement squadcore rules |
-| `tactical/squads/squadservices` | 329 | Needs attention | Stateless wrappers; dissolve into `roster` |
-| `tactical/squads/unitdefs` | 251 | Needs attention | `UnitTemplate` mixes definition and placement and stores attributes twice |
-| `tactical/squads/unitprogression` | 156 | Healthy | |
-| `tactical/commander` | 437 | Needs attention | Overworld package filed under `tactical/`; duplicate turn counter |
-| `tactical/combat/combattypes` | 278 | Healthy | `AttackEvent` duplicates `DamageRecord` |
-| `tactical/combat/combatstate` | 601 | Needs attention | Action state is a separate entity reached through a threaded cache; one ECS view leaks per combat |
-| `tactical/combat/combatmath` | 744 | Needs attention | Balance config fails silently; "math" package mutates HP |
-| `tactical/combat/combatcore` | 881 | Needs attention | Kill bookkeeping disagrees with the damage record |
-| `tactical/combat/battlelog` | 760 | Needs attention | Two unrelated jobs; recorder lifecycle driven by the GUI |
-| `tactical/combat/combatdisposal` | 41 | Should not exist | One function whose extra steps are redundant |
-| `tactical/combat/combatservices` | 817 | Needs attention | Turn loop is not here; nine dead methods; duplicated teardown |
-| `tactical/powers/perks` | 1,995 | Needs significant rework | State lifecycle only: per-round state is wiped right after it is set |
-| `tactical/powers/artifacts` | 1,280 | Needs attention | Equip state stored twice; charges keyed by behavior name, outside ECS |
-| `tactical/powers/effects` | 316 | Needs attention | Mutates base stats and undoes by inverse arithmetic with clamping |
-| `tactical/powers/spells` | 376 | Needs attention | Spellbook is a stale snapshot; spell damage bypasses the combat path |
-| `tactical/powers/powercore` | 270 | Healthy | Partly ceremonial (one-publisher event bus) |
-| `tactical/powers/progression` | 189 | Healthy | |
-
-### Mind and campaign (sections 15 and 16)
-
-| Package | Lines | Verdict | Main issue |
-|---|---:|---|---|
-| `mind/ai` | 715 | Needs attention | Four evaluator caches (one broken by `Reset`); animation queue inside the AI |
-| `mind/behavior` | 1,226 | Needs attention | Threat data is only populated because a GUI object registers factions |
-| `mind/evaluation` | 465 | Needs attention | Unit power implemented twice with different results |
-| `mind/combatlifecycle` | 788 | Needs attention | Tactical infrastructure filed under `mind`; casualty count cannot work |
-| `mind/encounter` | 1,050 | Needs significant rework | Three responsibilities; much of it dead; no rollback on failed start |
-| `mind/spawning` | 423 | Needs attention | Silently drops units; one of three copies of "build a random squad" |
-| `campaign/overworld/core` | 1,177 | Needs attention | Grab-bag kernel; four faction identities; write-only fields |
-| `campaign/overworld/ids` | 53 | Healthy | |
-| `campaign/overworld/node` | 272 | Healthy | |
-| `campaign/overworld/threat` | 290 | Needs attention | Evolution behavior hardcoded per type behind a data flag |
-| `campaign/overworld/influence` | 297 | Healthy | One latent nil dereference |
-| `campaign/overworld/faction` | 512 | Needs attention | Three threat-spawn paths with three rule sets; several inert mechanics |
-| `campaign/overworld/garrison` | 323 | Needs attention | Membership stored on both node and squad; lockout bug |
-| `campaign/overworld/tick` | 113 | Healthy | Duplicate counter; stale comments |
-| `campaign/overworld/victory` | 191 | Should not exist as is | Imported by nothing; wire it or delete it |
-| `campaign/overworld/overworldlog` | 393 | Needs attention | Summaries depend on event data nobody supplies |
-| `campaign/raid` | 1,730 | Needs significant rework | End-of-run state machine only; the rest is sound |
-
-### GUI, visual, input (sections 17 to 20)
-
-| Package | Lines | Verdict | Main issue |
-|---|---:|---|---|
-| `gui/framework` | 2,388 | Needs attention | No input gating for dialogs or pointer-over-UI; panel registry half dead; shared `SquadInfoCache` |
-| `gui/builders` | 2,104 | Needs attention | Four ways to build a panel; one silently returns nil for six live panels |
-| `gui/widgetresources` | 507 | Needs attention | Background cache has no effect; load errors swallowed |
-| `gui/widgets` | 408 | Needs significant rework | About 300 lines of cache wrappers that are inert or wrong |
-| `gui/specs` | 290 | Healthy, needs pruning | 26 unused constants |
-| `gui/guisquads` | 3,928 | Needs significant rework | Unreachable mode and undo; list-refresh helper scrambles layouts; heavy copy-paste |
-| `gui/guiprogression` | 572 | Healthy | The cleanest mode; use it as the model |
-| `gui/guiunitview` | 195 | Needs attention | ESC is dead; ungated XP button with a clock-seeded RNG |
-| `gui/guiinspect` | 182 | Healthy | |
-| `gui/guiartifacts` | 329 | Needs attention | GUI builds the artifact execution context and validates targets |
-| `gui/guispells` | 533 | Needs attention | Spell rules live only here; buffs can only target enemies |
-| `gui/guistartmenu` | 105 | Healthy | |
-| `gui/guicombat` | 1,114 | Needs significant rework | Turn loop and teardown driven from mode hooks |
-| `gui/guicombat/combatbase` | 262 | Needs attention | Cycle-breaking grab-bag; merge into `guicombat` |
-| `gui/guicombat/combatinput` | 557 | Needs attention | 165-line priority ladder; merge into `guicombat` |
-| `gui/guicombat/combatanimation` | 564 | Needs attention | Recomputes who hit whom after the attack already resolved |
-| `gui/guicombat/combatvisualization` | 583 | Needs attention | Parallel copy of AI evaluator caches; overlays stored in map tiles |
-| `gui/guioverworld` | 1,739 | Needs attention | `RecruitCommander` is a full game rule in the GUI |
-| `gui/guiraid` | 1,514 | Needs attention | Raid progression rules duplicated from, and contradicting, `RaidRunner` |
-| `gui/guinodeplacement` | 540 | Healthy | Fold into `guioverworld` |
-| `gui/guiexploration` | 333 | Needs attention | World regeneration lives in a panel-registry file |
-| `visual/graphics` | 426 | Needs significant rework | Not a graphics package: holds the AoE targeting rule and a tint type |
-| `visual/rendering` | 395 | Needs attention | Vestigial double viewport wrapper with an expensive overlay path |
-| `visual/maprender` | 274 | Needs attention | Cache invalidation relies on four signals; merge into `rendering` |
-| `visual/combatrender` | 401 | Needs attention | Pull-style providers cost per-frame work; multi-cell layout bug |
-| `visual/vfx` | 512 | Needs attention | Uses the simulation RNG every drawn frame; three clocks |
-| `input` | 137 | Should not exist | One mode's input handling outside the mode system |
+Effort: **S** = an hour or two, **M** = a day or two, **L** = several days. Bug IDs (`L1`, `C4`, `S2`, `R1`, `G1`, `W3`) are defined in Appendix A. `§N` is a section number carried over from the review; sections 3 to 8 are summarized in Appendix B and sections 10 to 20 are Appendix C.
 
 ---
 
-## 3. Cross-cutting themes
+## 2. Decisions
 
-Each theme lists where it shows up and the direction to take. The per-package sections have the evidence.
+Product decisions that determine whether code is deleted or finished. Defaults are stated so that work is not blocked waiting for them. Record each answer in the decision log at the end of this section.
 
-### 3.1 Game flow lives in GUI mode hooks
+| # | Question | Default used by this plan | Status |
+|---:|---|---|---|
+| D1 | Can the overworld be won or lost? | **Yes.** `resources/docs/notes/todo.md` says "Re-enable victory conditions in tickmanager.go. They are disabled for testing." The package is finished code that was switched off, not an abandoned feature. Wire it back in and fix its four latent bugs (§16). | Settled by evidence; confirm |
+| D2 | Are raids fought on generated floor maps? | **No.** Nothing in the notes or todo plans it; the raid design centers on room archetypes. Delete the tile generator, `terrain.go` and room-size data (about 985 lines). | Default; confirm |
+| D3 | Is fleeing a feature? | Your call. Both branches are S: add the trigger (the exit path exists), or remove `HandleFlee`, `ExitFlee` handling and raid retreat-on-flee. | Open |
+| D4 | Should the squad editor have undo? | **No** unless you miss it. The command wrappers exist only for this; delete them and the Ctrl+Z text. Either way, clear history on exit. | Default; confirm |
+| D5 | Keep the squad deployment mode? | **Delete.** Never reachable; about 530 lines. | Default (review agrees) |
+| D6 | Is "attack mode" a real combat state? | **Remove** the flag, button and 1/2/3 target hotkeys. | Default (review agrees) |
+| D7 | Can healing save a unit that took lethal damage in the same exchange? | **No.** Resolve all damage of an attack, determine deaths once, then heal survivors only. One rule, easiest to explain in the UI, and it makes "did this unit die" a single computed fact (Tier 1 item 7). Today the code does both. | Default; confirm |
+| D8 | What happens when a squad leader dies? | **Promote the surviving unit with the highest Leadership**, inside `SetSquadLeader`, and nowhere else. | Default; confirm |
+| D9 | Do perk role restrictions restrict equipping? | Your call. If yes, enforce in `EquipPerk`; if no, delete the field from data and UI. | Open |
+| D10 | Are `Formation`, `Morale`, `SquadLevel`, `TurnCount` planned mechanics? | **Delete** the fields, the formation parameter at nine call sites, and the save fields; re-add with the feature. | Default (review agrees) |
+| D11 | Are faction resources, containment and faction weakening meant to work? | Decide per mechanic when the overworld is next worked on (Tier 2). If yes, feed them (income, costs, strength loss); if no, delete the inert halves. | Open |
+| D12 | Should Cone spells differ from Line spells? | Either: implement a widening cone, or remove the type from code and data. Decide when the AoE geometry moves (Tier 1 item 11). | Open |
+| D13 | Keep fog-of-war and stairs leftovers? | **Delete** `IsRevealed`, `revealAll`, `STAIRS_DOWN`, `PlaceStairs`. | Default (review agrees) |
+| D14 | Reproducible runs from a seed? | **Yes.** Seed at boot, log it, store it in the save; no wall-clock seeds; sorted registries. It costs little and it makes simulator runs and bug reports reproducible, which Tier 1 item 5 depends on. | Default; confirm |
+| D15 | Artifact on a destroyed squad: returned or lost? Charges per behavior or per copy? | **Returned to the inventory; charges per copy.** Returned is the forgiving default for a roguelike with a persistent roster; per copy is what the ECS model gives you for free once charges live on the artifact entity. | Default; confirm |
+| D16 | Is manual raid deployment planned? | Decide when `gui/guiraid` is next touched. If no, collapse the deploy panel to a confirm step. | Open |
+| D17 | Should the AI's positional and support layers affect decisions? | Decide when AI tuning is next done. If yes, normalize all layers to one range before weighting; if no, keep them for the debug overlay only. Today they contribute under one point. | Open |
+| D18 | Who are overworld events for? | Decide when the overworld GUI is next touched. Player: the GUI panel reads `EventLog`. Debug only: delete `EventLog`, keep the recorder. | Open |
+| D19 | Rewards to the squads that fought or the whole roster? | **The squads that fought.** Capture the deployed list at combat start. | Default (review agrees) |
 
-| Sequence | Where it lives now | Where it should live |
+**Decision log.** Record each answer here as `D# — <answer> — <date>`.
+
+---
+
+## 3. Tier 1: critical path
+
+Work in this order. Each item is one or a few changes and leaves the game playable.
+
+### 1. Tooling and guide, before anything is deleted (S)
+
+- Install `staticcheck` and `golang.org/x/tools/cmd/deadcode`; add `staticcheck.conf`. `CLAUDE.md` already tells you to run `staticcheck` and references the config file, but neither exists.
+- Correct `CLAUDE.md` (§3.13): documentation paths (`docs/project_documentation/…` is really `resources/docs/project_documentation/…`, and `ECS_BEST_PRACTICES.md` is under `Process/`); the three reference implementations that do not exist (`squads/`, `gear/Inventory.go`, `systems/positionsystem.go`); `GetEntitiesAtPosition` (the method is `GetAllEntityIDsAt`); the two rules the code does not follow ("templates loads all gamedata", "`LoadGameData` is the single `log.Fatalf` point"); and the pointer to `tech_debt_worth_doing.md`, which commit `8ab5495` deleted.
+- Do the one-off repo-wide `gofmt` pass as its own commit now, so every later diff is clean.
+- Update the `gui-architect` agent definition to match the code, or mark its two unenforced principles ("GUIQueries-only state access", "PanelRegistry + Descriptor construction") as aspirational (§3.13).
+
+**Why first:** `deadcode` produces the deletion list for item 2 mechanically, and a formatted tree makes every later review readable.
+
+### 2. Delete (M)
+
+Needs no decision:
+- The three GUI render caches (`CachedBackground`, `CachedListWrapper`, `CachedTextAreaWrapper`) and the background pre-cache calls (§17, G5).
+- The root `test_init.go` scratch file, a second `package main` compiled by `go build ./...` (§10).
+- The unused reorder-squads command, `reorder_squads_command.go` (§12).
+- The nine dead methods on `CombatService` and `AICoordinator` (§13).
+- The `WorldTags` string registry, after replacing its six reads (§10).
+- The 26 unused layout constants in `gui/specs` (§17).
+- The two orphaned gamedata files (`consumabledata.json`, `creaturemodifiers.json`) and the dead config keys (§11).
+- Write-only fields and unused functions from each package's "Dead code" list (§10 to §20).
+- Encounter history and the data that exists only to feed it; this also closes the one-entity-per-combat leak (§15, L11).
+- The dead declarative panel path, `StandardPanels`, `BuildTypedPanel` and the `BuildPanel` option layer; 0 of 48 panels use them (§17).
+- `SquadInfoCache`, shared by all modes and invalidated only by combat; narrow `GUIQueries` to view models (§17, §3.7).
+- The two `testing/bootstrap` functions imported by shipping code move into `gamesetup`; the package goes (§3.12).
+
+Per Section 2:
+- Garrison tile generator, `terrain.go` and room-size data (D2, §11).
+- Flee path across GUI, lifecycle and raid, if D3 is no (D3, L6).
+- Squad editor undo wiring and the Ctrl+Z text, if D4 is no (D4, G7).
+- Squad deployment mode, its service, bindings and layout constants (D5, C26).
+- Attack mode flag, button and target hotkeys (D6).
+- Unread squad and leader fields, and the formation parameter (D10).
+- Fog-of-war and stairs leftovers (D13, W1).
+- Keep `campaign/overworld/victory` (D1); it is rewired in item 14. Inert faction mechanics (D11) wait for Tier 2.
+
+Afterwards: update `DOCUMENTATION.md`, which advertises the deleted caches as performance features, and `PROJECT_LAYOUT.md`. Run `deadcode ./...` again and keep it at zero.
+
+**Why second:** dead code that looks live is what makes the rest hard to trust, and everything after this has less to touch.
+
+### 3. Confirm the traced bugs in a running game (S)
+
+The review traced these in code only; nothing was executed. Confirm them against the tree after deletion:
+- Win an overworld fight and check whether the threat's intensity changes (L7).
+- Attack an NPC-garrisoned node twice (L8).
+- Open the overworld and node placement screens and check for the six missing panels (G1).
+- Open Unit Purchase and check whether the detail text is visible and scrolls (G5).
+- Lose a raid battle, and separately win one that lasts more than one turn; note where the game lands (L1, L5).
+- Save and load with equipped perks and unassigned roster units (S1, S2, S5).
+
+### 4. Movement speed and attack range have one home (S)
+
+Effects write the `common.Attributes` copy and combat reads the `squadcore` component, so eleven gamedata effects do nothing on squad units. Pick the owner (§10, §12 name it) and derive the other. Removes C4.
+
+**Why so early:** smallest change on the list with the largest gameplay effect, and a worked example of "one owner per fact" for everything that follows.
+
+### 5. The combat turn sequence is a headless operation, and combat exit is explicit (L)
+
+- First change (S, independently valuable): combat exit is an explicit `finishCombat` call, not a side effect of `CombatMode.Exit`, which keeps only visual cleanup (L4). The post-combat destination is derived from the active encounter's combat type, not stored in `TacticalState.PostCombatReturnMode` where `Reset()` clears it on every End Turn (L5). (§3.1, §19)
+- Second change: the turn sequence (end turn, victory check, AI turn, next turn) is one headless operation on `combatservices.CombatService` that returns what happened; `CombatTurnFlow` in the GUI calls it and decides only what to animate (§3.1). The AI returns the attacks it executed; the playback queue leaves `mind/ai` (§15). The AI discovers factions itself instead of depending on the visualization manager registering them (C25, §15).
+- Third change: the combat simulator's `RunBattle` calls the driver and the real AI instead of its own loop and `selectBestTarget`; make at least one simulator scenario a `go test` in `tools/combat_analysis`, so a change to the turn sequence fails a test.
+
+**What it unblocks:** every rule moved into the simulation later (items 7, 11, 12) is immediately exercised headlessly; AI spell and artifact use (in your todo) has a place to be driven and tested; balance runs measure the real game.
+
+**Safety net:** before the second change, write characterization tests for the current end-turn behavior through `CombatService` (who acts, when victory is detected, what state is reset). `combatcore` already has 2,472 test lines to build from.
+
+### 6. Raid progression is owned by `RaidRunner` (M)
+
+Resume, start, room selection, floor advance, defeat and the final floor's stairs become verbs on `RaidRunner`; `gui/guiraid` calls them and stops carrying its own copy of the progression rules, which today contradict the runner's (§16, §19). Specifically: raid defeat is processed (the resolver currently sets `RaidDefeat` before the callback whose guard then skips it, L1); the final floor's stairs end the raid (L2); the post-combat callback is registered per raid so a second raid in one session is processed (L3); the summary panel reads the outcome instead of always saying "Room Cleared" (G11).
+
+**Why here:** it is the same shape as item 5 applied to the campaign layer, it needs the explicit combat-exit hook item 5 provides, and raids are one of the two ways to play the game.
+
+### 7. Combat resolution has one path and one notion of death (M)
+
+- Pending-HP model inside `processAttack`: all hits accumulate, deaths are determined once, and `AttackEvent.WasKilled`, `DamageRecord.UnitsKilled`, `WouldSquadSurvive` and disposal agree. After D7. Removes C2, C3, C10, C11 (§13).
+- Spell damage goes through the same apply, resolve, dispose and notify step as attacks, instead of writing HP directly (C20, §14).
+- Perk per-turn state resets at turn start, not at round end where it is wiped right after TurnStart hooks set it (C1, C23, §14).
+- Perk modifier hooks are read-only; "next attack" bonuses are consumed per squad attack, not by the first unit's first hit (C9, §14).
+
+**Why here:** this is the heart of the game, the record-then-apply structure in `ExecuteAttackAction` is already sound, and the simulator from item 5 now verifies it.
+
+### 8. The roster stores only ownership (M)
+
+`UnitRoster` becomes a list of owned unit IDs; counts, the per-squad map and the private index are queries against the ECS. Rosters are pruned when units and squads die (R1). `AddUnitCommand` places the unit the player picked, not the first unit of a type (R3). Undoing a purchase cannot dispose a unit that is in a squad, because "is this unit in a squad" becomes a query rather than a cached flag (R2). The save gaps for unassigned roster units (S1) and the unusable roster after load (S5) disappear with the derived data instead of being patched. (§12, §18)
+
+### 9. One way to build a unit and a squad; `templates` becomes pure data (M)
+
+- One unit builder in `squadcore` with an optional sprite step, so headless callers (the simulator, tests) build real units without decoding PNGs (§3.9, §12).
+- `UnitTemplate` loses its placement fields and its duplicate attribute block, which is why the leader `Leadership = 20` override is dropped today (C12, §12).
+- One squad generator for encounters, garrisons and starting squads, replacing the three copies of "build a random squad" and the five copies in `initial_squads.go` (§15, §10). Its slot table is footprint-aware: generated squads keep all their units, and multi-cell units cannot overlap or leave the 3×3 grid from any path (C13, C14).
+- The entity factory moves out of `templates`, which becomes a data leaf (§4, §11).
+
+**What it unblocks:** new unit kinds are a data change; the simulator's private squad factory can be deleted.
+
+### 10. Action state lives on the squad entity (M)
+
+Action state becomes a component on the squad entity instead of a separate entity reached through a threaded cache. Delete `CombatQueryCache` (56 references, one leaked ECS view per combat), `CombatFactionManager`, and the AI's split evaluator cache (`AIController.Reset` uses `clear` instead of replacing the map the factory closure holds). "Has moved" and "movement remaining" become one fact. Add mutators for `ActionStateData` so artifacts, AI, undo and the GUI stop writing its fields directly. Removes C22, C25. (§13, §15)
+
+If `squadcommands` is opened here, move `MoveSquadCommand` to combat and dissolve `squadservices` into `roster` in the same change; it removes the `squads → combat` import (§4).
+
+### 11. Rules move into the system entry points (M)
+
+- `ExecuteSpellCast` validates the acted state, the target side and the action cost, and marks the action; the GUI's checks become feedback only (§18). Buff spells (War Cry, Arcane Shield) can target friendly squads (C5).
+- AoE geometry leaves `visual/graphics` for the spells package (§20): shapes are clipped to the map so they cannot wrap across edges, and the negative-index panic path in `ApplyColorMatrix` goes (C6); rectangle sizes match the data and Cone follows D12 (C7); rotation applies to the tiles the effect plays on, and rotation has a key (C24).
+- `ActivateArtifact` has one validated entry point that builds its own context, logger, target and charge checks (§14).
+- `EquipPerk` checks unlock, and role per D9 (§14).
+- `MoveSquad` enforces zone of control, not only `GetValidMovementTiles` (C17, §13).
+- `CreatePlayerNode` validates placement (§19).
+
+**What it unblocks:** AI casting and artifact use call the same functions and cannot cheat; `visual/graphics` can then be dissolved (Tier 2).
+
+### 12. Powers state is derived, not stored (M)
+
+- The squad spellbook is a query (leader type intersected with commander unlocks), so newly unlocked spells reach existing squads and squads created later get spells (C18, §14).
+- Artifact equip state has one owner; charges and deferred effects are ECS components on the artifact entity, keyed per copy per D15, so artifacts on a destroyed squad are not stuck (C19, §14).
+- Effects store the applied delta and reverse it exactly instead of inverse arithmetic with clamping; cleanup runs on every combat exit, which item 5 made explicit, not only on faction membership (C15, §14).
+
+### 13. One boot-time data load with one failure policy (M)
+
+- One ordered `LoadGameData() error`; boot is the one fatal point, which is what `CLAUDE.md` already claims (§3.4).
+- All 24 gamedata files go through `templates.Loader[T]`; the six hand-loaded files (perk data, perk balance, artifact balance, combat balance, raid config, raid archetypes) move into the loader table, with domain packages keeping their types (§11).
+- Validators for monsters, spells, artifacts, unit spells, stat names and raid archetypes, plus one cross-file reference check (§11). The reference check catches the raid deployment profile name `"balanced"` vs `"Balanced"` (W9).
+- Lists kept in sync by comment (squad types, faction types) are defined once (§11).
+- No code defaults behind validated values in `mind/behavior`, `mind/evaluation`, `mind/spawning`, `campaign/raid`, `world/worldgen`, `world/garrisongen` (§15, §16).
+- `mapgenconfig.json` becomes the single source of map generation config, removing `setup/gamesetup/mapgenconfig.go` (§11).
+- The `core/config` mirror of `templates.GameConfig` and its 17-argument setter become one assignment (§10).
+- `combatbalanceconfig.json` fails loudly, and the combat simulator loads it, so simulated counterattacks stop dealing 1 damage (C21, §13).
+
+**What it unblocks:** you are actively adding gamedata (raid archetypes per your todo). After this, a new file is a type, a validator and one table row, and a broken file stops the game at boot rather than at the moment it is used.
+
+### 14. Overworld combat results reach the overworld (M)
+
+- Casualties are counted by snapshot-and-diff, as raid already does, so victory weakens or destroys the threat; today `CountDeadUnits` is always 0 because dead units are disposed mid-combat (L7, §15).
+- Garrison membership has one owner, the squad's component; the node-side `GarrisonData.SquadIDs` list goes (§16). A garrisoned node can be fought more than once (L8); player squads are not stranded as "garrisoned" after their node is captured (L13); auto-deploy does not pull garrisoned squads into a field battle (L14).
+- Influence radius follows intensity when a threat is weakened; the nil dereference in `finalizeNetModifiers` goes; `GetFortificationStrengthGain` respects difficulty (W5, W6, §16).
+- Per D1: re-enable `victory` in the tick, fix its four latent bugs, and set `IsGameOver` (L9, §16).
+
+### 15. Input gating, mode constants, one combat input mode (S to M)
+
+- Central gating in `gui/framework`: mode hotkeys do not fire while typing in a modal text dialog (G2); clicks on UI panels do not also reach map handlers (G3).
+- Mode names become typed constants; the eleven names appear as about 85 string literals across `gui`, `setup`, `campaign` and `mind`, with behavior branching on them (§3.10, §17). One transition helper that logs a missing mode; context switching calls `Exit`.
+- The five combat input flags become one `CombatInputMode` value (§17).
+
+This is the cheapest infrastructure change that removes a whole bug class.
+
+### 16. RNG policy (S)
+
+Per D14: seed once at boot, log the seed, store it in the save. Generators stop reseeding the global RNG and stop seeding noise from the wall clock; map generation and VFX get private streams so visual effects stop advancing the simulation RNG every drawn frame (W7, §10, §20). Anything read out of a Go map is sorted before it is displayed or indexed: placement UI order, default node type, perk list order, encounter choice, squad role tie-breaks, raid squad creation order, AoE target order (W8, §16, §14). The simulator from item 5 becomes reproducible run to run.
+
+### 17. Save system hardening (M to L)
+
+After items 8 to 12 have settled the component shapes (§10, §3.5):
+- Plain-data components are marshalled directly, without hand-written `saved*` mirror structs.
+- `Load` builds entities through the same factories the game uses (item 9).
+- References that must resolve fail the load instead of silently becoming ID 0.
+- Chunks restore data only; images are attached in one place.
+- Derived data (walkability, images) leaves the map save (§11).
+- A load that fails after `ResetWorld` does not leave a half-built world (L12).
+- Decide whether the overworld is saved; stop offering save where it cannot work (L9).
+- The remaining save gaps close in the same change: equipped perks (S2), raid garrison data attached to orphan entities on load (S3), `RaidStateData.PlayerEntityID` (S4).
+
+**Quick patches first:** if you are playing with saves now, S2, S3 and S4 are each S-sized patches to the existing chunks. Do them any time; this item then removes the mirror structs they live in.
+
+---
+
+## 4. Tier 2: do when touching the area
+
+Each of these is correct and worth doing, but not worth a session of its own. Fold it into the next change in its area.
+
+**Combat (`tactical/combat`, `gui/guicombat`)**
+- Target patterns, attack eligibility, squad attack range, valid move tiles and unit strength each exist once; today each is implemented twice with drift (§3.3).
+- Teardown stripping exists once (`combatservices` and `combatlifecycle` both do it); one outcome type for a battle (§13, §15).
+- The attack animation replays the `CombatLog` instead of recomputing who hit whom after the attack resolved (G8, §19).
+- One combat round counter; `BattleRecorder` stops needing the GUI to push `CurrentRound` (§13).
+- A failed combat start rolls back factions, action states and enemy squads (L10, §15).
+- Guardian Protocol protects neighbours as described, not only when the attacked squad also has the perk (C8, §14).
+- Combat movement respects terrain and map bounds (C16; confirm in game first, §13).
+- Delete `combatdisposal` (41 lines, one function with redundant steps) at the first opportunity. Merge `combatmath` into `combatcore` and make `battlelog` a leaf only when those files are open for another reason (§4).
+- Merge `combatbase` and `combatinput` back into `guicombat` when the input handler is next changed; the split forces setter injection and a 165-line priority ladder (§4, §19). In the same change: one wiring style for the mode, the input handler split by sub-mode, and the visualization manager stops keeping its own copy of the AI evaluator caches (§19).
+
+**Squads (`tactical/squads`)**
+- One way to pick a leader and one rule for a dead leader, per D8, defined in `SetSquadLeader` (§12).
+- If not done in Tier 1 item 10: move `MoveSquadCommand` to combat and dissolve `squadservices` into `roster` (§4).
+
+**Overworld (`campaign/overworld`, `gui/guioverworld`, `mind/encounter`)**
+- Faction identity has one representation (`ids.FactionID`); `FactionType`, `OwnerID` and the lowercase names in `initialsetup.json` go; `ThreatType` goes; "threat" has one definition (§16).
+- One overworld turn counter instead of `TickStateData.CurrentTick` and `OverworldTurnStateData.CurrentTurn` (§12, §16).
+- `RecruitCommander` is one system function shared with initial setup, not a rule in `overworld_action_handler.go` (§19).
+- Overworld recording follows the session, not the screen's `Enter`/`Exit` (§13, §19).
+- Rewards go to the squads that fought, per D19 (§15).
+- Inert faction mechanics (resources, containment, strength decline): delete or feed per mechanic, per D11 (§16). D17 and D18 as they come up.
+- Overworld encounter rules (starters, resolvers, triggers, rewards) move from `mind/encounter` to `campaign/overworld/encounter`; combat lifecycle and the session half of `mind/encounter` move to `tactical/combat/combatlifecycle`; `mind/spawning` takes level and squad types as parameters and stops importing `campaign`; `tactical/commander` moves to `campaign/commander` with `FindCommanderForSquad` moving to `roster`. These remove the `mind ↔ campaign` and `tactical → campaign` wrong-way imports, so do them with the first substantive overworld change rather than waiting (§3.12, §4).
+- Merge the ten overworld sub-packages into one `campaign/overworld` (keeping `ids` and `overworldlog`) only if the overworld gets a feature pass large enough to touch most of them. On its own it is pure churn (§4).
+- Fold `gui/guinodeplacement` into `gui/guioverworld` when either is next changed (§4).
+
+**Raid (`campaign/raid`, `gui/guiraid`)**
+- Raid progression itself is Tier 1 item 6.
+- Raid room and squad relations are stored once (the squad's own component), replacing four ID lists the code already works around (§16).
+- Manual deployment per D16 when the deploy panel is next touched.
+
+**World and map (`world/*`, `visual/*`)**
+- Walkability is owned by the map; `Tile.Blocked`, `GameMap.validPositions` and the global `core.WalkableGrid` become one (§11).
+- Tile overlays live in per-owner layers in the renderer, not in the one tint slot on `Tile`; this removes the `world/worldmapcore → visual/graphics` import and fixes the spell preview and threat overlay erasing each other (G13) and stale tints after switching renderers (G14) (§3.9, §19, §20).
+- Map generators emit terrain only; one pass shared with the load path assigns images (§11).
+- Map regeneration is shared between boot and the debug menu instead of living in `exploration_panels_registry.go` (§19).
+- The player never starts on a wall (W2); caverns stay connected after the late terrain passes (W3); `initialsetup.json` fallback positions are inside the map and validated (W4) (§11).
+- Dissolve `visual/graphics` once Tier 1 item 11 has moved the geometry out; merge `maprender` into `rendering` when the cache invalidation is next touched (§4, §20).
+- One path-keyed image loader for the roughly 20 `NewImageFromFile` sites (§3.9).
+
+**GUI infrastructure and modes (`gui/*`)**
+- One way to build a panel container; shared helpers for the four sub-menu builders, eight detail panels and nine widget getters (§17, §19).
+- Screen-fraction arithmetic goes through two helpers on `LayoutConfig` (139 call sites) (§17).
+- Squad editor: lists update in place with `SetEntries` and are keyed by ID, fixing the layout scramble (G4) and same-name selection (R4); the two artifact tabs share one implementation (§18).
+- Typed widget fields instead of string-keyed `Custom` lookups, mode by mode, only as each mode is rewritten (§17).
+- One definition of "alive" in the GUI instead of `CanAct`, `CurrentHealth > 0` and `IsSquadDestroyed` (§17).
+- Game-flow state leaves `TacticalState` and `OverworldState`; game mode is explicit, not inferred from registered screens (§17, §10).
+- GUI resources load with one error-returning call at boot instead of swallowing errors (§17).
+- Fold `input` into `guiexploration`; move `DetailPanelComponent` to `guicombat`; pass `hasSave` into the start menu. Optional: combat sub-panels under `guicombat`, `gui/widgets` dissolved (§3.12, §4).
+
+**Config (`core/coords`, `core/config`)**
+- Screen and map dimensions come from one object built after data load; today JSON display values never reach the coordinate system (§10).
+
+**Vocabulary (§3.11)**
+- When the files are open: `PendingRaid` → node attack; `evaluation`'s "power" → "strength" or "rating"; "per round" state renamed "per turn"; the two `PanelType` types deduplicated.
+
+---
+
+## 5. Tier 3: bug backlog
+
+Defects with no design consequence. Independent of everything above; fix in any order. Keep them out of design changes so the design diffs stay reviewable.
+
+| Bug | What to do | Note |
 |---|---|---|
-| End turn → victory check → AI turn → next turn | `gui/guicombat/combat_turn_flow.go` | One headless operation on `combatservices.CombatService` |
-| Combat exit (resolution, rewards, teardown) | Side effect of `CombatMode.Exit` | An explicit `finishCombat` call; `Exit` keeps only visual cleanup |
-| Combat init and AI faction registration | `CombatMode.Enter`, visualization manager | Combat start path; AI discovers factions itself |
-| Post-combat destination | `TacticalState.PostCombatReturnMode`, cleared every End Turn | Derived from the active encounter's combat type |
-| Raid resume, start, floor advance, deploy fallback | `gui/guiraid/raidmode.go` | Verbs on `RaidRunner` |
-| Recruit a commander | `gui/guioverworld/overworld_action_handler.go` | One `RecruitCommander` system function |
-| Regenerate the map | `gui/guiexploration/exploration_panels_registry.go` | `gamesetup`, shared with boot |
-| Battle and overworld recording start/stop | Mode `Enter`/`Exit` | Session lifecycle |
+| G1 | Six panels never created (four overworld, two node placement): spec names missing | Spec-name fix in `gui/builders` (§17) |
+| G4 | List refresh scrambles the perk panel and squad selector | Or wait for the squad editor rewrite in Tier 2 |
+| G6 | ESC does not leave unit view; ESC does nothing in the roguelike squad editor | §18 |
+| G9 | Multi-cell units mis-rotated on the attack-animation grid | §20 |
+| G10 | Cloud effect layers ignore the scale factor; pulse speed scales with AoE size | §20 |
+| G12 | Overworld "Age: N ticks" shows the creation tick | §19 |
+| — | The XP button in unit view becomes debug-only; its clock-seeded RNG goes | §18 |
+| C8 | Guardian Protocol | Also listed in Tier 2 combat |
+| W2, W3, W4 | Cavern start position, connectivity, fallback positions | Also listed in Tier 2 world |
+| S2, S3, S4 | Equipped perks, raid garrison data, raid player ID not saved | S each; superseded by Tier 1 item 17 |
+| W9 | `"balanced"` vs `"Balanced"` in `campaign/raid/deployment.go` | One-line fix; superseded by Tier 1 item 13 |
+| From `notes/todo.md` | XP awards divided by 10; spells and artifacts castable on the enemy turn | Not in the review; the second is a symptom Tier 1 item 11 fixes |
 
-**Why it matters.** The mode manager's transition queue is a single slot that silently overwrites, and a mode's `Exit` is not guaranteed to run. Anything that must happen (teardown, rewards, raid end) cannot depend on it. The combat simulator has its own loop and its own target picker, so balance runs do not exercise the real AI or the real turn sequence.
+---
 
-**Direction.** Smallest first step: make combat exit an explicit call (fixes the lifecycle bugs without restructuring). Structural step: a headless turn driver beside `combatservices` that returns "what happened"; the GUI decides only what to animate. The same shape applies to `RaidRunner`.
+## 6. Deferred
 
-### 3.2 The same fact stored more than once
-
-| Fact | Copies | Consequence found |
+| Review recommendation | Disposition | Reason |
 |---|---|---|
-| Movement speed, attack range | `common.Attributes` fields and `squadcore` components | Effects write the copy combat never reads: 11 gamedata effects do nothing on squads |
-| Did a unit die this attack | `AttackEvent.WasKilled`, `DamageRecord.UnitsKilled`, `WouldSquadSurvive`, HP after healing | Resolute and kill hooks miss multi-hit kills; healing can revive a "killed" unit |
-| Unit availability | `UnitRoster` counts, per-squad map, private index, and the ECS | Roster unusable after load; ghost entries after casualties |
-| Unit attributes on a template | `UnitTemplate.Attributes` and `UnitTemplate.EntityData.Attributes` | Leader `Leadership = 20` override is dropped |
-| Garrison membership | `GarrisonData.SquadIDs` on the node and `SquadData.GarrisonedAtNodeID` | Node becomes unattackable after one fight; squads stranded as "garrisoned" |
-| Artifact equip state | Squad's list and inventory `EquippedOn` | Artifacts on a destroyed squad are stuck |
-| Squad spellbook | Snapshot on the squad vs leader type ∩ commander unlocks | Newly unlocked spells never reach existing squads |
-| Walkability | `Tile.Blocked`, `GameMap.validPositions`, global `core.WalkableGrid` | Avatar occupancy written into terrain and persisted |
-| Screen and map size | `coords.ScreenInfo`, private copy in `CoordManager`, `config.Default*`, `templates.GameConfig.Display` | JSON display values never reach the coordinate system |
-| Faction identity | `FactionType` enum, `ids.FactionID`, `OwnerID`, lowercase names in `initialsetup.json` | Beasts faction cannot be a starting faction |
-| Overworld clock | `TickStateData.CurrentTick` and `OverworldTurnStateData.CurrentTurn` | Two singletons for one counter |
-| Raid room/squad relation | Four ID lists plus fields on the squad | The code already works around its own stale lists |
-| Combat round | `TurnStateData.CurrentRound` and `BattleRecorder.currentRound` | Correct only if the GUI remembers to push it |
-| "Alive" in the GUI | `CanAct` (never set), `CurrentHealth > 0`, `IsSquadDestroyed` | Three definitions in one package |
-
-**Direction.** For each row, pick the owner and derive the rest by query. The package sections name the recommended owner in every case. Where a cache is truly needed, it gets one owner and one invalidation point.
-
-### 3.3 Rules enforced only by the caller, or implemented twice
-
-- **Only in the GUI:** spell "already acted" check, action consumption and target side; AoE area resolution (the geometry lives in `visual/graphics`); artifact target validation and context construction; perk unlock gating; the node placement rule; the same-tile rule for engaging a threat.
-- **Only when listing options, not when executing:** zone of control (`GetValidMovementTiles` applies it, `MoveSquad` does not); unit capacity (checked on one of several placement paths).
-- **Twice with drift:** attack target patterns (`combatmath` real, `squadcore` preview); attack eligibility (`CanUnitAttack` and `getUnitsInRange`); squad attack range (four copies); valid movement tiles (combat system and AI); unit power (entity path and template path disagree); "build a random squad" (spawning, garrison, initial squads); teardown stripping (`combatservices` and `combatlifecycle`); threat intensity change (threat system and encounter resolver).
-- **Two damage paths:** attacks record, apply, dispose and notify; spells write HP directly, do not dispose dead units in surviving squads, fire no hooks and write no battle log.
-
-**Direction.** Each system entry point (`ExecuteSpellCast`, `ActivateArtifact`, `EquipPerk`, `MoveSquad`, `CreatePlayerNode`, `PlaceUnitInSquad`) validates its own rules. The GUI's pre-checks become feedback only. A useful test for any rule: could the AI or the simulator call this function directly and get correct behavior?
-
-### 3.4 Game data loading
-
-- `templates` loads 16 of the 24 JSON files. Six are loaded by hand in domain packages (`perkdata`, perk balance, artifact balance, combat balance, raid config, raid archetypes). Two files (`consumabledata.json`, `creaturemodifiers.json`) are referenced by nothing.
-- Failure policy differs per loader: fatal, debug-fatal, print-and-continue (combat balance, both raid files), or log-and-skip. `combatbalanceconfig.json` failing leaves counterattack damage at zero; the combat simulator never loads it at all.
-- Several validated values are shadowed by code defaults (`mind/behavior`, `mind/evaluation`, `mind/spawning`, `campaign/raid`, `world/worldgen`, `world/garrisongen`). Map generation config exists three times.
-- Monsters, spells, artifacts and unit spells have no validator. Stat names in modifiers are free strings checked at cast time.
-- "Keep in sync" lists are tied together by comment only (squad types, faction types).
-
-**Direction.** One ordered `LoadGameData` that returns the first error; every file goes through `templates.Loader[T]` with a validator (domain packages can keep owning their types); delete code fallbacks for values the validator guarantees; make `mapgenconfig.json` the single source.
-
-### 3.5 Save coverage is maintained by hand
-
-Each persistent component has a hand-written `saved*` mirror, a field copy in `Save`, another in `Load`, and a hand-rebuilt component set that duplicates the entity factory. Unmapped entity IDs silently become 0. Four gaps exist today (section 6, S1 to S4), and the roster's private index is not rebuilt (S5). The overworld is not saved at all, yet the save callback is installed in both game modes.
-
-**Direction.** Fix the gaps; marshal plain-data components directly instead of mirroring them; have `Load` call the same factory the game uses; make ID remapping strict for references that must resolve.
-
-### 3.6 Randomness and determinism
-
-The shared RNG in `core/common` starts from a fixed seed and is never seeded at boot, two map generators reseed it as a side effect, two others seed noise from the wall clock, and four places hold their own generators. Visual effects and AoE shape constructors draw from the simulation stream every frame. Several registry lookups iterate Go maps, so results differ per run even with a fixed seed (placement UI order, encounter choice, perk list order, squad role tie-breaks, raid squad creation order, AoE target order).
-
-**Direction.** Decide the policy once (section 5, decision 14). Seed at boot and log the seed; give map generation and VFX their own streams; sort anything that came out of a map before indexing or displaying it.
-
-### 3.7 Caches with manual invalidation
-
-`SquadInfoCache` (shared by all modes, invalidated only by combat), `CombatQueryCache` (three live instances, one leaked ECS view per combat), four copies of the per-faction threat evaluator cache, `CachedBackground`, `CachedListWrapper`, `CachedTextAreaWrapper`, `cachedOverworldTurnStateID`, `RaidRunner.raidEntityID`, `PlayerData.Pos` (a pointer into a component). None holds data that could not be queried, three do nothing at all, and each adds a "you must call MarkDirty" obligation. The most recent commit on `main` is maintenance on one of them.
-
-**Direction.** Delete them. The work they save is a handful of component lookups at turn-based call rates.
-
-### 3.8 Half-finished features that look live
-
-| Item | State | Size |
-|---|---|---:|
-| `campaign/overworld/victory` | Imported by nothing; `IsGameOver` never set | 191 lines + types |
-| `SquadDeploymentMode` + service | Registered, never transitioned to | about 530 lines |
-| Garrison tile generator and terrain | Debug menu only; raids never touch the map | 985 lines |
-| Squad editor undo/redo | No binding, handler or button; dialogs advertise Ctrl+Z | 5 command types |
-| Flee | `HandleFlee` has no callers; ESC swallowed | flee path in 3 packages |
-| Encounter history, encounter entities | Write-only; one entity leaked per combat | |
-| Fog of war (`IsRevealed`), stairs (`STAIRS_DOWN`) | Saved or placed, never read | |
-| Squad `Formation`, `Morale`, `SquadLevel`, `TurnCount`; faction `Mana` | Stored and saved, never read; faction mana shown in the HUD | |
-| Faction resources, containment, faction strength decline | Coded, inert with shipped data | |
-| Render caches (three) | Inert or wrong | about 490 lines |
-| Declarative panel registry, `StandardPanels`, `BuildPanel` options | 0 of 48 panels use it | about 300 lines |
-| `reorder_squads_command.go` | No callers | 108 lines |
-| `WorldTags` string registry | 30 writes, 6 reads | |
-
-Each package section has a "Dead code" list with the smaller items. **Direction.** Section 5 lists the ones that need a product decision; everything else can simply be deleted.
-
-### 3.9 Presentation state inside the simulation, and the reverse
-
-- `Tile` holds an image, pixel coordinates and an overlay tint; `GameMap` carries a tint dirty flag; that is why `world/worldmapcore` imports `visual/graphics`. One tint slot per tile is shared by the threat map, the spell preview and a debug highlight, which overwrite each other.
-- Map generators assign images while generating, and image selection is implemented a second time for the load path.
-- Unit creation decodes a PNG inside `squadcore`/`templates`, which is why the simulator has its own squad factory. There is no image cache anywhere: about 20 `NewImageFromFile` call sites, one decode per unit created, the player sprite loaded in six places.
-- The AI holds an attack queue that exists for GUI playback; the lifecycle package holds a GUI mode name; `TacticalState` (documented as UI-only) holds game-flow routing.
-
-**Direction.** Generators emit terrain only and a single pass assigns images; overlays live in a per-owner layer in the renderer; unit creation takes an optional sprite step; one path-keyed image loader.
-
-### 3.10 Identities as bare strings
-
-Mode names (73 literals across gui/setup/campaign/mind, with behavior branching on them), artifact IDs and behavior keys, VFX kinds (unknown value silently becomes fire), room types (constants exist but are re-typed as strings in the GUI), POI and node types (duplicated constants), power profile (`"Balanced"` vs `"balanced"` already mismatched in `campaign/raid/deployment.go:68`), perk tier and category as raw ints in JSON, panel widgets fetched by string key (74 reads).
-
-**Direction.** One set of typed constants per identity, defined where the concept is owned, validated at load.
-
-### 3.11 Vocabulary collisions
-
-- **Raid:** the roguelike run, and an NPC faction attacking a player node.
-- **Garrison:** enemy squads in a raid room, squads stationed on an overworld node, and a map generator.
-- **Power:** combat strength rating (`mind/evaluation`) and abilities (`tactical/powers`).
-- **Squad type:** starting-squad recipes and encounter composition preferences.
-- **Difficulty:** the global preset and the encounter level, both with a "Hard".
-- **PanelType:** a string type in `framework` and an int type in `builders`.
-- **Artifact GUI / Spell GUI:** each split across two packages with similar names.
-- **Round vs turn:** perk and artifact "per round" state actually resets per faction turn.
-
-**Direction.** Rename the overworld concept (`PendingRaid` → node attack), `evaluation`'s "power" → "strength" or "rating", and the per-turn state names, when those files are next touched.
-
-### 3.12 Layering and package granularity
-
-Dependencies that point the wrong way (from the import graph):
-
-| Edge | Cause | Fix |
-|---|---|---|
-| `world/worldmapcore → visual/graphics` | `ColorMatrix` tint type stored on tiles | Move the type or move overlays out of `Tile` |
-| `tactical/commander → campaign/overworld/core` | Walkability check; the package is an overworld package | Move to `campaign/commander` |
-| `mind ↔ campaign` (both directions) | `combatlifecycle`/`encounter` are not AI; overworld rules live in `mind` | Section 4 |
-| `tactical/squads/squadcommands → tactical/combat/*` | `MoveSquadCommand` | Move the command to combat |
-| `templates → campaign/overworld/ids`, `→ world/garrisongen/roomtypes` | Typed IDs and one validator | Relocate `ids`; fold `roomtypes` |
-| `setup/gamesetup → testing/bootstrap` | Debug artifact seeding | Move the two functions into `gamesetup` |
-| `input → gui/framework` | Exploration input outside the mode system | Fold into `guiexploration` |
-| `gui/guicombat → gui/guisquads` | `DetailPanelComponent` | Move it to `guicombat` |
-| `gui/guistartmenu → setup/savesystem` | One yes/no question | Pass `hasSave` in |
-
-Hubs: `setup/gamesetup` imports 38 internal packages (expected for a composition root); `gui/framework` imports six game packages directly, which is the price of `GUIQueries` living there.
-
-Over-split areas: `campaign/overworld` (ten packages, strictly linear dependency chain, all data in `core`), `tactical/combat` (seven), `gui/guicombat` (five, with setter injection across the split), `visual` (five). A package earns its place by owning data or hiding something; where every function is exported for one sibling caller, it is a file.
-
-### 3.13 Documentation and tooling drift
-
-- `CLAUDE.md` points at `docs/project_documentation/…` (the real path is `resources/docs/project_documentation/…`, and `ECS_BEST_PRACTICES.md` is under `Process/`), cites reference implementations that do not exist (`squads/`, `gear/Inventory.go`, `systems/positionsystem.go`), references a deleted tech-debt file, names `GetEntitiesAtPosition` (the method is `GetAllEntityIDsAt`), and states two rules the code does not follow ("templates loads all gamedata", "`LoadGameData` is the single `log.Fatalf` point").
-- `staticcheck.conf` does not exist and `staticcheck` was not installed in the review environment; 91 files are not gofmt-clean (the guide says 86).
-- The `gui-architect` agent definition advertises "GUIQueries-only state access" and "PanelRegistry + Descriptor construction" as enforced principles; the code follows neither (57 `Queries.ECSManager` reach-throughs; every descriptor is an `OnCreate` closure).
-- A root-level `test_init.go` is a second `package main` scratch file compiled by `go build ./...`.
+| Fix all small bugs before any redesign (review §7 phases 0 and 1) | Split | Fixes that patch a copy about to be deleted are folded into the owner change (Tier 1 items 7 to 14). The rest are Tier 3. |
+| Merge the ten overworld sub-packages (§4) | Deferred to a feature pass | Mechanical, large, removes no bug and no wrong-way import. |
+| `visual` and GUI package merges (§4) | Tier 2, when touched | Cosmetic layout. |
+| `combatmath` into `combatcore` (§4) | Tier 2, when touched | Only `combatdisposal` is worth deleting on sight. |
+| Typed widget fields (§17) | Tier 2, optional | Already optional in the review. |
+| Confirm every traced bug in a running game before fixing | Kept for Tier 1 item 3 only | Design changes do not depend on confirming the bugs they remove. |
 
 ---
 
-## 4. Recommended package layout
+## 7. Working rules
 
-Net effect: about 16 fewer packages, no new files beyond relocation. Every move is mechanical; do them after the dead code is gone so there is less to move (section 7, phase 5). `PROJECT_LAYOUT.md`, `PACKAGE_DEPENDENCIES.md` and the Key Systems list in `CLAUDE.md` change with each move.
+Rules distilled from the review's themes, with two added and one sharpened. Each one would have prevented a class of findings.
 
-| Area | Today | Recommended | Why |
-|---|---|---|---|
-| `campaign/overworld` | `core`, `node`, `threat`, `influence`, `faction`, `garrison`, `tick`, `victory`, `ids`, `overworldlog` | One `campaign/overworld` package (existing files keep their names), plus `ids` and `overworldlog` | The split gives no encapsulation: all data is in `core`, the chain is linear, most exports exist for one sibling |
-| Overworld combat glue | `mind/encounter` (starters, resolvers, triggers, rewards) | `campaign/overworld/encounter` | Mirrors how `campaign/raid` owns its own starter and resolver; removes `mind → campaign` |
-| Combat lifecycle | `mind/combatlifecycle` + session half of `mind/encounter` | `tactical/combat/combatlifecycle` | It is tactical infrastructure; two one-implementation interfaces disappear |
-| `mind` | 6 packages | `ai`, `behavior`, `evaluation`, `spawning` | `spawning` takes level and squad types as parameters and stops importing `campaign` |
-| `tactical/combat` | 7 packages | 5: delete `combatdisposal`, merge `combatmath` into `combatcore`, make `battlelog` a leaf | The math/systems split is not honored in either direction |
-| `tactical/squads` | 6 packages | 5: dissolve `squadservices` into `roster`; move `MoveSquadCommand` to combat | Removes the upward `squads → combat` dependency |
-| `tactical/commander` | under `tactical/` | `campaign/commander`; `FindCommanderForSquad` moves to `roster` | Removes `tactical → campaign` |
-| `gui/guicombat` | 5 packages | 3: merge `combatbase` and `combatinput` back in; keep `combatanimation`, `combatvisualization` | The split forced setter injection and a larger public surface |
-| Combat sub-panels | `gui/guispells`, `gui/guiartifacts`, `gui/guiinspect` | Rename or move under `gui/guicombat/` (optional) | They are combat-only and collide by name with the out-of-combat screens |
-| `gui/guinodeplacement` | own package | Fold into `gui/guioverworld` | One consumer in each direction |
-| `gui/widgets` | own package | Dissolve after the caches go (optional) | About 110 lines remain |
-| `visual` | 5 packages | 3: dissolve `graphics`; merge `maprender` into `rendering` | `graphics` has no drawing code; the other two are always called as a pair |
-| `input` | top-level package | Fold into `gui/guiexploration` | It is one mode's input handler |
-| `world/garrisongen` | DAG + tile generator + `roomtypes` | Depends on decision 2 (section 5) | |
-| `templates` | data + entity factory + formatter | Entity factory moves to `squadcore`; `templates` becomes a pure data leaf | Its only caller overrides half of what the factory does |
-| `testing/bootstrap` | imported by shipping code | Two functions move to `gamesetup`; package deleted | |
-
-Leave as they are: `core/*`, `setup/*`, `templates` as one flat package, `gui/framework`, `gui/builders`, `gui/specs`, `gui/widgetresources`, `tactical/powers/*` (six packages, clean roles), `squadcore` (do not split further).
-
----
-
-## 5. Decisions needed from you
-
-These are product decisions that determine whether code is deleted or finished. Nothing here asks for a new feature; each item is already half-present in the code. Recommendations are given where the evidence points one way.
-
-| # | Question | If yes | If no | Recommendation |
-|---:|---|---|---|---|
-| 1 | Can the overworld be won or lost? | Wire `victory` into the tick and fix its four latent bugs | Delete the package, `IsGameOver`, the config block | Decide; do not leave it half-present |
-| 2 | Are raids fought on generated floor maps? | `GarrisonRaidGenerator` takes the raid's DAG as input (L) | Delete `generator.go` + `terrain.go` and room-size data (S, about 985 lines) | Delete unless this is planned soon |
-| 3 | Is fleeing a feature? | Add the trigger; the exit path already exists | Remove `HandleFlee`, `ExitFlee` handling, raid retreat-on-flee | Decide |
-| 4 | Should the squad editor have undo? | Bind it and clear history on exit | Remove the editor's command wrappers and the Ctrl+Z text | Either; clear history on exit in both cases |
-| 5 | Keep `SquadDeploymentMode`? | Rebuild on `combatlifecycle` | Delete mode, service, bindings, layout constants | Delete |
-| 6 | Is "attack mode" a real state? | Gate the click path on it and show it | Remove the flag, button and 1/2/3 target hotkeys | Remove |
-| 7 | Can healing save a unit that took lethal damage in the same exchange? | Survival prediction includes healing | Heal targets exclude units predicted dead | Pick one; today the code does both |
-| 8 | What happens when a squad leader dies? | (define: promote successor / leaderless penalty) | | Define once in `SetSquadLeader` |
-| 9 | Do perk role restrictions restrict equipping? | Enforce in `EquipPerk` | Delete the field from data and UI | Decide |
-| 10 | Are `Formation`, `Morale`, `SquadLevel`, `TurnCount` planned mechanics? | Keep until built | Delete the fields, the parameter at nine call sites, the save fields | Delete; re-add with the feature |
-| 11 | Are faction resources, containment and faction weakening meant to work? | Feed them (income, costs, strength loss) | Delete the inert halves | Decide per mechanic |
-| 12 | Should Cone spells differ from Line spells? | Implement a widening cone | Remove the type from code and data | Either; today the data advertises a mechanic that does not exist |
-| 13 | Keep fog-of-war and stairs leftovers? | (they are features to build later) | Delete `IsRevealed`, `revealAll`, `STAIRS_DOWN`, `PlaceStairs` | Delete |
-| 14 | Do you want reproducible runs from a seed? | Seed stored in the save; no wall-clock seeds; sorted registries | Seed from entropy at boot; still stop VFX using the sim RNG | Decide; it sets the RNG policy |
-| 15 | Artifact on a destroyed squad: returned or lost? One charge per behavior or per copy? | | | Define once |
-| 16 | Is manual raid deployment planned? | Keep the deploy panel | Collapse it to a confirm step | Decide |
-| 17 | Should the AI's positional and support layers affect decisions? | Normalize all layers to one range before weighting | Keep them for the debug overlay only | Decide; today they contribute under one point |
-| 18 | Who are overworld events for? | Player: the GUI panel reads `EventLog` | Debug export only: delete `EventLog`, keep the recorder | Decide |
-| 19 | Should rewards go to the squads that fought, or the whole roster? | Capture the deployed list at combat start | Leave as is | Probably the squads that fought |
-
----
-
-## 6. Probable bugs index
-
-All found by reading code; none reproduced in a running game. **Re-read = yes** means the central claim was checked against the source a second time during synthesis. Confidence is the original reviewer's. Details and line references are in the section named in the last column.
-
-### Game loop and lifecycle
-
-| ID | Bug | Confidence | Re-read | Section |
-|---|---|---|---|---|
-| L1 | Raid defeat is never processed: the resolver sets `RaidDefeat` before the callback, whose guard then skips it | High | yes | 16 `campaign/raid` |
-| L2 | Taking the final floor's stairs does not end the raid | High | | 16, 19 `gui/guiraid` |
-| L3 | A second raid in one session has no post-combat processing (callback cleared, never re-registered) | High, conditional | | 16 |
-| L4 | A battle that ends during the AI animation chain skips combat exit; the encounter stays active and the next combat fails to start | High | mechanism | 19 `gui/guicombat` |
-| L5 | Raid battles lasting past the first End Turn return to exploration, not the raid (`Reset()` clears the return mode) | High | yes | 19 |
-| L6 | The player cannot flee: ESC is swallowed, no button, `HandleFlee` has no callers | High | yes | 19 |
-| L7 | Winning an overworld fight never weakens the threat: `CountDeadUnits` is always 0 because dead units are disposed mid-combat | High | yes | 15 `mind/combatlifecycle`, `mind/encounter` |
-| L8 | An NPC-garrisoned node becomes unattackable after one fight (stale squad IDs in `GarrisonData`) | High / medium-high | | 16 `garrison`, 15 |
-| L9 | The overworld cannot be won or lost, and is not saved | High | yes | 16 |
-| L10 | A failed combat start leaves factions, action states and enemy squads in the world | Medium | | 15 `mind/encounter` |
-| L11 | One encounter entity is leaked per combat | High | | 15 |
-| L12 | A load that fails after `ResetWorld` leaves a half-built world | High logic, low likelihood | | 10 `game_main` |
-| L13 | Player squads can be stranded as "garrisoned" after their node is captured | Medium | | 16 |
-| L14 | Auto-deploy can pull garrisoned squads into a field battle | Medium | | 15 |
-
-### Combat rules
-
-| ID | Bug | Confidence | Re-read | Section |
-|---|---|---|---|---|
-| C1 | Perk per-round state is wiped on every `EndTurn` right after TurnStart hooks set it: Counterpunch and Deadshot's Patience never fire after the first turn change; Reckless Assault's downside never applies on the enemy turn | High | yes | 14 `perks` |
-| C2 | Kills from accumulated hits are not seen as kills (per-hit events use stale HP): Resolute and kill hooks miss them; kill counts wrong | High | yes | 13 `combatcore` |
-| C3 | A unit already lethally hit is "killed" again by each later hit | High | | 13 |
-| C4 | Movement-speed and attack-range effects do nothing on squad units (11 gamedata entries) | High | yes | 10 `core/common`, 12 |
-| C5 | Buff spells (War Cry, Arcane Shield) can only be cast on enemies | High | yes | 18 `gui/guispells` |
-| C6 | AoE shapes are not bounds-clipped: they wrap across map edges and can hit squads on the opposite edge; a negative index reaches the tile slice (panic path) | High | yes | 20 `visual/graphics` |
-| C7 | Cone spells hit exactly the same tiles as Line spells; even rectangle sizes round up to odd | High | yes | 20 |
-| C8 | Guardian Protocol only works if the attacked squad also has the perk | High | | 14 |
-| C9 | "Next attack" perk bonuses are consumed by the first unit's first hit; Adaptive Armor and Grudge Bearer cap inside one attack | High | | 14 |
-| C10 | Healing can revive a unit recorded as killed; a squad whose last unit would have been healed is disposed anyway | Medium-high | | 13 |
-| C11 | Damage redirect leaves the event stale and can spend the once-per-battle Resolute charge needlessly | Medium-high | | 13 |
-| C12 | Leader `Leadership = 20` override is dropped for every template-built squad (the simulator behaves differently) | High | yes | 12 `squadcore` |
-| C13 | Generated enemy squads silently lose units: slot rows fall outside the 3×3 grid; multi-cell units block following slots | High | yes | 15 `mind/spawning` |
-| C14 | Multi-cell units can be placed overlapping or off-grid from the squad editor | High | | 12 |
-| C15 | Clamped debuffs cause permanent stat drift; effect cleanup depends on faction membership | High in code | | 14 `effects` |
-| C16 | Combat movement has no terrain or map-bounds check | Medium | | 13 |
-| C17 | Zone of control is not enforced in `MoveSquad`, only when listing tiles | High | | 13 |
-| C18 | Newly unlocked spells never become castable for existing squads; squads created later get no spells | High | | 14 `spells` |
-| C19 | Artifacts on a destroyed player squad become permanently stuck | Medium-high | | 14 `artifacts` |
-| C20 | Units killed by a spell in a surviving squad are not disposed until the next physical attack | Medium | | 14 |
-| C21 | `combatbalanceconfig.json` fails silently; the combat simulator never loads it, so simulated counterattacks deal 1 damage | High | yes | 13 `combatmath` |
-| C22 | Every squad gets two action-state entities; one ECS view is leaked per combat | High | yes | 13 `combatstate` |
-| C23 | Resolute cannot trigger during the opening enemy turn | Medium-high | | 14 |
-| C24 | Rotated line spells play their visual effect on the unrotated tiles; AoE rotation is never bound to a key | High | | 20, 17 |
-| C25 | AI evaluator cache splits after the first combat (`Reset` replaces the map the factory closure still holds): leak plus double computation | High | yes | 15 `mind/ai` |
-| C26 | "Clear all" in deployment moves every squad in the world to (0,0) (unreachable today) | Medium-high | | 12 |
-
-### Save and load
-
-| ID | Bug | Confidence | Re-read | Section |
-|---|---|---|---|---|
-| S1 | Roster units not assigned to a squad are not saved; their IDs load as 0 | High | yes | 10 `chunks` |
-| S2 | Equipped perks are not saved | High | yes | 10, 14 |
-| S3 | Raid garrison squad data is attached to orphan entities on load; reserves never activate and garrison squads leak | High | | 10 |
-| S4 | `RaidStateData.PlayerEntityID` is not saved (reward target is 0 after load) | High | yes | 10 |
-| S5 | After loading, roster units cannot be assigned or unassigned (private index not rebuilt) | High | yes | 12 `roster` |
-
-### Roster and editing
-
-| ID | Bug | Confidence | Re-read | Section |
-|---|---|---|---|---|
-| R1 | Casualties leave ghost roster entries and leak roster and squad capacity | High / medium | | 12 |
-| R2 | Undoing a purchase after the unit was placed in a squad disposes a live squad member | Medium-high | | 18 `gui/guisquads` |
-| R3 | `AddUnitCommand` places the first unit of a type, not the unit the player picked | High | | 12 |
-| R4 | Two squads with the same name: clicking the second selects the first | High | | 18 |
-
-### GUI and rendering
-
-| ID | Bug | Confidence | Re-read | Section |
-|---|---|---|---|---|
-| G1 | Six panels are never created (four overworld, two node placement): spec names missing, nil result, nil-checked | High | yes | 17 `gui/builders` |
-| G2 | Mode hotkeys fire while typing in a modal text dialog | High | | 17 `gui/framework` |
-| G3 | Clicks on UI panels also reach map handlers | High mechanism | | 17 |
-| G4 | List refresh scrambles the perk panel and squad selector layout | High | yes | 18 |
-| G5 | Detail text areas built with the cached wrapper are blank or displaced and cannot scroll | Medium-high | | 17 `gui/widgets` |
-| G6 | ESC does not leave unit view; ESC does nothing in the squad editor in roguelike mode | High | | 18 |
-| G7 | Squad editor undo is unreachable although dialogs advertise Ctrl+Z | High | | 18 |
-| G8 | Attack animation can highlight units other than those that attacked or were hit | Medium | | 19 |
-| G9 | Multi-cell units are mis-rotated on the attack-animation grid | Medium-high | | 20 `visual/combatrender` |
-| G10 | Cloud effect layers ignore the scale factor; pulse speed scales with AoE size | High | | 20 `visual/vfx` |
-| G11 | Raid summary always says "Room Cleared", including after a defeat | High | | 19 |
-| G12 | Overworld "Age: N ticks" shows the creation tick | High | | 19 |
-| G13 | Spell preview and threat overlay erase each other (one tint slot per tile) | Medium | | 19, 20 |
-| G14 | Stale tile tints after switching between the full-map and viewport renderers | Medium | | 20 `visual/maprender` |
-
-### World, data and determinism
-
-| ID | Bug | Confidence | Re-read | Section |
-|---|---|---|---|---|
-| W1 | One overworld POI tile is overwritten by stairs | High | | 11 `worldmapcore` |
-| W2 | Cavern `StartingPosition` can land on a pillar (wall) | Medium | | 11 |
-| W3 | Cavern can be disconnected: terrain changes after the connectivity pass | Medium | | 11 `worldgen` |
-| W4 | `initialsetup.json` fallback position 4 is outside the map (x=120 on a 100-wide map) | High value, medium trigger | | 11 `templates` |
-| W5 | `GetFortificationStrengthGain` ignores difficulty (always 1) | High | | 16 `core` |
-| W6 | Influence radius not updated when a threat is weakened; nil dereference in `finalizeNetModifiers` | High / latent | | 16 |
-| W7 | Gameplay rolls start from the same RNG state on every launch; VFX advances the simulation RNG per drawn frame | High | yes (VFX) | 10, 20 |
-| W8 | Placement UI order, default node type and perk list order vary per run (map iteration) | High | | 16, 14 |
-| W9 | Raid deployment asks for power profile `"balanced"`; the profile is `"Balanced"` (silent fallback) | High | | 15 `evaluation` |
-
----
-
-## 7. Roadmap
-
-Ordered so that each phase makes the next one safer. Phases 0 and 1 are small, independent fixes; phases 2 to 4 are the design work; phases 5 to 7 are mostly mechanical. Within a phase, items are independent unless noted.
-
-### Phase 0: decide, confirm, clear the ground
-
-1. Answer the decisions in section 5 (at least 1 to 6, 10 and 13, which only decide what gets deleted).
-2. Confirm the two bugs most worth a quick in-game check before scheduling: L7 (victory never reduces intensity) and L8 (attack a garrisoned node twice). Also open Unit Purchase to check G5 and the overworld to check G1.
-3. Delete what needs no decision: the three render caches, `test_init.go`, `reorder_squads_command.go`, the nine dead `CombatService`/`AICoordinator` methods, `WorldTags` writes (after replacing six reads), the 26 unused `specs` constants, orphaned JSON files, and the per-package "Dead code" lists.
-4. Fix `CLAUDE.md` (section 3.13) so the guide matches the tree; add `staticcheck.conf` and install the tool.
-
-### Phase 1: core-loop correctness (small, high value)
-
-1. Combat exit as an explicit `finishCombat` call; split `TacticalState.Reset()`; derive the post-combat destination from the encounter (L4, L5).
-2. Raid end-of-run: `RaidRunner` owns status transitions; final-floor stairs go through the advance path; callback registered per raid (L1, L2, L3).
-3. Perk state reset moved to turn start; delete the round-end reset (C1, C23).
-4. Casualties counted by snapshot-and-diff, as raid already does (L7).
-5. Garrison: clear node-side IDs on teardown, or move to the single-owner model directly (L8, L13).
-6. Save gaps S1 to S5.
-7. AoE bounds clipping and the lower-bound check in `ApplyColorMatrix` (C6); buff target side (C5).
-8. Combat balance config returns an error and is fatal at boot; the simulator loads it (C21).
-9. Spawning slot table and footprint-aware placement (C13, C14).
-10. Six missing panels and central input gating for dialogs and pointer-over-UI (G1, G2, G3).
-11. `AIController.Reset` uses `clear`; AI discovers factions itself (C25).
-
-### Phase 2: one source of truth
-
-Work through the table in section 3.2. Suggested order, highest bug yield first:
-
-1. Movement speed and attack range (C4).
-2. Pending-HP model for an attack; `WasKilled`, `UnitsKilled`, survival and disposal agree (C2, C3, C10, C11). Requires decision 7.
-3. `UnitRoster` reduced to owned unit IDs; rosters pruned on death (S5, R1, R3).
-4. One unit builder in `squadcore`; `UnitTemplate` without placement fields (C12); the simulator uses the game's path.
-5. Action state as a component on the squad entity; delete `CombatQueryCache` and `CombatFactionManager` (C22).
-6. Spellbook as a query (C18); artifact equip state single-sourced (C19); effects store the applied delta (C15).
-7. Walkability owned by the map; screen and map config as one object built after data load.
-8. Faction identity as `ids.FactionID` only; delete `ThreatType`; one definition of "threat"; one turn counter.
-9. Raid room/squad relation reduced to the squad's own component.
-
-### Phase 3: rules into the simulation
-
-1. Headless turn driver on `CombatService`; the simulator uses it; victory checked after each resolved attack.
-2. `ExecuteSpellCast` validates acted state and targets and marks the action; AoE geometry moves out of `visual/graphics`; spell damage shares the attack path's apply-and-dispose step (C20).
-3. One artifact activation entry point (context, logger, target and charge checks); `EquipPerk` checks unlock; `MoveSquad` enforces zone of control (C17); `CreatePlayerNode` validates placement.
-4. `RaidRunner` verbs (`Resume`, start, room selection, floor advancement); `RecruitCommander`; `gamesetup.RegenerateMap`.
-5. Attack animation built from the `CombatLog` (G8); AI returns executed attacks, with no queue inside the AI.
-6. Mutators for `ActionStateData`; artifacts, AI and undo stop writing its fields directly.
-
-### Phase 4: data loading and randomness
-
-1. One `LoadGameData() error`; all files through `Loader[T]`; validators for monsters, spells, artifacts, unit spells, stat names, raid archetypes; one cross-file reference pass.
-2. Delete code fallbacks behind validated values; `mapgenconfig.json` becomes the single source (removes `setup/gamesetup/mapgenconfig.go`).
-3. RNG policy per decision 14; private streams for map generation and VFX; sorted registry outputs (W7, W8).
-4. One path-keyed image loader.
-
-### Phase 5: package layout
-
-The moves in section 4, one area at a time, each as its own change with the three layout documents updated. Suggested order: `tactical/combat` (7 → 5), `campaign/overworld` merge, `combatlifecycle` and `encounter` relocation, `commander`, `visual` and `input`, GUI merges.
-
-### Phase 6: GUI infrastructure
-
-1. Delete the dead declarative half of the panel registry, `StandardPanels`, `BuildTypedPanel`, the `BuildPanel` option layer; one `CreateTextPanel` helper; fraction-to-pixel helpers on `LayoutConfig` (139 call sites).
-2. Delete `SquadInfoCache`; narrow `GUIQueries` to view models.
-3. Mode-name constants; one transition helper that logs on a missing mode; one `CombatInputMode` enum for the five flags.
-4. `guisquads`: `SetEntries` instead of rebuilding lists (G4); one `artifactTab`; typed widget fields instead of `Custom` string keys (optional, mode by mode).
-5. Shared helpers for the four sub-menu builders, eight detail panels and nine widget getters.
-
-### Phase 7: save system hardening
-
-Marshal plain-data components directly; `Load` goes through the game's factories; strict ID remapping; chunks restore data only and one place attaches images; decide whether the overworld is saved.
-
----
-
-## 8. Keeping the design healthy
-
-Rules distilled from the themes above. Each one would have prevented a class of findings in this review.
-
-1. **One owner per fact.** Before adding a field, check whether the value can be queried. If a cache is truly needed, it has one owner and one invalidation point, and it is not shared through a context struct.
+1. **One owner per fact; derive the rest.** Before adding a field, check whether the value can be queried. If a cache is truly needed, it has one owner and one invalidation point, and it is not shared through a context struct.
 2. **The simulation is complete without the GUI.** Every rule is enforced at the system entry point. Test: could the AI or the combat simulator call this function directly and get correct behavior?
-3. **Mode `Enter` and `Exit` do visual setup and cleanup only.** Anything that must happen is an explicit call.
+3. **Screen `Enter` and `Exit` do visual setup and cleanup only.** Anything that must happen is an explicit call.
 4. **All game data goes through `Loader[T]` with a validator, and boot fails loudly.** No code default for a value the validator guarantees.
 5. **A persistent component changes together with its save chunk.** Prefer marshalling the component itself over a mirror struct.
-6. **A package owns data or hides something.** If every function is exported for one sibling, it is a file. A new package needs a stated reason (a real import cycle, or a second independent consumer).
+6. **A package owns data or hides something.** If every function is exported for one sibling, it is a file. A new package needs a stated reason (a real import cycle, or a second independent consumer). **Sharpened:** a package *move* also needs a stated reason, and "the review suggested it" is not one. Removing a wrong-way import or a setter-injection seam is.
 7. **No fields or parameters for future features.** Delete a field when its last reader goes; re-add it with the feature. "Kept for compatibility" comments mark code to delete.
 8. **Identities are typed constants defined once** (mode names, faction IDs, room types, effect kinds), validated at load.
 9. **Presentation never draws from the simulation RNG and never writes into the world model.**
 10. **One way to do each job.** When a second helper for the same job appears (panel builders, squad lookup, logging, config access), remove one in the same change.
-11. **The simulator runs the game's code paths.** With almost no GUI tests, it is the cheapest regression check available; it loses that value each time it re-implements something.
-12. **Tooling.** Keep `staticcheck` installed and configured; run `golang.org/x/tools/cmd/deadcode` occasionally, since it reports unreachable exported functions, which is most of what this review found by hand; do the one-off gofmt pass so `gofmt` can run repo-wide.
+11. **The simulator runs the game's code paths.** It is the cheapest regression check available and loses that value each time it re-implements something.
+12. **Tooling.** Keep `staticcheck` installed and configured; keep `deadcode ./...` at zero after Tier 1 item 2; `gofmt` runs repo-wide once Tier 1 item 1 is done.
+13. **Added:** before moving or rewriting a rule, write a characterization test that pins its current behavior through the system entry point, as `b88cfd4` did before `981b97e`. The test moves with the rule.
+14. **Added:** fix a bug by removing its cause when the cause is a duplicated fact or a caller-enforced rule. Patching the copy is allowed only as a Tier 3 quick fix that the owner change will delete.
 
-### What is already good and should be preserved
-
-- `squadcore`'s view-backed, ID-based query set and `ApplyUnitComponents`.
-- `templates.Loader[T]`, the ordered loader table, and the panic-free validators.
-- The save envelope: checksum, atomic write, backup, pre-flight validation, two-phase load with ID remapping.
-- `processAttack` and its eight named steps; the record-then-apply structure of `ExecuteAttackAction`.
-- `PowerOrchestrator.WirePipeline`: one place that states subscriber order per event.
-- `combattypes.PerkDispatcher` with its no-op default; the perk behavior files and `ValidateHookCoverage`.
-- `Reward` / `GrantTarget` / `Grant` as the single reward path; the starter/resolver pair per combat type.
-- `ActionMap` and the single bindings table; `SubMenuController`; `ModeBuilder`.
-- `gui/guiprogression` as the model for a mode; `UnitPurchaseMode` delegating its transaction to the system layer.
-- `visual/combatrender`'s independence from `tactical/*`; `QuadBatch`.
-- The cavern generator's terrain-map-then-tiles pipeline; the generator registry.
-- The faction utility-scoring shape; `ClassifyInteraction`; `DisposeRaidEntities`.
-- `MoveEntity` / `MoveSquadAndMembers` / `RegisterEntityPosition` and the value-keyed `PositionSystem`.
+**What is already good and should be preserved:** `squadcore`'s view-backed, ID-based query set and `ApplyUnitComponents`; `templates.Loader[T]`, the ordered loader table and the panic-free validators; the save envelope (checksum, atomic write, backup, pre-flight validation, two-phase load with ID remapping); `processAttack` and its eight named steps, and the record-then-apply structure of `ExecuteAttackAction`; `PowerOrchestrator.WirePipeline`; `combattypes.PerkDispatcher` with its no-op default, the perk behavior files and `ValidateHookCoverage`; `Reward` / `GrantTarget` / `Grant` as the single reward path, and the starter/resolver pair per combat type; `ActionMap` and the single bindings table, `SubMenuController`, `ModeBuilder`; `gui/guiprogression` as the model for a mode, and `UnitPurchaseMode` delegating its transaction to the system layer; `visual/combatrender`'s independence from `tactical/*`, and `QuadBatch`; the cavern generator's terrain-map-then-tiles pipeline and the generator registry; the faction utility-scoring shape, `ClassifyInteraction`, `DisposeRaidEntities`; `MoveEntity` / `MoveSquadAndMembers` / `RegisterEntityPosition` and the value-keyed `PositionSystem`.
 
 ---
 
-## 9. Package-by-package findings: how the sections are laid out
+## Appendix A: bug index
 
-Sections 10 to 20 follow. Each layer section opens with an overview of how its packages relate, then covers each package: role and verdict, design findings (severity, evidence, problem, direction, effort and risk), mechanics notes, probable bugs, dead code, performance, and what to leave alone. "Slice" means the group of packages covered by that section.
+All found by reading code; none reproduced in a running game. Confidence is the reviewer's. The last column is the Appendix C section with the evidence.
 
-The layers were reviewed independently, so a few package sections name different destinations for the same move (for example, where `RecruitCommander` or `DetailPanelComponent` should live). Where a package section and section 4 disagree about a destination, section 4 is the reconciled answer.
+### Game loop and lifecycle
+
+| ID | Bug | Confidence | § |
+|---|---|---|---|
+| L1 | Raid defeat is never processed: the resolver sets `RaidDefeat` before the callback, whose guard then skips it | High | 16 |
+| L2 | Taking the final floor's stairs does not end the raid | High | 16, 19 |
+| L3 | A second raid in one session has no post-combat processing (callback cleared, never re-registered) | High, conditional | 16 |
+| L4 | A battle that ends during the AI animation chain skips combat exit; the encounter stays active and the next combat fails to start | High | 19 |
+| L5 | Raid battles lasting past the first End Turn return to exploration, not the raid (`Reset()` clears the return mode) | High | 19 |
+| L6 | The player cannot flee: ESC is swallowed, no button, `HandleFlee` has no callers | High | 19 |
+| L7 | Winning an overworld fight never weakens the threat: `CountDeadUnits` is always 0 because dead units are disposed mid-combat | High | 15 |
+| L8 | An NPC-garrisoned node becomes unattackable after one fight (stale squad IDs in `GarrisonData`) | High / medium-high | 16, 15 |
+| L9 | The overworld cannot be won or lost, and is not saved | High | 16 |
+| L10 | A failed combat start leaves factions, action states and enemy squads in the world | Medium | 15 |
+| L11 | One encounter entity is leaked per combat | High | 15 |
+| L12 | A load that fails after `ResetWorld` leaves a half-built world | High logic, low likelihood | 10 |
+| L13 | Player squads can be stranded as "garrisoned" after their node is captured | Medium | 16 |
+| L14 | Auto-deploy can pull garrisoned squads into a field battle | Medium | 15 |
+
+### Combat rules
+
+| ID | Bug | Confidence | § |
+|---|---|---|---|
+| C1 | Perk per-round state is wiped on every `EndTurn` right after TurnStart hooks set it: Counterpunch and Deadshot's Patience never fire after the first turn change; Reckless Assault's downside never applies on the enemy turn | High | 14 |
+| C2 | Kills from accumulated hits are not seen as kills (per-hit events use stale HP): Resolute and kill hooks miss them; kill counts wrong | High | 13 |
+| C3 | A unit already lethally hit is "killed" again by each later hit | High | 13 |
+| C4 | Movement-speed and attack-range effects do nothing on squad units (11 gamedata entries) | High | 10, 12 |
+| C5 | Buff spells (War Cry, Arcane Shield) can only be cast on enemies | High | 18 |
+| C6 | AoE shapes are not bounds-clipped: they wrap across map edges and can hit squads on the opposite edge; a negative index reaches the tile slice (panic path) | High | 20 |
+| C7 | Cone spells hit exactly the same tiles as Line spells; even rectangle sizes round up to odd | High | 20 |
+| C8 | Guardian Protocol only works if the attacked squad also has the perk | High | 14 |
+| C9 | "Next attack" perk bonuses are consumed by the first unit's first hit; Adaptive Armor and Grudge Bearer cap inside one attack | High | 14 |
+| C10 | Healing can revive a unit recorded as killed; a squad whose last unit would have been healed is disposed anyway | Medium-high | 13 |
+| C11 | Damage redirect leaves the event stale and can spend the once-per-battle Resolute charge needlessly | Medium-high | 13 |
+| C12 | Leader `Leadership = 20` override is dropped for every template-built squad (the simulator behaves differently) | High | 12 |
+| C13 | Generated enemy squads silently lose units: slot rows fall outside the 3×3 grid; multi-cell units block following slots | High | 15 |
+| C14 | Multi-cell units can be placed overlapping or off-grid from the squad editor | High | 12 |
+| C15 | Clamped debuffs cause permanent stat drift; effect cleanup depends on faction membership | High in code | 14 |
+| C16 | Combat movement has no terrain or map-bounds check | Medium | 13 |
+| C17 | Zone of control is not enforced in `MoveSquad`, only when listing tiles | High | 13 |
+| C18 | Newly unlocked spells never become castable for existing squads; squads created later get no spells | High | 14 |
+| C19 | Artifacts on a destroyed player squad become permanently stuck | Medium-high | 14 |
+| C20 | Units killed by a spell in a surviving squad are not disposed until the next physical attack | Medium | 14 |
+| C21 | `combatbalanceconfig.json` fails silently; the combat simulator never loads it, so simulated counterattacks deal 1 damage | High | 13 |
+| C22 | Every squad gets two action-state entities; one ECS view is leaked per combat | High | 13 |
+| C23 | Resolute cannot trigger during the opening enemy turn | Medium-high | 14 |
+| C24 | Rotated line spells play their visual effect on the unrotated tiles; AoE rotation is never bound to a key | High | 20, 17 |
+| C25 | AI evaluator cache splits after the first combat (`Reset` replaces the map the factory closure still holds): leak plus double computation | High | 15 |
+| C26 | "Clear all" in deployment moves every squad in the world to (0,0) (unreachable today) | Medium-high | 12 |
+
+### Save and load
+
+| ID | Bug | Confidence | § |
+|---|---|---|---|
+| S1 | Roster units not assigned to a squad are not saved; their IDs load as 0 | High | 10 |
+| S2 | Equipped perks are not saved | High | 10, 14 |
+| S3 | Raid garrison squad data is attached to orphan entities on load; reserves never activate and garrison squads leak | High | 10 |
+| S4 | `RaidStateData.PlayerEntityID` is not saved (reward target is 0 after load) | High | 10 |
+| S5 | After loading, roster units cannot be assigned or unassigned (private index not rebuilt) | High | 12 |
+
+### Roster and editing
+
+| ID | Bug | Confidence | § |
+|---|---|---|---|
+| R1 | Casualties leave ghost roster entries and leak roster and squad capacity | High / medium | 12 |
+| R2 | Undoing a purchase after the unit was placed in a squad disposes a live squad member | Medium-high | 18 |
+| R3 | `AddUnitCommand` places the first unit of a type, not the unit the player picked | High | 12 |
+| R4 | Two squads with the same name: clicking the second selects the first | High | 18 |
+
+### GUI and rendering
+
+| ID | Bug | Confidence | § |
+|---|---|---|---|
+| G1 | Six panels are never created (four overworld, two node placement): spec names missing, nil result, nil-checked | High | 17 |
+| G2 | Mode hotkeys fire while typing in a modal text dialog | High | 17 |
+| G3 | Clicks on UI panels also reach map handlers | High | 17 |
+| G4 | List refresh scrambles the perk panel and squad selector layout | High | 18 |
+| G5 | Detail text areas built with the cached wrapper are blank or displaced and cannot scroll | Medium-high | 17 |
+| G6 | ESC does not leave unit view; ESC does nothing in the squad editor in roguelike mode | High | 18 |
+| G7 | Squad editor undo is unreachable although dialogs advertise Ctrl+Z | High | 18 |
+| G8 | Attack animation can highlight units other than those that attacked or were hit | Medium | 19 |
+| G9 | Multi-cell units are mis-rotated on the attack-animation grid | Medium-high | 20 |
+| G10 | Cloud effect layers ignore the scale factor; pulse speed scales with AoE size | High | 20 |
+| G11 | Raid summary always says "Room Cleared", including after a defeat | High | 19 |
+| G12 | Overworld "Age: N ticks" shows the creation tick | High | 19 |
+| G13 | Spell preview and threat overlay erase each other (one tint slot per tile) | Medium | 19, 20 |
+| G14 | Stale tile tints after switching between the full-map and viewport renderers | Medium | 20 |
+
+### World, data and determinism
+
+| ID | Bug | Confidence | § |
+|---|---|---|---|
+| W1 | One overworld POI tile is overwritten by stairs | High | 11 |
+| W2 | Cavern `StartingPosition` can land on a pillar (wall) | Medium | 11 |
+| W3 | Cavern can be disconnected: terrain changes after the connectivity pass | Medium | 11 |
+| W4 | `initialsetup.json` fallback position 4 is outside the map (x=120 on a 100-wide map) | High value, medium trigger | 11 |
+| W5 | `GetFortificationStrengthGain` ignores difficulty (always 1) | High | 16 |
+| W6 | Influence radius not updated when a threat is weakened; nil dereference in `finalizeNetModifiers` | High / latent | 16 |
+| W7 | Gameplay rolls start from the same RNG state on every launch; VFX advances the simulation RNG per drawn frame | High | 10, 20 |
+| W8 | Placement UI order, default node type and perk list order vary per run (map iteration) | High | 16, 14 |
+| W9 | Raid deployment asks for power profile `"balanced"`; the profile is `"Balanced"` (silent fallback) | High | 15 |
 
 ---
+
+## Appendix B: what each review section covers
+
+The `§N` numbers come from the original review. Its sections 1 to 9 were the synthesis and are superseded by Sections 1 to 7 of this document; the rows for 3.1 to 8 below say what each covered so that pointers to them still mean something. Sections 10 to 20 are reproduced in Appendix C: one section per layer, one subsection per package, each with design findings (`file:line`, problem, direction, effort, risk), mechanics notes, probable bugs, a dead-code list, performance notes and what to leave alone.
+
+| § | Covers |
+|---|---|
+| 3.1 | Game flow in GUI mode hooks: the table of sequences and where each should live |
+| 3.2 | The same fact stored more than once: fourteen facts, their copies, the recommended owner |
+| 3.3 | Rules enforced only by the caller, or implemented twice |
+| 3.4 | Game data loading: three conventions, five failure policies |
+| 3.5 | Save coverage maintained by hand |
+| 3.6 | Randomness and determinism |
+| 3.7 | Caches with manual invalidation |
+| 3.8 | Half-finished features that look live, with sizes |
+| 3.9 | Presentation state inside the simulation, and the reverse |
+| 3.10 | Identities as bare strings |
+| 3.11 | Vocabulary collisions |
+| 3.12 | Layering: the wrong-way import table and the over-split areas |
+| 3.13 | Documentation and tooling drift |
+| 4 | Recommended package layout, per area |
+| 5 | The nineteen decisions with "if yes" / "if no" branches |
+| 6 | Probable bugs index (now Appendix A) |
+| 8 | Design rules and the list of what is already good |
+| 10 | `core/common`, `core/coords`, `core/config`, `game_main`, `setup/gamesetup`, `setup/savesystem`, `setup/savesystem/chunks` |
+| 11 | `templates`, `world/worldmapcore`, `world/worldgen`, `world/garrisongen`, `world/garrisongen/roomtypes` |
+| 12 | `tactical/squads/*` (`squadcore`, `roster`, `squadcommands`, `squadservices`, `unitdefs`, `unitprogression`), `tactical/commander` |
+| 13 | `tactical/combat/*` (`combattypes`, `combatstate`, `combatmath`, `combatcore`, `battlelog`, `combatdisposal`, `combatservices`) |
+| 14 | `tactical/powers/*` (`perks`, `artifacts`, `effects`, `spells`, `powercore`, `progression`) |
+| 15 | `mind/*` (`ai`, `behavior`, `evaluation`, `combatlifecycle`, `encounter`, `spawning`) |
+| 16 | `campaign/overworld/*` (`core`, `ids`, `node`, `threat`, `influence`, `faction`, `garrison`, `tick`, `victory`, `overworldlog`), `campaign/raid` |
+| 17 | `gui/framework`, `gui/builders`, `gui/widgetresources`, `gui/widgets`, `gui/specs` |
+| 18 | `gui/guisquads`, `gui/guiprogression`, `gui/guiunitview`, `gui/guiinspect`, `gui/guiartifacts`, `gui/guispells` |
+| 19 | `gui/guicombat` and its four sub-packages, `gui/guioverworld`, `gui/guiraid`, `gui/guinodeplacement`, `gui/guiexploration` |
+| 20 | `visual/graphics`, `visual/rendering`, `visual/maprender`, `visual/combatrender`, `visual/vfx`, `input` |
+
+---
+
+## Appendix C: evidence by package
+
+Reproduced unchanged from sections 10 to 20 of the design review of commit `d99ffdd`. Section numbers are kept so that every `§N` pointer above resolves here. Headings inside use the review's own levels. When an item in Sections 3 to 5 is finished, delete the findings it closed from this appendix.
 
 ## 10. Core, entry point, setup and save system
 
