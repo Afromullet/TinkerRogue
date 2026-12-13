@@ -26,9 +26,10 @@ TinkerRogue/
 │   │   ├── squadcore/              # Squad components, queries, creation
 │   │   │   ├── squadcomponents.go  # Pure data components (SquadData, SquadMemberData, ...)
 │   │   │   ├── squadqueries.go     # Query functions (use package-level ECS Views)
-│   │   │   ├── squadcreation.go    # Squad/unit instantiation
+│   │   │   ├── squadcreation.go    # CreateSquad (SquadSpec), unit placement, disposal
+│   │   │   ├── squadlayout.go      # SquadLayout: footprint-aware placement for generated squads
 │   │   │   ├── squadmanager.go     # Manager helpers + ECS View singletons (init())
-│   │   │   └── units.go            # Unit helpers
+│   │   │   └── units.go            # buildUnit: the one unit builder; ApplyUnitComponents
 │   │   ├── squadservices/          # Higher-level orchestration
 │   │   │   └── unit_purchase_service.go
 │   │   ├── squadcommands/          # Command pattern (validated editor operations; combat move undo)
@@ -57,6 +58,7 @@ TinkerRogue/
 │   │   ├── combatservices/         # Combat service layer, power dispatch, AI interfaces
 │   │   │   ├── combat_service.go, combat_power_dispatch.go, power_orchestrator.go
 │   │   │   ├── combat_exit_controller.go, ai_interfaces.go, ai_coordinator.go
+│   │   │   ├── turn_driver.go      # CombatService.EndTurn: the headless turn sequence
 │   │   ├── combattypes/            # Shared combat types, perk callback hooks
 │   │   │   ├── combattypes.go, perk_callbacks.go
 │   │   └── battlelog/              # Battle recording and export
@@ -263,7 +265,6 @@ TinkerRogue/
 │   ├── spelldefinitions.go         # Spell loader + registry
 │   ├── unitspelldefinitions.go     # Unit-to-spell mapping loader
 │   ├── initialsetup.go             # Initial commanders/squads/factions schema + validator
-│   ├── entity_factory.go           # CreateCreatureEntity / CreateUnit
 │   ├── format.go                   # Display formatting helpers (FormatSpellDetail, ...)
 │   ├── schema_monster.go           # Monster + util + name DTOs
 │   ├── schema_combat.go            # AI + power tuning DTOs

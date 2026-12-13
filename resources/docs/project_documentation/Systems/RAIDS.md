@@ -1,5 +1,8 @@
 # Raid System -- Technical Documentation
 
+> **Updated 2026-12-13 (building units and squads).** There is one unit builder, `squadcore.buildUnit` (exported as `CreateUnitEntity` for a unit outside a squad), and one way to create a squad with units, `squadcore.CreateSquad(manager, SquadSpec{...})`, which replaces `CreateSquadFromTemplate`. A `UnitTemplate` no longer carries a grid position or a leader flag; those are on `squadcore.UnitPlacement`. Generated squads get their formation from `squadcore.SquadLayout`. `templates/entity_factory.go` (`CreateCreatureEntity`, `CreateUnit`, `EntityConfig`) is deleted. Passages below that name those functions describe the old code.
+
+
 **Last Updated:** 2026-02-20
 
 ---
@@ -362,7 +365,7 @@ GenerateGarrison(manager, floorCount, commanderID, playerSquadIDs)
               |
               +-- for each assigned room:
               |     InstantiateGarrisonSquad(manager, archetype, floor, nodeID, false)
-              |       Create squad entity via squads.CreateSquadFromTemplate
+              |       Create squad entity via squads.CreateSquad
               |       Add GarrisonSquadComponent
               |       Link squad ID to room's GarrisonSquadIDs
               |
@@ -378,12 +381,12 @@ This function bridges the raid archetype system to the existing squad system. Fo
 
 1. Looks up the monster template by name via `squads.GetTemplateByName()`.
 2. Clones the template and overrides grid position, size, and leader status from the archetype definition.
-3. Calls `squads.CreateSquadFromTemplate()` with a dummy position (garrison squads are physically placed only when combat starts).
+3. Calls `squads.CreateSquad()` with a dummy position (garrison squads are physically placed only when combat starts).
 4. Adds `GarrisonSquadComponent` to mark the squad as a garrison defender.
 
 ```go
 // From garrison.go:148
-squadID := squads.CreateSquadFromTemplate(manager, displayName, squads.FormationBalanced, dummyPos, unitTemplates)
+squadID := squads.CreateSquad(manager, displayName, squads.FormationBalanced, dummyPos, unitTemplates)
 ```
 
 The display name includes the floor number for debugging: e.g., "Chokepoint Guard (F2)".
@@ -954,7 +957,7 @@ func (rr *RaidRunner) finishRaid(status RaidStatus) {
 
 ### Squads (`tactical/squads/`)
 
-The raid system creates garrison squads using `squads.CreateSquadFromTemplate()`, ensuring they are proper squad entities with all standard components. Key integration points:
+The raid system creates garrison squads using `squads.CreateSquad()`, ensuring they are proper squad entities with all standard components. Key integration points:
 
 - `squads.GetTemplateByName()` -- Looks up monster templates for archetype units.
 - `squads.GetUnitIDsInSquad()` -- Gets unit entity IDs for HP recovery and alive counting.

@@ -81,26 +81,29 @@ func createSquadForPowerBudget(
 		return 0
 	}
 
-	unitsToCreate := []unitdefs.UnitTemplate{}
+	// The layout finds each unit a free spot for its whole footprint, so every
+	// unit counted against the power budget is a unit the squad actually gets.
+	layout := squadcore.NewSquadLayout()
 	currentPower := 0.0
-	// Safe grid positions for 2-wide units (avoid rightmost column); extended for Boss difficulty.
-	gridPositions := [][2]int{{0, 0}, {0, 1}, {1, 0}, {1, 1}, {2, 0}, {2, 1}, {3, 0}, {3, 1}}
 
-	maxUnits := difficultyMod.MaxUnitsPerSquad
-	if maxUnits > len(gridPositions) {
-		maxUnits = len(gridPositions)
+	// A unit that does not fit is skipped; give up after a run of misses (the grid
+	// is full, or nearly so and the pool is mostly large units).
+	const maxMisses = 8
+	addRandomUnit := func() (float64, bool) {
+		for miss := 0; miss < maxMisses; miss++ {
+			unit := unitPool[common.RandomInt(len(unitPool))]
+			if layout.Add(unit) {
+				return evaluation.EstimateUnitPowerFromTemplate(unit, config), true
+			}
+		}
+		return 0, false
 	}
 
-	for currentPower < targetPower && len(unitsToCreate) < maxUnits {
-		unit := unitPool[common.RandomInt(len(unitPool))]
-
-		unitPower := evaluation.EstimateUnitPowerFromTemplate(unit, config)
-
-		unit.GridRow = gridPositions[len(unitsToCreate)][0]
-		unit.GridCol = gridPositions[len(unitsToCreate)][1]
-		unit.IsLeader = (len(unitsToCreate) == 0)
-
-		unitsToCreate = append(unitsToCreate, unit)
+	for currentPower < targetPower && layout.Len() < difficultyMod.MaxUnitsPerSquad {
+		unitPower, ok := addRandomUnit()
+		if !ok {
+			break
+		}
 		currentPower += unitPower
 
 		if currentPower >= targetPower*PowerThreshold {
@@ -108,27 +111,22 @@ func createSquadForPowerBudget(
 		}
 	}
 
-	minUnits := difficultyMod.MinUnitsPerSquad
-	if minUnits > len(gridPositions) {
-		minUnits = len(gridPositions)
-	}
-	for len(unitsToCreate) < minUnits && len(unitPool) > 0 {
-		unit := unitPool[common.RandomInt(len(unitPool))]
-		unit.GridRow = gridPositions[len(unitsToCreate)][0]
-		unit.GridCol = gridPositions[len(unitsToCreate)][1]
-		unitsToCreate = append(unitsToCreate, unit)
+	for layout.Len() < difficultyMod.MinUnitsPerSquad {
+		if _, ok := addRandomUnit(); !ok {
+			break
+		}
 	}
 
-	if len(unitsToCreate) > 0 {
-		unitsToCreate[0].Attributes.Leadership = LeadershipAttributeBase
+	if layout.Len() == 0 {
+		return 0
 	}
+	layout.SetLeader(0, LeadershipAttributeBase)
 
-	return squadcore.CreateSquadFromTemplate(
-		manager,
-		name,
-		position,
-		unitsToCreate,
-	)
+	return squadcore.CreateSquad(manager, squadcore.SquadSpec{
+		Name:     name,
+		Position: position,
+		Units:    layout.Units(),
+	})
 }
 
 // filterUnitsBySquadType selects units matching a squad archetype.

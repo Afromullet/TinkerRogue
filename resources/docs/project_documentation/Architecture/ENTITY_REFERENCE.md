@@ -1,5 +1,8 @@
 # TinkerRogue Entity & Component Reference
 
+> **Updated 2026-12-13 (building units and squads).** There is one unit builder, `squadcore.buildUnit` (exported as `CreateUnitEntity` for a unit outside a squad), and one way to create a squad with units, `squadcore.CreateSquad(manager, SquadSpec{...})`, which replaces `CreateSquadFromTemplate`. A `UnitTemplate` no longer carries a grid position or a leader flag; those are on `squadcore.UnitPlacement`. Generated squads get their formation from `squadcore.SquadLayout`. `templates/entity_factory.go` (`CreateCreatureEntity`, `CreateUnit`, `EntityConfig`) is deleted. Passages below that name those functions describe the old code.
+
+
 > **Updated 2026-12-13 (unit roster).** `UnitRoster` now stores only ownership: `UnitIDs []ecs.EntityID` and `MaxUnits`. A unit's type is read from its `UnitTypeComponent` and whether it is in a squad from `SquadMemberComponent` (`CountByType`, `GetAvailableUnitDetails`, `IsUnitAvailable`). `UnitRosterEntry`, `TotalOwned`, `UnitsInSquads`, `MarkUnitInSquad`/`MarkUnitAvailable`, the roster-level `AssignUnitToSquad`/`UnassignUnitFromSquad` wrappers and `GetUnitEntityForTemplate` are gone; commands call `squadcore.PlaceUnitInSquad`/`UnassignUnitFromSquad` directly and `AddUnitCommand` takes the unit's entity ID. `roster.PruneDisposed` drops disposed units and squads from every roster and runs at the end of every battle (`EncounterService.ExitCombat`). The save stores the ID list plus the units that are in no squad. Passages below that describe the per-type entries predate this.
 
 
@@ -305,11 +308,11 @@ type SquadRoster struct {
 
 A group of units that acts as a single tactical unit on the overworld and battle map. The squad entity is what moves, is positioned, participates in faction/combat systems, and holds the power layer state (mana, spellbook, perks, artifacts). Individual units are invisible sub-entities linked to the squad via `SquadMemberComponent`.
 
-**Created by:** `CreateEmptySquad()` or `CreateSquadFromTemplate()` in `tactical/squads/squadcore/squadcreation.go`
+**Created by:** `CreateEmptySquad()` or `CreateSquad()` in `tactical/squads/squadcore/squadcreation.go`
 
 | Component Variable | Query Tag | Data Type | Key Fields | Notes |
 |---|---|---|---|---|
-| `squadcore.SquadComponent` | `squadcore.SquadTag` | `*squadcore.SquadData` | `SquadID`, `Name`, `Formation`, `Morale`, `MaxUnits`, `IsDeployed`, `GarrisonedAtNodeID` | Core squad data; `Formation` only set by `CreateSquadFromTemplate` |
+| `squadcore.SquadComponent` | `squadcore.SquadTag` | `*squadcore.SquadData` | `SquadID`, `Name`, `Formation`, `Morale`, `MaxUnits`, `IsDeployed`, `GarrisonedAtNodeID` | Core squad data; `Formation` only set by `CreateSquad` |
 | `common.PositionComponent` | `squadcore.SquadTag` (combined) | `*coords.LogicalPosition` | `X`, `Y` | Added directly on creation; upgraded to tracked position when assigned to a faction via `AddSquadToFaction` |
 | `common.RenderableComponent` | `common.RenderablesTag` | `*common.Renderable` | `Image` (leader's sprite), `Visible: true` | **Optional.** Only added by `SetSquadRenderableFromLeader()` after a leader exists. Not present on `CreateEmptySquad` squads until a leader is assigned |
 | `spells.ManaComponent` | `spells.ManaTag` | `*spells.ManaData` | `CurrentMana`, `MaxMana` | **Optional.** Added by `spells.AddSpellCapabilityToSquad` / `InitSquadSpellsFromLeader` only when the leader's unit type has unlocked spells. Mana is a squad-scoped resource. |
@@ -374,7 +377,7 @@ A unit entity is built from three cooperating functions:
 2. `squadcore.ApplyUnitComponents()` adds all squad-specific components (grid position, role, cover, ranges, progression).
 3. `squadcore.AddLeaderComponents()` (optional) adds leader-only components to the first unit in a squad or when `IsLeader` is true.
 
-**Created by:** `squadcore.CreateUnitEntity()` or directly inside `CreateSquadFromTemplate()`; called by `AddUnitToSquad()` and `CreateSquadFromTemplate()`.
+**Created by:** `squadcore.CreateUnitEntity()` or directly inside `CreateSquad()`; called by `AddUnitToSquad()` and `CreateSquad()`.
 
 | Component Variable | Query Tag | Data Type | Key Fields | Notes |
 |---|---|---|---|---|
@@ -829,7 +832,7 @@ type RoomData struct {
 
 A Squad Entity (standard `squadcore.SquadComponent`) with an additional `GarrisonSquadComponent` marking it as part of the garrison defense system. See [Squad Entity](#squad-entity) for the base squad components.
 
-**Created by:** `InstantiateGarrisonSquad()` in `campaign/raid/garrison.go`; builds via `squadcore.CreateSquadFromTemplate()`
+**Created by:** `InstantiateGarrisonSquad()` in `campaign/raid/garrison.go`; builds via `squadcore.CreateSquad()`
 
 All standard Squad Entity components apply. The additional component is:
 

@@ -1,5 +1,8 @@
 # Data Flow Patterns
 
+> **Updated 2026-12-13 (building units and squads).** There is one unit builder, `squadcore.buildUnit` (exported as `CreateUnitEntity` for a unit outside a squad), and one way to create a squad with units, `squadcore.CreateSquad(manager, SquadSpec{...})`, which replaces `CreateSquadFromTemplate`. A `UnitTemplate` no longer carries a grid position or a leader flag; those are on `squadcore.UnitPlacement`. Generated squads get their formation from `squadcore.SquadLayout`. `templates/entity_factory.go` (`CreateCreatureEntity`, `CreateUnit`, `EntityConfig`) is deleted. Passages below that name those functions describe the old code.
+
+
 **Last Updated:** 2026-04-21
 
 Understanding how data flows through the system is critical for debugging and extending functionality.
@@ -440,7 +443,7 @@ Request entity creation
 ┌──────────────────────────────────────────────┐
 │ Full Squad (with units in 3x3 grid):         │
 │                                              │
-│ squadcore.CreateSquadFromTemplate(           │
+│ squadcore.CreateSquad(           │
 │     manager, name, formation,                │
 │     worldPos, unitTemplates)                 │
 │   ├─ Create squad entity (SquadComponent)    │
@@ -458,7 +461,7 @@ Request entity creation
 │   → createSquadForPowerBudget()              │
 │   → Uses squadcore.Units (from JSON          │
 │     templates) + spawning.Composition        │
-│   → squadcore.CreateSquadFromTemplate()      │
+│   → squadcore.CreateSquad()      │
 └──────────────────────────────────────────────┘
 ```
 
@@ -914,7 +917,7 @@ Key files: `mind/ai/ai_controller.go`, `mind/ai/action_evaluator.go`,
 │     unit, row, col)                             │
 │   → Unit entity with SquadMemberComponent       │
 │                                                 │
-│ squadcore.CreateSquadFromTemplate(manager, name,│
+│ squadcore.CreateSquad(manager, name,│
 │     formation, pos, unitTemplates)              │
 │   → Full squad with units in 3x3 grid           │
 │                                                 │

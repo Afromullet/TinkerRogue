@@ -2,34 +2,58 @@ package unitdefs
 
 import (
 	"fmt"
+	"path/filepath"
+
 	"game_main/core/common"
 	"game_main/core/config"
 	"game_main/tactical/squads/unitprogression"
 	"game_main/templates"
 )
 
-// UnitTemplate defines a unit to be created in a squad
+// UnitTemplate describes a kind of unit: its stats, footprint, role and attack.
+// It says nothing about where a unit stands in a squad or whether it leads one;
+// that belongs to the squad being built (squadcore.UnitPlacement).
+//
+// Attributes is the only stat block. Callers that need a variant (a leader with
+// more Leadership, say) change it on their copy of the template and the unit
+// builder uses exactly what it is given.
 type UnitTemplate struct {
-	UnitType     string
-	Attributes   common.Attributes
-	EntityConfig templates.EntityConfig
-	EntityData   templates.JSONMonster
-	GridRow      int      // Anchor row (0-2)
-	GridCol      int      // Anchor col (0-2)
-	GridWidth    int      // Width in cells (1-3), defaults to 1
-	GridHeight   int      // Height in cells (1-3), defaults to 1
-	Role         UnitRole // Tank, DPS, Support
+	UnitType   string
+	Attributes common.Attributes
+	ImageName  string   // Sprite file name under the creatures asset directory ("" = no sprite)
+	GridWidth  int      // Width in cells (1-3), defaults to 1
+	GridHeight int      // Height in cells (1-3), defaults to 1
+	Role       UnitRole // Tank, DPS, Support
 
 	// Targeting fields
 	AttackType  AttackType // MeleeRow, MeleeColumn, Ranged, or Magic
 	TargetCells [][2]int   // For magic: pattern cells
 
-	IsLeader       bool                           // Squad leader flag
 	CoverValue     float64                        // Damage reduction provided (0.0-1.0, 0 = no cover)
 	CoverRange     int                            // Rows behind that receive cover (1-3)
 	RequiresActive bool                           // If true, dead/stunned units don't provide cover
 	Cost           int                            // Gold cost to purchase this unit
 	StatGrowths    unitprogression.StatGrowthData // Per-stat growth rates for leveling
+}
+
+// SpritePath returns the path of the unit's sprite image, or "" if it has none.
+func (t UnitTemplate) SpritePath() string {
+	if t.ImageName == "" {
+		return ""
+	}
+	return filepath.Join(config.AssetPath("creatures"), t.ImageName)
+}
+
+// Footprint returns the unit's size in grid cells, treating unset values as 1.
+func (t UnitTemplate) Footprint() (width, height int) {
+	width, height = t.GridWidth, t.GridHeight
+	if width <= 0 {
+		width = 1
+	}
+	if height <= 0 {
+		height = 1
+	}
+	return width, height
 }
 
 // Units holds all loaded unit templates from JSON
@@ -59,14 +83,6 @@ func CreateUnitTemplates(monsterData templates.JSONMonster) (UnitTemplate, error
 		return UnitTemplate{}, fmt.Errorf("invalid attack type for %s: %w", monsterData.UnitType, err)
 	}
 
-	entityConfig := templates.EntityConfig{
-		Name:      monsterData.UnitType,
-		ImagePath: monsterData.ImageName,
-		AssetDir:  config.AssetPath("creatures"),
-		Visible:   true,
-		Position:  nil,
-	}
-
 	growths := unitprogression.StatGrowthData{
 		Strength:   unitprogression.GrowthGrade(monsterData.StatGrowths.Strength),
 		Dexterity:  unitprogression.GrowthGrade(monsterData.StatGrowths.Dexterity),
@@ -85,16 +101,12 @@ func CreateUnitTemplates(monsterData templates.JSONMonster) (UnitTemplate, error
 	unit := UnitTemplate{
 		UnitType:       monsterData.UnitType,
 		Attributes:     attributes,
-		EntityConfig:   entityConfig,
-		EntityData:     monsterData,
-		GridRow:        0,
-		GridCol:        0,
+		ImageName:      monsterData.ImageName,
 		GridWidth:      monsterData.Width,
 		GridHeight:     monsterData.Height,
 		Role:           role,
 		AttackType:     attackType,
 		TargetCells:    monsterData.TargetCells,
-		IsLeader:       false,
 		CoverValue:     monsterData.CoverValue,
 		CoverRange:     monsterData.CoverRange,
 		RequiresActive: monsterData.RequiresActive,

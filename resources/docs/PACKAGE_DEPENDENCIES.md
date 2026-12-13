@@ -1,14 +1,16 @@
 # Package Dependencies
 
-**Generated:** 2026-07-02
+**Generated:** 2026-12-13
 **Module:** `game_main` (see `go.mod`)
-**Total packages:** 86
+**Total packages:** 84
 
-Lists every internal Go package in the module and the other internal packages it imports. Third-party imports (`github.com/...`, `golang.org/...`) and the Go standard library are excluded. Paths are shown relative to the module root.
+Lists every internal Go package in the module and the other internal packages it imports. Third-party imports (`github.com/...`, `golang.org/...`) and the Go standard library are excluded. Paths are shown relative to the module root. Test files are not counted.
 
 Sorted alphabetically by package path. Packages listed with *(no internal dependencies)* import only stdlib or third-party libraries.
 
-> **Note on `game_main` entries:** The module itself is named `game_main`, and there is also a subdirectory `game_main/` containing the main binary. To disambiguate, the module-root package (`test_init.go`) is listed as **`game_main (module root)`** and the subdirectory is listed as **`game_main/game_main (main binary)`**.
+> **Note on `game_main`:** The module is named `game_main`, and the subdirectory `game_main/` holds the main binary; it is listed below as **`game_main (main binary)`**.
+
+Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ","}}' ./...` and keep the internal imports.
 
 ---
 
@@ -87,6 +89,7 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - mind/evaluation
 - tactical/combat/combatstate
 - tactical/commander
+- tactical/squads/roster
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
 - world/garrisongen
@@ -101,11 +104,7 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 ## core/coords
 - core/config
 
-## game_main (module root)
-- core/common
-- tactical/squads/squadcore
-
-## game_main/game_main (main binary)
+## game_main (main binary)
 - campaign/overworld/core
 - campaign/raid
 - core/common
@@ -113,7 +112,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - core/coords
 - gui/framework
 - gui/guistartmenu
-- gui/widgetresources
 - input
 - mind/encounter
 - setup/gamesetup
@@ -130,7 +128,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 ## gui/builders
 - gui/specs
 - gui/widgetresources
-- gui/widgets
 
 ## gui/framework
 - campaign/overworld/core
@@ -174,7 +171,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - mind/encounter
 - tactical/combat/battlelog
 - tactical/combat/combatservices
-- tactical/combat/combattypes
 - tactical/powers/spells
 - templates
 
@@ -273,7 +269,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - gui/builders
 - gui/framework
 - gui/specs
-- gui/widgets
 - tactical/powers/perks
 - tactical/powers/progression
 - templates
@@ -284,10 +279,7 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - gui/framework
 - gui/specs
 - gui/widgetresources
-- tactical/commander
-- tactical/squads/roster
 - tactical/squads/squadcore
-- world/garrisongen
 
 ## gui/guispells
 - core/common
@@ -304,14 +296,12 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 
 ## gui/guisquads
 - core/common
-- core/coords
 - gui/builders
 - gui/framework
 - gui/guiinspect
 - gui/guiprogression
 - gui/guiunitview
 - gui/specs
-- gui/widgets
 - tactical/combat/combattypes
 - tactical/commander
 - tactical/powers/artifacts
@@ -323,7 +313,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - tactical/squads/squadservices
 - tactical/squads/unitdefs
 - templates
-- visual/combatrender
 
 ## gui/guistartmenu
 - gui/builders
@@ -379,7 +368,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - core/config
 - core/coords
 - tactical/combat/combatstate
-- tactical/powers/perks
 - tactical/powers/progression
 - tactical/powers/spells
 - tactical/squads/squadcore
@@ -621,7 +609,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - campaign/overworld/ids
 - core/common
 - core/config
-- core/coords
 - world/garrisongen/roomtypes
 
 ## testing
@@ -639,9 +626,10 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 ## tools/combat_analysis/combat_simulator
 - core/common
 - core/coords
+- mind/ai
+- mind/combatlifecycle
 - tactical/combat/battlelog
 - tactical/combat/combatservices
-- tactical/combat/combatstate
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
 - templates
@@ -695,4 +683,3 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - core/config
 - core/coords
 - visual/graphics
-

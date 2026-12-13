@@ -145,9 +145,8 @@ func CreateNPCGarrison(
 	squadName := fmt.Sprintf("%s Garrison", factionType.String())
 	squadLevel := 1 + (strength / 20) // Scale level with faction strength
 
-	// Create squad from template using existing squad creation system
-	unitTemplates := generateGarrisonUnits(factionType, squadLevel)
-	if len(unitTemplates) == 0 {
+	units := generateGarrisonUnits(factionType, squadLevel)
+	if len(units) == 0 {
 		return fmt.Errorf("no unit templates available for faction %s", factionType.String())
 	}
 
@@ -156,12 +155,11 @@ func CreateNPCGarrison(
 		return fmt.Errorf("node has no position")
 	}
 
-	squadID := squadcore.CreateSquadFromTemplate(
-		manager,
-		squadName,
-		*pos,
-		unitTemplates,
-	)
+	squadID := squadcore.CreateSquad(manager, squadcore.SquadSpec{
+		Name:     squadName,
+		Position: *pos,
+		Units:    units,
+	})
 
 	if squadID == 0 {
 		return fmt.Errorf("failed to create garrison squad")
@@ -180,32 +178,30 @@ func CreateNPCGarrison(
 	return nil
 }
 
-// generateGarrisonUnits creates unit templates for an NPC garrison.
-// Uses the existing unit pool filtered by faction type preferences.
-func generateGarrisonUnits(factionType core.FactionType, level int) []unitdefs.UnitTemplate {
-	units := unitdefs.Units
-	if len(units) == 0 {
+// garrisonLeaderLeadership is the Leadership given to an NPC garrison's leader.
+const garrisonLeaderLeadership = 20
+
+// generateGarrisonUnits picks 3-4 random units for an NPC garrison squad and lays
+// them out on the squad grid. The first unit leads.
+func generateGarrisonUnits(factionType core.FactionType, level int) []squadcore.UnitPlacement {
+	pool := unitdefs.Units
+	if len(pool) == 0 {
 		return nil
 	}
 
-	// Pick 3-4 units for a garrison squad
 	count := 3 + common.RandomInt(2) // 3-4 units
-	if count > len(units) {
-		count = len(units)
+	if count > len(pool) {
+		count = len(pool)
 	}
 
-	gridPositions := [][2]int{{0, 0}, {0, 1}, {1, 0}, {1, 1}}
-	result := make([]unitdefs.UnitTemplate, 0, count)
-
-	for i := 0; i < count; i++ {
-		unit := units[common.RandomInt(len(units))]
-		unit.GridRow = gridPositions[i][0]
-		unit.GridCol = gridPositions[i][1]
-		unit.IsLeader = (i == 0)
-		result = append(result, unit)
+	layout := squadcore.NewSquadLayout()
+	for layout.Len() < count {
+		if !layout.Add(pool[common.RandomInt(len(pool))]) {
+			break // grid is full for this unit's footprint
+		}
 	}
-
-	return result
+	layout.SetLeader(0, garrisonLeaderLeadership)
+	return layout.Units()
 }
 
 // TransferNodeOwnership changes the owner of a node after a garrison defeat.

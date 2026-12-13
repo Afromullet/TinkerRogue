@@ -3,55 +3,60 @@ package squadcore
 import (
 	"fmt"
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/tactical/squads/unitdefs"
 	"game_main/tactical/squads/unitprogression"
 	"game_main/templates"
 	"log"
-	"path/filepath"
 
 	"github.com/bytearena/ecs"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 )
 
-// CreateUnitEntity creates a unit entity from a UnitTemplate and adds it to the manager.
-// This does not add the SquadMemberData component.
+// CreateUnitEntity creates a unit that belongs to no squad yet (a purchased or
+// benched unit), with its sprite loaded.
 func CreateUnitEntity(squadmanager *common.EntityManager, unit unitdefs.UnitTemplate) (*ecs.Entity, error) {
+	return buildUnit(squadmanager, unit, coords.LogicalPosition{}, true)
+}
 
-	// Validate grid dimensions
-	if unit.GridWidth < 1 || unit.GridWidth > SquadGridSize {
-		return nil, fmt.Errorf("invalid grid width %d for unit %s: must be 1-%d", unit.GridWidth, unit.UnitType, SquadGridSize)
+// buildUnit is the one place a unit entity is made from a template. Every path
+// that creates a unit (purchase, starting roster, squad creation in the game, the
+// combat simulator, tests) goes through it, so all of them produce the same
+// components from the same template fields.
+//
+// The entity gets a generated name, a position component (not registered with
+// the position system; squads own map presence), a copy of template.Attributes,
+// and the squad-specific components from ApplyUnitComponents. If loadSprite is
+// set and the template names an image, the sprite is loaded; a sprite that fails
+// to load is logged and the unit is still created. Headless callers pass false
+// and get a complete unit without touching image files.
+func buildUnit(manager *common.EntityManager, unit unitdefs.UnitTemplate, pos coords.LogicalPosition, loadSprite bool) (*ecs.Entity, error) {
+	width, height := unit.Footprint()
+	if width > SquadGridSize {
+		return nil, fmt.Errorf("invalid grid width %d for unit %s: must be 1-%d", width, unit.UnitType, SquadGridSize)
+	}
+	if height > SquadGridSize {
+		return nil, fmt.Errorf("invalid grid height %d for unit %s: must be 1-%d", height, unit.UnitType, SquadGridSize)
 	}
 
-	if unit.GridHeight < 1 || unit.GridHeight > SquadGridSize {
-		return nil, fmt.Errorf("invalid grid height %d for unit %s: must be 1-%d", unit.GridHeight, unit.UnitType, SquadGridSize)
-	}
+	attributes := unit.Attributes
 
-	// Generate a unique display name for this unit
-	displayName := templates.GenerateName("default", unit.UnitType)
+	unitEntity := manager.World.NewEntity()
+	unitEntity.AddComponent(common.NameComponent, &common.Name{NameStr: templates.GenerateName("default", unit.UnitType)})
+	unitEntity.AddComponent(common.PositionComponent, &pos)
+	unitEntity.AddComponent(common.AttributeComponent, &attributes)
 
-	// Create base unit entity via entitytemplates (delegates base entity creation)
-	unitEntity := templates.CreateUnit(
-		*squadmanager,
-		displayName,
-		unit.Attributes,
-		nil, // Position defaults to 0,0
-	)
-
-	if unitEntity == nil {
-		return nil, fmt.Errorf("failed to create entity for unit %s", unit.UnitType)
-	}
-
-	// Add RenderableComponent with unit's sprite image for display on map
-	if unit.EntityConfig.ImagePath != "" {
-		imagePath := filepath.Join(unit.EntityConfig.AssetDir, unit.EntityConfig.ImagePath)
-		img, _, err := ebitenutil.NewImageFromFile(imagePath)
-		if err != nil {
-			log.Printf("Warning: Could not load image for unit %s at %s: %v\n", unit.UnitType, imagePath, err)
-		} else {
-			unitEntity.AddComponent(common.RenderableComponent, &common.Renderable{
-				Image:   img,
-				Visible: true,
-			})
+	if loadSprite {
+		if imagePath := unit.SpritePath(); imagePath != "" {
+			img, _, err := ebitenutil.NewImageFromFile(imagePath)
+			if err != nil {
+				log.Printf("Warning: Could not load image for unit %s at %s: %v\n", unit.UnitType, imagePath, err)
+			} else {
+				unitEntity.AddComponent(common.RenderableComponent, &common.Renderable{
+					Image:   img,
+					Visible: true,
+				})
+			}
 		}
 	}
 
@@ -65,14 +70,7 @@ func CreateUnitEntity(squadmanager *common.EntityManager, unit unitdefs.UnitTemp
 // anchorRow/anchorCol set the initial grid position (0,0 for roster units, actual position for bulk creation).
 // This is the single source of truth for unit component composition.
 func ApplyUnitComponents(entity *ecs.Entity, template unitdefs.UnitTemplate, anchorRow, anchorCol int) {
-	width := template.GridWidth
-	if width == 0 {
-		width = 1
-	}
-	height := template.GridHeight
-	if height == 0 {
-		height = 1
-	}
+	width, height := template.Footprint()
 
 	entity.AddComponent(UnitTypeComponent, &UnitTypeData{
 		UnitType: template.UnitType,

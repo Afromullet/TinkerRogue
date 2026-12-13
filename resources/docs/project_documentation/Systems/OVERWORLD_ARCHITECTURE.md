@@ -1,5 +1,8 @@
 # TinkerRogue Overworld Architecture
 
+> **Updated 2026-12-13 (building units and squads).** There is one unit builder, `squadcore.buildUnit` (exported as `CreateUnitEntity` for a unit outside a squad), and one way to create a squad with units, `squadcore.CreateSquad(manager, SquadSpec{...})`, which replaces `CreateSquadFromTemplate`. A `UnitTemplate` no longer carries a grid position or a leader flag; those are on `squadcore.UnitPlacement`. Generated squads get their formation from `squadcore.SquadLayout`. `templates/entity_factory.go` (`CreateCreatureEntity`, `CreateUnit`, `EntityConfig`) is deleted. Passages below that name those functions describe the old code.
+
+
 **Version:** 2.0
 **Last Updated:** 2026-02-17
 **Status:** Production
@@ -647,7 +650,7 @@ On success: `GarrisonComponent` is added to the node entity (or updated if it al
 Called during faction **Fortify** intent (30% chance per owned node per tick):
 1. Determine squad composition (3–4 random units from the unit pool)
 2. Scale squad level with faction strength (`1 + strength / 20`)
-3. Create the squad via `squads.CreateSquadFromTemplate`
+3. Create the squad via `squads.CreateSquad`
 4. Attach `GarrisonComponent` to the node entity
 
 **Ownership Transfer** (`TransferNodeOwnership`):

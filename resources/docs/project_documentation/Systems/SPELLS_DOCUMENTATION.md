@@ -1,5 +1,8 @@
 # TinkerRogue Spells System — Technical Documentation
 
+> **Updated 2026-12-13 (building units and squads).** There is one unit builder, `squadcore.buildUnit` (exported as `CreateUnitEntity` for a unit outside a squad), and one way to create a squad with units, `squadcore.CreateSquad(manager, SquadSpec{...})`, which replaces `CreateSquadFromTemplate`. A `UnitTemplate` no longer carries a grid position or a leader flag; those are on `squadcore.UnitPlacement`. Generated squads get their formation from `squadcore.SquadLayout`. `templates/entity_factory.go` (`CreateCreatureEntity`, `CreateUnit`, `EntityConfig`) is deleted. Passages below that name those functions describe the old code.
+
+
 **Last Updated:** 2026-03-27
 **Packages Covered:** `tactical/powers/spells`, `tactical/powers/effects`, `tactical/powers/artifacts/effects`, `templates` (spell definitions + unit-spell mappings), `gui/guispells`
 
@@ -345,7 +348,7 @@ After loading, the spell registry contains 48 spells: 24 damage spells and 24 bu
 
 ### 4.2 Phase 2 — Squad Spell Initialization
 
-When a squad entity is created via `CreateSquadFromTemplate`, the calling code invokes `spells.InitSquadSpellsFromLeader(squadID, manager)` to attach spell components based on the leader's unit type:
+When a squad entity is created via `CreateSquad`, the calling code invokes `spells.InitSquadSpellsFromLeader(squadID, manager)` to attach spell components based on the leader's unit type:
 
 ```go
 // tactical/powers/spells/system.go

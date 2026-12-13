@@ -1,5 +1,8 @@
 # Squad and Combat System Documentation
 
+> **Updated 2026-12-13 (building units and squads).** There is one unit builder, `squadcore.buildUnit` (exported as `CreateUnitEntity` for a unit outside a squad), and one way to create a squad with units, `squadcore.CreateSquad(manager, SquadSpec{...})`, which replaces `CreateSquadFromTemplate`. A `UnitTemplate` no longer carries a grid position or a leader flag; those are on `squadcore.UnitPlacement`. Generated squads get their formation from `squadcore.SquadLayout`. `templates/entity_factory.go` (`CreateCreatureEntity`, `CreateUnit`, `EntityConfig`) is deleted. Passages below that name those functions describe the old code.
+
+
 > **Updated 2026-12-13 (unit roster).** `UnitRoster` now stores only ownership (`UnitIDs`, `MaxUnits`); type, counts and availability are read from the units themselves, and `roster.PruneDisposed` drops disposed units and squads at the end of every battle. See `SAVE_SYSTEM.md` and `ENTITY_REFERENCE.md` for the same note. Passages below that describe per-type roster entries or roster bookkeeping calls predate this.
 
 
@@ -251,7 +254,7 @@ Creates a squad entity with `Morale=100`, `MaxUnits=9`, `IsDeployed=false`, and 
 **Populated squad from templates** (for encounter spawning):
 
 ```go
-func CreateSquadFromTemplate(
+func CreateSquad(
     ecsmanager *common.EntityManager,
     squadName string,
     formation FormationType,

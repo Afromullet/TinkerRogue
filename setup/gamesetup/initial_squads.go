@@ -3,7 +3,6 @@ package gamesetup
 import (
 	"fmt"
 	"game_main/core/common"
-	"game_main/core/coords"
 	"game_main/tactical/powers/spells"
 	rstr "game_main/tactical/squads/roster"
 	"game_main/tactical/squads/squadcore"
@@ -13,17 +12,87 @@ import (
 	"github.com/bytearena/ecs"
 )
 
-// squadCreatorFn is the signature for the per-type squad factory funcs below.
-type squadCreatorFn func(*common.EntityManager, string) (ecs.EntityID, error)
+// startingLeaderLeadership is the Leadership given to a starting squad's leader.
+const startingLeaderLeadership = 20
 
-// squadCreators maps the JSON squad type ID to its creator. Keep keys in sync
+// squadRecipe describes one kind of starting squad: how many units and which
+// pools they are drawn from. Unit i is drawn from pools[i % len(pools)], so a
+// recipe with two pools alternates between them. Where units stand is decided by
+// squadcore.SquadLayout from each unit's role and footprint.
+type squadRecipe struct {
+	minUnits, maxUnits int
+	pools              []func() []unitdefs.UnitTemplate
+
+	// inOrder takes units from the pool in order instead of at random (the
+	// "balanced" squad: one of each of the first few unit types).
+	inOrder bool
+}
+
+func allUnits() []unitdefs.UnitTemplate    { return unitdefs.Units }
+func rangedUnits() []unitdefs.UnitTemplate { return unitdefs.FilterByAttackRange(3) }
+func magicUnits() []unitdefs.UnitTemplate {
+	return unitdefs.FilterByAttackType(unitdefs.AttackTypeMagic)
+}
+func cavalryUnits() []unitdefs.UnitTemplate { return unitdefs.FilterByMinMovementSpeed(6) }
+
+// squadRecipes maps the JSON squad type ID to its recipe. Keep keys in sync
 // with templates.validSquadTypeIDs.
-var squadCreators = map[string]squadCreatorFn{
-	"balanced": createBalancedSquad,
-	"ranged":   createRangedSquad,
-	"magic":    createMagicSquad,
-	"mixed":    createMixedSquad,
-	"cavalry":  createCavalrySquad,
+var squadRecipes = map[string]squadRecipe{
+	"balanced": {minUnits: 5, maxUnits: 5, pools: []func() []unitdefs.UnitTemplate{allUnits}, inOrder: true},
+	"ranged":   {minUnits: 3, maxUnits: 5, pools: []func() []unitdefs.UnitTemplate{rangedUnits}},
+	"magic":    {minUnits: 3, maxUnits: 3, pools: []func() []unitdefs.UnitTemplate{magicUnits}},
+	"mixed":    {minUnits: 4, maxUnits: 5, pools: []func() []unitdefs.UnitTemplate{rangedUnits, magicUnits}},
+	"cavalry":  {minUnits: 4, maxUnits: 5, pools: []func() []unitdefs.UnitTemplate{cavalryUnits}},
+}
+
+// createStartingSquad builds one starting squad of the given type. A random unit
+// leads it. A recipe whose pool is empty (the data has no such units) falls back
+// to the balanced recipe, except "balanced" itself, which is then an error.
+func createStartingSquad(manager *common.EntityManager, typeID, squadName string) (ecs.EntityID, error) {
+	recipe, ok := squadRecipes[typeID]
+	if !ok {
+		return 0, fmt.Errorf("unknown squad type %q (validation should have caught this)", typeID)
+	}
+
+	pools := make([][]unitdefs.UnitTemplate, len(recipe.pools))
+	for i, pool := range recipe.pools {
+		pools[i] = pool()
+		if len(pools[i]) == 0 {
+			if typeID == "balanced" {
+				return 0, fmt.Errorf("no unit templates available")
+			}
+			return createStartingSquad(manager, "balanced", squadName)
+		}
+	}
+
+	count := recipe.minUnits
+	if recipe.maxUnits > recipe.minUnits {
+		count = common.GetRandomBetween(recipe.minUnits, recipe.maxUnits)
+	}
+
+	layout := squadcore.NewSquadLayout()
+	for i := 0; i < count; i++ {
+		pool := pools[i%len(pools)]
+		var unit unitdefs.UnitTemplate
+		if recipe.inOrder {
+			if i >= len(pool) {
+				break
+			}
+			unit = pool[i]
+		} else {
+			unit = pool[common.RandomInt(len(pool))]
+		}
+		layout.Add(unit) // a unit with no room left is simply not added
+	}
+	if layout.Len() == 0 {
+		return 0, fmt.Errorf("no units could be placed for a %s squad", typeID)
+	}
+	layout.SetLeader(common.RandomInt(layout.Len()), startingLeaderLeadership)
+
+	return squadcore.CreateSquad(manager, squadcore.SquadSpec{
+		Name:  squadName,
+		Units: layout.Units(),
+	}), nil
 }
 
 // CreateSquadsForCommander creates cfg.Count starting squads for the given roster
@@ -55,13 +124,8 @@ func CreateSquadsForCommander(rosterOwnerID, unitRosterOwnerID ecs.EntityID, man
 
 	for i := 0; i < cfg.Count; i++ {
 		typeID := cfg.TypePool[common.RandomInt(len(cfg.TypePool))]
-		createFn, ok := squadCreators[typeID]
-		if !ok {
-			return fmt.Errorf("unknown squad type %q (validation should have caught this)", typeID)
-		}
-
 		squadName := fmt.Sprintf("%s Squad %d", namePrefix, i+1)
-		squadID, err := createFn(manager, squadName)
+		squadID, err := createStartingSquad(manager, typeID, squadName)
 		if err != nil {
 			return fmt.Errorf("failed to create %s: %w", squadName, err)
 		}
@@ -137,202 +201,4 @@ func CreateInitialRosterUnits(unitRosterOwnerID ecs.EntityID, manager *common.En
 
 func registerSquadUnitsInRoster(squadID ecs.EntityID, roster *rstr.UnitRoster, manager *common.EntityManager) error {
 	return rstr.RegisterSquadUnitsInRoster(roster, squadID, manager)
-}
-
-// createBalancedSquad creates a balanced squad with mixed unit types
-func createBalancedSquad(manager *common.EntityManager, squadName string) (ecs.EntityID, error) {
-	unitsToCreate := []unitdefs.UnitTemplate{}
-
-	positions := [][2]int{
-		{0, 0}, // Front left
-		{0, 1}, // Front center
-		{0, 2}, // Front right
-		{1, 1}, // Middle center
-		{2, 1}, // Back center
-	}
-
-	maxUnits := 5
-	if len(unitdefs.Units) < maxUnits {
-		maxUnits = len(unitdefs.Units)
-	}
-
-	leaderIndex := common.RandomInt(maxUnits)
-
-	for i := 0; i < maxUnits && i < len(positions); i++ {
-		unit := unitdefs.Units[i%len(unitdefs.Units)]
-		unit.GridRow = positions[i][0]
-		unit.GridCol = positions[i][1]
-		if i == leaderIndex {
-			unit.IsLeader = true
-			unit.Attributes.Leadership = 20
-		}
-		unitsToCreate = append(unitsToCreate, unit)
-	}
-
-	squadID := squadcore.CreateSquadFromTemplate(
-		manager,
-		squadName,
-		coords.LogicalPosition{X: 0, Y: 0},
-		unitsToCreate,
-	)
-	return squadID, nil
-}
-
-func createRangedSquad(manager *common.EntityManager, squadName string) (ecs.EntityID, error) {
-	rangedUnits := unitdefs.FilterByAttackRange(3)
-	if len(rangedUnits) == 0 {
-		return 0, fmt.Errorf("no ranged units available (AttackRange >= 3)")
-	}
-
-	unitCount := common.GetRandomBetween(3, 5)
-	unitsToCreate := []unitdefs.UnitTemplate{}
-
-	gridPositions := [][2]int{
-		{0, 0},
-		{1, 1},
-		{2, 2},
-		{0, 2},
-		{1, 0},
-	}
-
-	for i := 0; i < unitCount; i++ {
-		unit := rangedUnits[common.RandomInt(len(rangedUnits))]
-		unit.GridRow = gridPositions[i][0]
-		unit.GridCol = gridPositions[i][1]
-		unit.IsLeader = false
-		unitsToCreate = append(unitsToCreate, unit)
-	}
-
-	leaderIndex := common.RandomInt(unitCount)
-	unitsToCreate[leaderIndex].IsLeader = true
-	unitsToCreate[leaderIndex].Attributes.Leadership = 20
-
-	squadID := squadcore.CreateSquadFromTemplate(
-		manager,
-		squadName,
-		coords.LogicalPosition{X: 0, Y: 0},
-		unitsToCreate,
-	)
-	return squadID, nil
-}
-
-func createMagicSquad(manager *common.EntityManager, squadName string) (ecs.EntityID, error) {
-	magicUnits := unitdefs.FilterByAttackType(unitdefs.AttackTypeMagic)
-	if len(magicUnits) == 0 {
-		return 0, fmt.Errorf("no magic units available (AttackType == Magic)")
-	}
-
-	unitCount := 3
-	unitsToCreate := []unitdefs.UnitTemplate{}
-
-	gridPositions := [][2]int{
-		{0, 1},
-		{1, 0},
-		{2, 1},
-	}
-
-	for i := 0; i < unitCount; i++ {
-		unit := magicUnits[common.RandomInt(len(magicUnits))]
-		unit.GridRow = gridPositions[i][0]
-		unit.GridCol = gridPositions[i][1]
-		unit.IsLeader = false
-		unitsToCreate = append(unitsToCreate, unit)
-	}
-
-	leaderIndex := common.RandomInt(unitCount)
-	unitsToCreate[leaderIndex].IsLeader = true
-	unitsToCreate[leaderIndex].Attributes.Leadership = 20
-
-	squadID := squadcore.CreateSquadFromTemplate(
-		manager,
-		squadName,
-		coords.LogicalPosition{X: 0, Y: 0},
-		unitsToCreate,
-	)
-	return squadID, nil
-}
-
-func createMixedSquad(manager *common.EntityManager, squadName string) (ecs.EntityID, error) {
-	rangedUnits := unitdefs.FilterByAttackRange(3)
-	magicUnits := unitdefs.FilterByAttackType(unitdefs.AttackTypeMagic)
-
-	if len(rangedUnits) == 0 || len(magicUnits) == 0 {
-		return createBalancedSquad(manager, squadName)
-	}
-
-	unitCount := common.GetRandomBetween(4, 5)
-	unitsToCreate := []unitdefs.UnitTemplate{}
-
-	gridPositions := [][2]int{
-		{0, 0},
-		{1, 1},
-		{2, 2},
-		{1, 2},
-		{2, 0},
-	}
-
-	for i := 0; i < unitCount; i++ {
-		var unit unitdefs.UnitTemplate
-		if i%2 == 0 && len(rangedUnits) > 0 {
-			unit = rangedUnits[common.RandomInt(len(rangedUnits))]
-		} else if len(magicUnits) > 0 {
-			unit = magicUnits[common.RandomInt(len(magicUnits))]
-		} else if len(rangedUnits) > 0 {
-			unit = rangedUnits[common.RandomInt(len(rangedUnits))]
-		}
-		unit.GridRow = gridPositions[i][0]
-		unit.GridCol = gridPositions[i][1]
-		unit.IsLeader = false
-		unitsToCreate = append(unitsToCreate, unit)
-	}
-
-	leaderIndex := common.RandomInt(unitCount)
-	unitsToCreate[leaderIndex].IsLeader = true
-	unitsToCreate[leaderIndex].Attributes.Leadership = 20
-
-	squadID := squadcore.CreateSquadFromTemplate(
-		manager,
-		squadName,
-		coords.LogicalPosition{X: 0, Y: 0},
-		unitsToCreate,
-	)
-	return squadID, nil
-}
-
-func createCavalrySquad(manager *common.EntityManager, squadName string) (ecs.EntityID, error) {
-	cavalryUnits := unitdefs.FilterByMinMovementSpeed(6)
-	if len(cavalryUnits) == 0 {
-		return 0, fmt.Errorf("no cavalry units available (MovementSpeed >= 6)")
-	}
-
-	unitCount := common.GetRandomBetween(4, 5)
-	unitsToCreate := []unitdefs.UnitTemplate{}
-
-	gridPositions := [][2]int{
-		{0, 0},
-		{0, 2},
-		{1, 1},
-		{1, 0},
-		{2, 1},
-	}
-
-	for i := 0; i < unitCount; i++ {
-		unit := cavalryUnits[common.RandomInt(len(cavalryUnits))]
-		unit.GridRow = gridPositions[i][0]
-		unit.GridCol = gridPositions[i][1]
-		unit.IsLeader = false
-		unitsToCreate = append(unitsToCreate, unit)
-	}
-
-	leaderIndex := common.RandomInt(unitCount)
-	unitsToCreate[leaderIndex].IsLeader = true
-	unitsToCreate[leaderIndex].Attributes.Leadership = 20
-
-	squadID := squadcore.CreateSquadFromTemplate(
-		manager,
-		squadName,
-		coords.LogicalPosition{X: 0, Y: 0},
-		unitsToCreate,
-	)
-	return squadID, nil
 }

@@ -5,7 +5,6 @@ import (
 	"game_main/core/common"
 	"game_main/core/coords"
 	"game_main/tactical/squads/unitdefs"
-	"game_main/templates"
 
 	"github.com/bytearena/ecs"
 )
@@ -60,6 +59,33 @@ func ValidateGridPlacement(row, col, width, height int) error {
 // Equivalent to ValidateGridPlacement with width=1, height=1.
 func ValidateGridAnchor(row, col int) error {
 	return ValidateGridPlacement(row, col, 1, 1)
+}
+
+// validateFootprintFree checks that a unit of the given size, anchored at
+// (row, col), lies inside the squad grid and that none of its cells is occupied
+// by another unit of the squad. ignoreUnitID is the unit being placed or moved
+// (0 if it is not in the squad yet). Every path that puts a unit on a squad grid
+// uses this, so a multi-cell unit cannot overlap another or hang off the grid.
+func validateFootprintFree(squadID ecs.EntityID, row, col, width, height int, ignoreUnitID ecs.EntityID, manager *common.EntityManager) error {
+	if width <= 0 {
+		width = 1
+	}
+	if height <= 0 {
+		height = 1
+	}
+	if err := ValidateGridPlacement(row, col, width, height); err != nil {
+		return err
+	}
+	for r := row; r < row+height; r++ {
+		for c := col; c < col+width; c++ {
+			for _, existingID := range GetUnitIDsAtGridPosition(squadID, r, c, manager) {
+				if existingID != ignoreUnitID {
+					return fmt.Errorf("cell (%d, %d) already occupied by another unit", r, c)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // hideUnitRenderable marks a unit's renderable as invisible. Units inside a squad
@@ -130,15 +156,10 @@ func AddUnitToSquad(
 	unit unitdefs.UnitTemplate,
 	gridRow, gridCol int) (ecs.EntityID, error) {
 
-	// Validate position using the provided parameters, not unit template values
-	if err := ValidateGridAnchor(gridRow, gridCol); err != nil {
+	// The unit's whole footprint must be inside the grid and free
+	width, height := unit.Footprint()
+	if err := validateFootprintFree(squadID, gridRow, gridCol, width, height, 0, squadmanager); err != nil {
 		return 0, err
-	}
-
-	// Check if position occupied
-	existingUnitIDs := GetUnitIDsAtGridPosition(squadID, gridRow, gridCol, squadmanager)
-	if len(existingUnitIDs) > 0 {
-		return 0, fmt.Errorf("grid position (%d, %d) already occupied", gridRow, gridCol)
 	}
 
 	// Check capacity before adding unit
@@ -164,15 +185,14 @@ func AddUnitToSquad(
 // Unlike AddUnitToSquad, this does NOT create a new entity — it reuses the given entity.
 // The entity must already have GridPositionComponent and AttributeComponent.
 func PlaceUnitInSquad(squadID ecs.EntityID, unitEntityID ecs.EntityID, manager *common.EntityManager, gridRow, gridCol int) error {
-	// Validate grid position
-	if err := ValidateGridAnchor(gridRow, gridCol); err != nil {
-		return err
+	// The unit's whole footprint must be inside the grid and free. (An entity
+	// without a grid component is rejected below; treat it as 1x1 here.)
+	width, height := 1, 1
+	if gridPos := common.GetComponentTypeByID[*GridPositionData](manager, unitEntityID, GridPositionComponent); gridPos != nil {
+		width, height = gridPos.CellWidth, gridPos.CellHeight
 	}
-
-	// Check if position occupied
-	existingUnitIDs := GetUnitIDsAtGridPosition(squadID, gridRow, gridCol, manager)
-	if len(existingUnitIDs) > 0 {
-		return fmt.Errorf("grid position (%d, %d) already occupied", gridRow, gridCol)
+	if err := validateFootprintFree(squadID, gridRow, gridCol, width, height, unitEntityID, manager); err != nil {
+		return err
 	}
 
 	// Check capacity
@@ -241,23 +261,12 @@ func MoveUnitInSquad(unitEntityID ecs.EntityID, newRow, newCol int, ecsmanager *
 		return fmt.Errorf("unit entity not found")
 	}
 
-	// Validate new anchor position and that unit fits within grid
-	if err := ValidateGridPlacement(newRow, newCol, gridPosData.CellWidth, gridPosData.CellHeight); err != nil {
-		return err
-	}
-
 	memberData := common.GetComponentTypeByID[*SquadMemberData](ecsmanager, unitEntityID, SquadMemberComponent)
 
-	// Check if ANY cell at new position is occupied (excluding this unit itself)
-	for r := newRow; r < newRow+gridPosData.CellHeight; r++ {
-		for c := newCol; c < newCol+gridPosData.CellWidth; c++ {
-			existingUnitIDs := GetUnitIDsAtGridPosition(memberData.SquadID, r, c, ecsmanager)
-			for _, existingID := range existingUnitIDs {
-				if existingID != unitEntityID {
-					return fmt.Errorf("cell (%d, %d) already occupied by another unit", r, c)
-				}
-			}
-		}
+	// The whole footprint must fit and be free (ignoring the unit itself)
+	if err := validateFootprintFree(memberData.SquadID, newRow, newCol,
+		gridPosData.CellWidth, gridPosData.CellHeight, unitEntityID, ecsmanager); err != nil {
+		return err
 	}
 
 	// Update grid position (anchor only, width/height remain the same)
@@ -267,89 +276,99 @@ func MoveUnitInSquad(unitEntityID ecs.EntityID, newRow, newCol int, ecsmanager *
 	return nil
 }
 
-// CreateSquadFromTemplate
-func CreateSquadFromTemplate(
-	ecsmanager *common.EntityManager,
-	squadName string,
-	worldPos coords.LogicalPosition,
-	unitTemplates []unitdefs.UnitTemplate,
-) ecs.EntityID {
-	squadEntity := ecsmanager.World.NewEntity()
+// UnitPlacement is one unit of a squad to build: which kind of unit, where its
+// anchor cell is on the squad grid, and whether it leads the squad.
+type UnitPlacement struct {
+	Template unitdefs.UnitTemplate
+	Row, Col int
+	IsLeader bool
+}
+
+// SquadSpec describes a squad to build.
+type SquadSpec struct {
+	Name     string
+	Position coords.LogicalPosition
+	Units    []UnitPlacement
+
+	// NoSprites builds the squad without loading unit images. The units are
+	// otherwise identical; headless callers (the combat simulator, tests) set it.
+	NoSprites bool
+}
+
+// CreateSquad builds a squad and its units from a spec. It is the one way a squad
+// is created with units already in it. Units are built by buildUnit, so each gets
+// exactly the template it was given, attributes included.
+//
+// A unit whose footprint leaves the grid or overlaps an earlier unit is skipped
+// with a warning; use SquadLayout to produce placements that always fit.
+func CreateSquad(manager *common.EntityManager, spec SquadSpec) ecs.EntityID {
+	squadEntity := manager.World.NewEntity()
 	squadID := squadEntity.GetID()
 
 	squadEntity.AddComponent(SquadComponent, &SquadData{
 		SquadID:    squadID,
-		Name:       squadName,
+		Name:       spec.Name,
 		IsDeployed: false,
 	})
-	squadEntity.AddComponent(common.PositionComponent, &worldPos)
+	position := spec.Position
+	squadEntity.AddComponent(common.PositionComponent, &position)
 
 	var occupied [SquadGridSize][SquadGridSize]bool
-	for _, template := range unitTemplates {
-		placeTemplateUnit(ecsmanager, squadID, worldPos, template, &occupied)
+	for _, placement := range spec.Units {
+		placeSquadUnit(manager, squadID, spec, placement, &occupied)
 	}
 
 	// Set squad's renderable to the leader's sprite so it appears on the world map.
-	SetSquadRenderableFromLeader(squadID, squadEntity, ecsmanager)
+	SetSquadRenderableFromLeader(squadID, squadEntity, manager)
 
 	return squadID
 }
 
-// placeTemplateUnit validates, creates, and registers a single template-driven
-// unit inside a squad-under-construction, mutating `occupied` to mark its cells.
-// Logs a warning and returns without mutating state if the unit cannot be placed.
-func placeTemplateUnit(
-	ecsmanager *common.EntityManager,
+// placeSquadUnit validates, builds and attaches one unit of a squad under
+// construction, marking its cells in occupied. Logs a warning and changes
+// nothing if the unit cannot be placed.
+func placeSquadUnit(
+	manager *common.EntityManager,
 	squadID ecs.EntityID,
-	worldPos coords.LogicalPosition,
-	template unitdefs.UnitTemplate,
+	spec SquadSpec,
+	placement UnitPlacement,
 	occupied *[SquadGridSize][SquadGridSize]bool,
 ) {
-	width := template.GridWidth
-	if width == 0 {
-		width = 1
-	}
-	height := template.GridHeight
-	if height == 0 {
-		height = 1
-	}
+	width, height := placement.Template.Footprint()
 
-	if err := ValidateGridPlacement(template.GridRow, template.GridCol, width, height); err != nil {
+	if err := ValidateGridPlacement(placement.Row, placement.Col, width, height); err != nil {
 		fmt.Printf("Warning: %v, skipping\n", err)
 		return
 	}
 
-	for r := template.GridRow; r < template.GridRow+height; r++ {
-		for c := template.GridCol; c < template.GridCol+width; c++ {
+	for r := placement.Row; r < placement.Row+height; r++ {
+		for c := placement.Col; c < placement.Col+width; c++ {
 			if occupied[r][c] {
 				fmt.Printf("Warning: Cell (%d,%d) already occupied, cannot place %dx%d unit at (%d,%d)\n",
-					r, c, width, height, template.GridRow, template.GridCol)
+					r, c, width, height, placement.Row, placement.Col)
 				return
 			}
 		}
 	}
 
-	unitEntity, err := templates.CreateCreatureEntity(ecsmanager, template.EntityConfig, template.EntityData)
+	unitEntity, err := buildUnit(manager, placement.Template, spec.Position, !spec.NoSprites)
 	if err != nil {
 		fmt.Printf("Warning: %v, skipping\n", err)
 		return
 	}
-	unitEntity.AddComponent(common.NameComponent, &common.Name{
-		NameStr: templates.GenerateName("default", template.UnitType),
-	})
 	hideUnitRenderable(unitEntity)
 
-	// Re-bind world position to the squad's tile (CreateCreatureEntity defaults to 0,0).
-	unitEntity.AddComponent(common.PositionComponent, &coords.LogicalPosition{X: worldPos.X, Y: worldPos.Y})
-
 	unitEntity.AddComponent(SquadMemberComponent, &SquadMemberData{SquadID: squadID})
-	ApplyUnitComponents(unitEntity, template, template.GridRow, template.GridCol)
-	if template.IsLeader {
+	if gridPos := common.GetComponentType[*GridPositionData](unitEntity, GridPositionComponent); gridPos != nil {
+		gridPos.AnchorRow = placement.Row
+		gridPos.AnchorCol = placement.Col
+	}
+	if placement.IsLeader {
 		AddLeaderComponents(unitEntity)
 	}
 
-	for r := template.GridRow; r < template.GridRow+height; r++ {
-		for c := template.GridCol; c < template.GridCol+width; c++ {
+	for r := placement.Row; r < placement.Row+height; r++ {
+		for c := placement.Col; c < placement.Col+width; c++ {
 			occupied[r][c] = true
 		}
 	}

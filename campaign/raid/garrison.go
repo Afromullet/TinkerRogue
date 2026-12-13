@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"game_main/core/common"
-	"game_main/core/coords"
 	"game_main/tactical/squads/squadcore"
 	"game_main/tactical/squads/unitdefs"
 	"game_main/world/garrisongen"
@@ -126,15 +125,15 @@ func generateFloor(manager *common.EntityManager, floorNumber int) {
 }
 
 // InstantiateGarrisonSquad creates a garrison squad from an archetype definition.
-// Uses squads.CreateSquadFromTemplate with a dummy position (garrison squads are placed when combat starts).
+// Built with squadcore.CreateSquad at the origin (garrison squads are placed when combat starts).
 // Returns the squad entity ID, or 0 if the archetype is nil or has no valid units.
 func InstantiateGarrisonSquad(manager *common.EntityManager, archetype *SquadArchetype, floorNumber, roomNodeID int, isReserve bool) ecs.EntityID {
 	if archetype == nil {
 		return 0
 	}
 
-	// Build unit templates from archetype
-	var unitTemplates []unitdefs.UnitTemplate
+	// Build placements from the archetype: its JSON says where each unit stands
+	var units []squadcore.UnitPlacement
 	for _, au := range archetype.Units {
 		template := unitdefs.GetTemplateByUnitType(au.MonsterType)
 		if template == nil {
@@ -142,30 +141,32 @@ func InstantiateGarrisonSquad(manager *common.EntityManager, archetype *SquadArc
 			continue
 		}
 
-		// Clone the template and override grid position
+		// Copy the template; the archetype may override the footprint
 		ut := *template
-		ut.GridRow = au.GridRow
-		ut.GridCol = au.GridCol
 		if au.GridWidth > 0 {
 			ut.GridWidth = au.GridWidth
 		}
 		if au.GridHeight > 0 {
 			ut.GridHeight = au.GridHeight
 		}
-		ut.IsLeader = au.IsLeader
-		unitTemplates = append(unitTemplates, ut)
+		units = append(units, squadcore.UnitPlacement{
+			Template: ut,
+			Row:      au.GridRow,
+			Col:      au.GridCol,
+			IsLeader: au.IsLeader,
+		})
 	}
 
-	if len(unitTemplates) == 0 {
+	if len(units) == 0 {
 		fmt.Printf("WARNING: No valid units for archetype '%s'\n", archetype.Name)
 		return 0
 	}
 
-	// Use dummy position — garrison squads get placed when combat starts
-	dummyPos := coords.LogicalPosition{X: 0, Y: 0}
-	displayName := fmt.Sprintf("%s (F%d)", archetype.DisplayName, floorNumber)
-
-	squadID := squadcore.CreateSquadFromTemplate(manager, displayName, dummyPos, unitTemplates)
+	// Garrison squads get their map position when combat starts
+	squadID := squadcore.CreateSquad(manager, squadcore.SquadSpec{
+		Name:  fmt.Sprintf("%s (F%d)", archetype.DisplayName, floorNumber),
+		Units: units,
+	})
 
 	// Add garrison squad component
 	squadEntity := manager.FindEntityByID(squadID)

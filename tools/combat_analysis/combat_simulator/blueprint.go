@@ -3,7 +3,7 @@ package simulator
 import (
 	"game_main/core/common"
 	"game_main/core/coords"
-	"game_main/tactical/squads/unitdefs"
+	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )
@@ -32,16 +32,18 @@ type ScenarioBlueprint struct {
 
 // createSquadFromBlueprint builds a squad entity from a blueprint using the unit pool.
 func createSquadFromBlueprint(pool *UnitPool, manager *common.EntityManager, bp SquadBlueprint, worldPos coords.LogicalPosition) ecs.EntityID {
-	var units []unitdefs.UnitTemplate
+	var units []squadcore.UnitPlacement
 	for _, placement := range bp.Units {
 		tmpl := pool.Get(placement.Name)
-		tmpl.GridRow = placement.GridRow
-		tmpl.GridCol = placement.GridCol
-		tmpl.IsLeader = placement.IsLeader
 		if placement.IsLeader {
-			tmpl.Attributes.Leadership = 20
+			tmpl.Attributes.Leadership = simLeaderLeadership
 		}
-		units = append(units, tmpl)
+		units = append(units, squadcore.UnitPlacement{
+			Template: tmpl,
+			Row:      placement.GridRow,
+			Col:      placement.GridCol,
+			IsLeader: placement.IsLeader,
+		})
 	}
 	return createSimSquad(manager, bp.Name, worldPos, units)
 }

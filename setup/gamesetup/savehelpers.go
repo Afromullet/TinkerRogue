@@ -3,7 +3,6 @@ package gamesetup
 import (
 	"fmt"
 	"log"
-	"path/filepath"
 
 	"game_main/core/common"
 	"game_main/core/config"
@@ -76,11 +75,11 @@ func RestoreRenderables(em *common.EntityManager) error {
 			continue
 		}
 		template := unitdefs.GetTemplateByUnitType(utData.UnitType)
-		if template == nil || template.EntityConfig.ImagePath == "" {
+		if template == nil || template.SpritePath() == "" {
 			log.Printf("Warning: no template or image for unit type %q, skipping renderable", utData.UnitType)
 			continue
 		}
-		imagePath := filepath.Join(template.EntityConfig.AssetDir, template.EntityConfig.ImagePath)
+		imagePath := template.SpritePath()
 		img, _, err := ebitenutil.NewImageFromFile(imagePath)
 		if err != nil {
 			log.Printf("Warning: could not load image for unit %s at %s: %v", utData.UnitType, imagePath, err)

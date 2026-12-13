@@ -1,6 +1,6 @@
 # TinkerRogue Developer Guide
 
-**Last Updated:** 2026-11-28
+**Last Updated:** 2026-12-13
 
 Quick reference for working with TinkerRogue. For detailed ECS patterns, see `resources/docs/project_documentation/Process/ECS_BEST_PRACTICES.md`. The design backlog is `resources/docs/CODEBASE_DESIGN_PLAN.md`.
 
@@ -59,7 +59,7 @@ The tree is gofmt-clean (repo-wide pass done 2026-11-28). Run `gofmt -w` on the 
 - **Spawning:** `mind/spawning/` (Automatic Squad creation and composition)
 - **Overworld:** `campaign/overworld/` (Factions, garrisons, influence, threats, victory conditions)
 - **Raid:** `campaign/raid/` (Raid encounters, floor graph, deployment, recovery)
-- **Templates:** `templates/` (JSON loaders + DTOs + validators for most gamedata, plus entity factory; uses `Loader[T]` helper, see "Templates package conventions". Six files are still loaded by domain packages; see the design plan, Tier 1 item 13)
+- **Templates:** `templates/` (JSON loaders + DTOs + validators for most gamedata; no entity creation, units and squads are built in `tactical/squads/squadcore`; uses `Loader[T]` helper, see "Templates package conventions". Six files are still loaded by domain packages; see the design plan, Tier 1 item 13)
 - **GUI Framework:** `gui/framework/`, `gui/specs/` (Mode manager, context switching, layout specs)
 - **GUI Widgets:** `gui/builders/`, `gui/widgetresources/`, `gui/widgets/` (Reusable GUI elements)
 - **GUI Combat:** `gui/guicombat/` (Combat mode, combat animation, attacking, moving)
