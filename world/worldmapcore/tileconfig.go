@@ -12,9 +12,6 @@ var tileAssetBase = config.AssetPath("tiles")
 var defaultFloorDir = "limestone"
 var defaultWallDir = "marble"
 
-// Stairs filename
-var stairsFile = "stairs1.png"
-
 // allBiomes is the canonical biome list (single source of truth)
 var allBiomes = []Biome{BiomeGrassland, BiomeForest, BiomeDesert, BiomeMountain, BiomeSwamp}
 
@@ -36,7 +33,6 @@ var poiAssetConfig = map[string]string{
 
 func defaultFloorPath() string { return filepath.Join(tileAssetBase, "floors", defaultFloorDir) }
 func defaultWallPath() string  { return filepath.Join(tileAssetBase, "walls", defaultWallDir) }
-func stairsPath() string       { return filepath.Join(tileAssetBase, stairsFile) }
 func biomeFloorPath(biome Biome) string {
 	return filepath.Join(tileAssetBase, "floors", biome.String())
 }

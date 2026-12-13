@@ -20,9 +20,8 @@ func newTestSquad(manager *common.EntityManager, name string, pos coords.Logical
 	squadEntity := manager.World.NewEntity()
 	squadID := squadEntity.GetID()
 	squadEntity.AddComponent(squadcore.SquadComponent, &squadcore.SquadData{
-		SquadID:  squadID,
-		Name:     name,
-		MaxUnits: 9,
+		SquadID: squadID,
+		Name:    name,
 	})
 	squadPos := pos
 	squadEntity.AddComponent(common.PositionComponent, &squadPos)
@@ -83,10 +82,8 @@ func buildTestRaid(manager *common.EntityManager) *testRaid {
 
 	floorEntity := manager.World.NewEntity()
 	floorEntity.AddComponent(FloorStateComponent, &FloorStateData{
-		FloorNumber:      1,
-		RoomsTotal:       1,
-		GarrisonSquadIDs: []ecs.EntityID{garrisonSquadID},
-		ReserveSquadIDs:  []ecs.EntityID{reserveSquadID},
+		FloorNumber:     1,
+		ReserveSquadIDs: []ecs.EntityID{reserveSquadID},
 	})
 
 	roomEntity := manager.World.NewEntity()
@@ -234,7 +231,7 @@ func TestFinishRaid_DisposesEntitiesAndResetsRunner(t *testing.T) {
 		t.Fatal("test setup: runner should report an active raid")
 	}
 
-	runner.finishRaid(RaidVictory)
+	runner.finishRaid()
 
 	if runner.IsActive() {
 		t.Error("runner still reports an active raid after finishRaid")

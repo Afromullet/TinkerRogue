@@ -3,11 +3,11 @@ package simulator
 import (
 	"fmt"
 	"game_main/core/common"
-	"game_main/tactical/combat/battlelog"
-	"game_main/tactical/combat/combatstate"
-	"game_main/tactical/combat/combatservices"
-	"game_main/tactical/squads/squadcore"
 	"game_main/core/coords"
+	"game_main/tactical/combat/battlelog"
+	"game_main/tactical/combat/combatservices"
+	"game_main/tactical/combat/combatstate"
+	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )

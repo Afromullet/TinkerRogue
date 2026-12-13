@@ -31,7 +31,6 @@ func (cm *CombatMode) buildPanelsFromRegistry() error {
 // buildContextActions creates bottom-left action buttons for combat actions
 func (cm *CombatMode) buildContextActions() *widget.Container {
 	return builders.CreateLeftActionBar(cm.Layout, []builders.ButtonSpec{
-		{Text: "Attack (A)", OnClick: cm.handleAttackClick},
 		{Text: "Move (M)", OnClick: cm.handleMoveClick},
 		{Text: "Inspect (I)", OnClick: cm.handleInspectClick},
 		{Text: "Magic", OnClick: cm.subMenus.Toggle("magic")},
@@ -48,10 +47,6 @@ func (cm *CombatMode) buildNavigationActions() *widget.Container {
 }
 
 // Button click handlers that delegate to action handler
-func (cm *CombatMode) handleAttackClick() {
-	cm.actionHandler.ToggleAttackMode()
-}
-
 func (cm *CombatMode) handleMoveClick() {
 	cm.actionHandler.ToggleMoveMode()
 }

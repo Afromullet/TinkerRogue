@@ -21,8 +21,6 @@ const (
 	ThreatNecromancer ThreatType = "necromancer"
 	ThreatBanditCamp  ThreatType = "banditcamp"
 	ThreatCorruption  ThreatType = "corruption"
-	ThreatBeastNest   ThreatType = "beastnest"
-	ThreatOrcWarband  ThreatType = "orcwarband"
 )
 
 // String returns human-readable threat name.
@@ -41,15 +39,6 @@ func (t ThreatType) EncounterTypeID() ids.EncounterTypeID {
 // AsNodeTypeID returns the threat type encoded as a NodeTypeID for registry lookups.
 func (t ThreatType) AsNodeTypeID() ids.NodeTypeID {
 	return ids.NodeTypeID(t)
-}
-
-// NodeTypeDisplayName returns the display name for a node type, falling back to the raw ID.
-func NodeTypeDisplayName(n ids.NodeTypeID) string {
-	node := GetNodeRegistry().GetNodeByID(n)
-	if node != nil {
-		return node.DisplayName
-	}
-	return string(n)
 }
 
 // FactionType represents different faction types
@@ -134,7 +123,6 @@ const (
 	EventThreatDestroyed                       // Threat eliminated
 	EventFactionExpanded                       // Faction claimed territory
 	EventFactionRaid                           // Faction launched raid
-	EventFactionDefeated                       // Faction eliminated
 	EventVictory                               // Player won
 	EventDefeat                                // Player lost
 	EventCombatResolved                        // Combat outcome applied
@@ -161,8 +149,6 @@ func (e EventType) String() string {
 		return "Faction Expanded"
 	case EventFactionRaid:
 		return "Faction Raid"
-	case EventFactionDefeated:
-		return "Faction Defeated"
 	case EventVictory:
 		return "Victory"
 	case EventDefeat:

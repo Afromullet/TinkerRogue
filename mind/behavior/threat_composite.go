@@ -103,19 +103,9 @@ func (cte *CompositeThreatEvaluator) GetOptimalPositionForRole(
 	return bestPos
 }
 
-// GetCombatLayer returns direct access to the unified combat layer
-func (cte *CompositeThreatEvaluator) GetCombatLayer() *CombatThreatLayer {
-	return cte.combatThreat
-}
-
 // GetSupportLayer returns direct access to support value layer
 func (cte *CompositeThreatEvaluator) GetSupportLayer() *SupportValueLayer {
 	return cte.supportValue
-}
-
-// GetPositionalLayer returns direct access to positional risk layer
-func (cte *CompositeThreatEvaluator) GetPositionalLayer() *PositionalRiskLayer {
-	return cte.positionalRisk
 }
 
 // EvaluateAt returns all threat layer values at a position in a single call.

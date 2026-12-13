@@ -13,8 +13,8 @@ import (
 // Selected is intentionally interface{}; typed wrappers cast it back to
 // their domain type (*templates.SpellDefinition, *ArtifactOption, …).
 type SelectionPanelCore struct {
-	List         *CachedListWrapper
-	Detail       *CachedTextAreaWrapper
+	List         *widget.List
+	Detail       *widget.TextArea
 	StatusLabel  *widget.Text // nil when the panel has no status field
 	ActionButton *widget.Button
 	Selected     interface{}
@@ -23,14 +23,12 @@ type SelectionPanelCore struct {
 	CloseSubmenu func()
 }
 
-// SetEntries replaces the list contents and marks it dirty so the next frame
-// rerenders. Safe to call when the list is nil.
+// SetEntries replaces the list contents. Safe to call when the list is nil.
 func (c *SelectionPanelCore) SetEntries(entries []interface{}) {
 	if c.List == nil {
 		return
 	}
-	c.List.GetList().SetEntries(entries)
-	c.List.MarkDirty()
+	c.List.SetEntries(entries)
 }
 
 // SetStatusText updates the optional status label (e.g. "Mana: 12/30").

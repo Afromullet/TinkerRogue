@@ -2,9 +2,9 @@ package behavior
 
 import (
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/squads/squadcore"
-	"game_main/core/coords"
 	"math"
 
 	"github.com/bytearena/ecs"

@@ -23,23 +23,6 @@ type OverworldCombatResolver struct {
 }
 
 func (r *OverworldCombatResolver) Resolve(manager *common.EntityManager, ctx combatlifecycle.ResolutionContext) *combatlifecycle.ResolutionResult {
-	// Flee: no rewards, no state changes, just a log entry.
-	if ctx.Reason == combatlifecycle.ExitFlee {
-		currentTick := core.GetCurrentTick(manager)
-		core.LogEvent(core.EventCombatResolved, currentTick, r.ThreatNodeID,
-			fmt.Sprintf("Retreated from threat %d", r.ThreatNodeID),
-			map[string]interface{}{
-				"victory":            false,
-				"retreat":            true,
-				"player_units_lost":  0,
-				"enemy_units_killed": 0,
-			})
-		fmt.Printf("Retreated from threat %d (no changes)\n", r.ThreatNodeID)
-		return &combatlifecycle.ResolutionResult{
-			Description: fmt.Sprintf("Retreated from threat %d", r.ThreatNodeID),
-		}
-	}
-
 	// Count casualties
 	enemyUnitsKilled := combatlifecycle.CountDeadUnits(manager, r.EnemySquadIDs)
 
@@ -98,9 +81,8 @@ func (r *OverworldCombatResolver) resolveVictory(
 			r.ThreatNodeID, rewards.Gold, rewards.Experience)
 
 		return &combatlifecycle.ResolutionResult{
-			Rewards:     rewards,
-			Target:      target,
-			Description: fmt.Sprintf("Threat %d destroyed", r.ThreatNodeID),
+			Rewards: rewards,
+			Target:  target,
 		}
 	}
 
@@ -122,9 +104,8 @@ func (r *OverworldCombatResolver) resolveVictory(
 		r.ThreatNodeID, nodeData.Intensity, partialRewards.Gold, partialRewards.Experience)
 
 	return &combatlifecycle.ResolutionResult{
-		Rewards:     partialRewards,
-		Target:      target,
-		Description: fmt.Sprintf("Threat %d weakened to intensity %d", r.ThreatNodeID, nodeData.Intensity),
+		Rewards: partialRewards,
+		Target:  target,
 	}
 }
 
@@ -143,7 +124,6 @@ func (r *OverworldCombatResolver) resolveDefeat(
 	if influenceData != nil {
 		params := core.GetThreatTypeParamsFromConfig(core.ThreatType(nodeData.NodeTypeID))
 		influenceData.Radius = params.BaseRadius + nodeData.Intensity
-		influenceData.BaseMagnitude = core.CalculateBaseMagnitude(nodeData.Intensity)
 	}
 
 	core.LogEvent(core.EventCombatResolved, currentTick, r.ThreatNodeID,
@@ -157,9 +137,7 @@ func (r *OverworldCombatResolver) resolveDefeat(
 	fmt.Printf("Defeated by threat %d! Threat grew to intensity %d\n",
 		r.ThreatNodeID, nodeData.Intensity)
 
-	return &combatlifecycle.ResolutionResult{
-		Description: fmt.Sprintf("Defeated by threat %d", r.ThreatNodeID),
-	}
+	return &combatlifecycle.ResolutionResult{}
 }
 
 // commandersForSquads returns the unique commander IDs that own the given
@@ -202,9 +180,7 @@ func (r *GarrisonDefenseResolver) Resolve(manager *common.EntityManager, ctx com
 				r.DefendedNodeID, r.AttackingFactionType.String()), nil)
 		fmt.Printf("Garrison at node %d held! Defense successful.\n", r.DefendedNodeID)
 
-		return &combatlifecycle.ResolutionResult{
-			Description: "Garrison defended",
-		}
+		return &combatlifecycle.ResolutionResult{}
 	}
 
 	// Transfer ownership to attacking faction
@@ -215,8 +191,5 @@ func (r *GarrisonDefenseResolver) Resolve(manager *common.EntityManager, ctx com
 		fmt.Printf("Garrison at node %d fell. Node captured by %s.\n", r.DefendedNodeID, newOwner)
 	}
 
-	return &combatlifecycle.ResolutionResult{
-		Description: fmt.Sprintf("Node %d captured", r.DefendedNodeID),
-	}
+	return &combatlifecycle.ResolutionResult{}
 }
-

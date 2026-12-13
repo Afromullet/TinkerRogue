@@ -2,7 +2,6 @@ package simulator
 
 import (
 	"fmt"
-	"game_main/tactical/squads/squadcore"
 	"game_main/tactical/squads/unitdefs"
 )
 
@@ -26,14 +25,12 @@ func GenerateDuelSuite(pool *UnitPool) []Scenario {
 				Name:  name,
 				Suite: "duels",
 				SideA: []SquadBlueprint{{
-					Name:      fmt.Sprintf("%s Squad", unitA.UnitType),
-					Formation: squadcore.FormationBalanced,
-					Units:     placementsA,
+					Name:  fmt.Sprintf("%s Squad", unitA.UnitType),
+					Units: placementsA,
 				}},
 				SideB: []SquadBlueprint{{
-					Name:      fmt.Sprintf("%s Squad", unitB.UnitType),
-					Formation: squadcore.FormationBalanced,
-					Units:     placementsB,
+					Name:  fmt.Sprintf("%s Squad", unitB.UnitType),
+					Units: placementsB,
 				}},
 			}
 

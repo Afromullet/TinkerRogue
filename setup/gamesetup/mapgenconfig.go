@@ -24,8 +24,6 @@ func InitMapGenConfigOverride() {
 			return buildCavernGenerator(cfg)
 		case "overworld":
 			return buildOverworldGenerator(cfg)
-		case "garrison_raid":
-			return buildGarrisonRaidGenerator(cfg)
 		default:
 			return nil // Unknown generator, fall back to registry
 		}
@@ -56,7 +54,6 @@ func buildCavernGenerator(cfg *templates.JSONMapGenConfig) worldmapcore.MapGener
 
 	config := worldgen.CavernConfig{
 		FillDensity:       jc.FillDensity,
-		NumChambers:       jc.NumChambers,
 		MinChamberRadius:  jc.MinChamberRadius,
 		MaxChamberRadius:  jc.MaxChamberRadius,
 		NoiseScale:        jc.NoiseScale,
@@ -81,50 +78,30 @@ func buildOverworldGenerator(cfg *templates.JSONMapGenConfig) worldmapcore.MapGe
 	}
 
 	config := worldgen.StrategicOverworldConfig{
-		ElevationOctaves:  jow.ElevationOctaves,
-		ElevationScale:    jow.ElevationScale,
-		MoistureOctaves:   jow.MoistureOctaves,
-		MoistureScale:     jow.MoistureScale,
-		Persistence:       jow.Persistence,
-		Lacunarity:        jow.Lacunarity,
-		WaterThresh:       jow.WaterThresh,
-		MountainThresh:    jow.MountainThresh,
-		ForestMoisture:    jow.ForestMoisture,
-		SwampMoisture:     jow.SwampMoisture,
-		TownCount:         jow.TownCount,
-		TempleCount:       jow.TempleCount,
-		GuildHallCount:    jow.GuildHallCount,
-		WatchtowerCount:   jow.WatchtowerCount,
-		POIMinDistance:    jow.POIMinDistance,
-		FactionCount:      jow.FactionCount,
-		FactionMinSpacing: jow.FactionMinSpacing,
+		ElevationOctaves: jow.ElevationOctaves,
+		ElevationScale:   jow.ElevationScale,
+		MoistureOctaves:  jow.MoistureOctaves,
+		MoistureScale:    jow.MoistureScale,
+		Persistence:      jow.Persistence,
+		Lacunarity:       jow.Lacunarity,
+		WaterThresh:      jow.WaterThresh,
+		MountainThresh:   jow.MountainThresh,
+		ForestMoisture:   jow.ForestMoisture,
+		SwampMoisture:    jow.SwampMoisture,
+		TownCount:        jow.TownCount,
+		TempleCount:      jow.TempleCount,
+		GuildHallCount:   jow.GuildHallCount,
+		WatchtowerCount:  jow.WatchtowerCount,
+		POIMinDistance:   jow.POIMinDistance,
+		FactionCount:     jow.FactionCount,
 	}
 	return worldgen.NewStrategicOverworldGenerator(config)
-}
-
-func buildGarrisonRaidGenerator(cfg *templates.JSONMapGenConfig) worldmapcore.MapGenerator {
-	// Garrison raid uses code defaults for FloorNumber/Seed (runtime values).
-	// The data tables (room sizes, floor scaling, spawn counts) are set via
-	// applyGarrisonTableOverrides, not per-instance config.
-	if cfg.Generators.GarrisonRaid == nil {
-		return nil
-	}
-	return nil // Use registry default; tables are already overridden
 }
 
 func applyGarrisonTableOverrides(cfg *templates.JSONMapGenConfig) {
 	jgr := cfg.Generators.GarrisonRaid
 	if jgr == nil {
 		return
-	}
-
-	// Override room sizes
-	if len(jgr.RoomSizes) > 0 {
-		sizes := make(map[string][4]int, len(jgr.RoomSizes))
-		for key, rs := range jgr.RoomSizes {
-			sizes[key] = [4]int{rs.MinW, rs.MaxW, rs.MinH, rs.MaxH}
-		}
-		garrisongen.SetGarrisonRoomSizes(sizes)
 	}
 
 	// Override floor scaling

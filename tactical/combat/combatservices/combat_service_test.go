@@ -1,4 +1,4 @@
-﻿package combatservices
+package combatservices
 
 import (
 	"game_main/core/common"
@@ -14,7 +14,7 @@ func TestCombatServiceCreation(t *testing.T) {
 	service := NewCombatService(manager)
 
 	if service == nil {
-		t.Error("CombatService should not be nil")
+		t.Fatal("CombatService should not be nil")
 	}
 
 	if service.EntityManager != manager {
@@ -43,7 +43,7 @@ func TestExecuteSquadAttack_NoSquads(t *testing.T) {
 	result := service.CombatActSystem.ExecuteAttackAction(ecs.EntityID(999), ecs.EntityID(998))
 
 	if result == nil {
-		t.Error("Result should not be nil")
+		t.Fatal("Result should not be nil")
 	}
 
 	if result.Status.Success {

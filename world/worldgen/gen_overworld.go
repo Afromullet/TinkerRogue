@@ -34,8 +34,7 @@ type StrategicOverworldConfig struct {
 	POIMinDistance  int
 
 	// Faction
-	FactionCount      int
-	FactionMinSpacing int
+	FactionCount int
 
 	Seed int64
 }
@@ -61,8 +60,7 @@ func DefaultStrategicOverworldConfig() StrategicOverworldConfig {
 		WatchtowerCount: 3,
 		POIMinDistance:  12,
 
-		FactionCount:      4,
-		FactionMinSpacing: 25,
+		FactionCount: 4,
 
 		Seed: 0,
 	}
@@ -81,10 +79,6 @@ func NewStrategicOverworldGenerator(config StrategicOverworldConfig) *StrategicO
 
 func (g *StrategicOverworldGenerator) Name() string {
 	return "overworld"
-}
-
-func (g *StrategicOverworldGenerator) Description() string {
-	return "Strategic world map with multi-octave terrain, typed POIs, and faction starting positions"
 }
 
 func (g *StrategicOverworldGenerator) Generate(ctx worldmapcore.GenContext, images worldmapcore.TileImageSet) worldmapcore.GenerationResult {
@@ -363,7 +357,6 @@ func (g *StrategicOverworldGenerator) placeFactionStartPositions(result *worldma
 			result.FactionStartPositions = append(result.FactionStartPositions, worldmapcore.FactionStartPosition{
 				Position: bestPos,
 				Biome:    result.BiomeMap[PositionToIndex(bestPos.X, bestPos.Y)],
-				Sector:   i,
 			})
 		}
 	}
@@ -482,7 +475,7 @@ func (g *StrategicOverworldGenerator) placePOIs(
 			result.Tiles[idx].Image = poiImg
 		}
 
-		// Add as a 1x1 Rect for backward compat with StartingPosition()/PlaceStairs()
+		// Add as a 1x1 Rect so StartingPosition() can treat POIs as rooms
 		result.Rooms = append(result.Rooms, worldmapcore.NewRect(pos.X, pos.Y, 1, 1))
 		placed = append(placed, pos)
 	}

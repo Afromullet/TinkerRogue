@@ -1,4 +1,4 @@
-﻿package combatcore
+package combatcore
 
 import (
 	"game_main/core/common"
@@ -6,6 +6,7 @@ import (
 	"game_main/tactical/squads/unitdefs"
 	"testing"
 )
+
 // INTEGRATION TESTS
 // ========================================
 
@@ -119,7 +120,6 @@ func TestMultiRoundCombat_Integration(t *testing.T) {
 	}
 }
 
-
 // ========================================
 // MAGIC DAMAGE IN REAL COMBAT TEST
 // (migrated from magic_debug_test.go)
@@ -218,4 +218,3 @@ func TestMagicDamageInRealCombat(t *testing.T) {
 			minExpected, expectedMagicDamage, fighterMagicDefense, result.Damage.TotalDamage)
 	}
 }
-

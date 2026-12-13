@@ -25,9 +25,7 @@ const (
 type EffectSource int
 
 const (
-	SourceSpell   EffectSource = iota
-	SourceAbility              // reserved for future ability system; no production writer yet
-	SourcePerk                 // reserved for future perk-applied effects; no production writer yet
+	SourceSpell EffectSource = iota
 	SourceItem
 )
 
@@ -83,5 +81,4 @@ func ParseStatType(stat string) (StatType, error) {
 // ECS variables
 var (
 	ActiveEffectsComponent *ecs.Component
-	ActiveEffectsTag       ecs.Tag
 )

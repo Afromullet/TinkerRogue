@@ -52,12 +52,6 @@ func MarkRoomCleared(manager *common.EntityManager, nodeID, floorNumber int) {
 	room.IsCleared = true
 	room.IsAccessible = true // Cleared rooms are always "accessible" (for display)
 
-	// Update floor state
-	floorState := GetFloorState(manager, floorNumber)
-	if floorState != nil {
-		floorState.RoomsCleared++
-	}
-
 	// Recalculate accessibility for child rooms
 	for _, childNodeID := range room.ChildNodeIDs {
 		updateRoomAccessibility(manager, childNodeID, floorNumber)

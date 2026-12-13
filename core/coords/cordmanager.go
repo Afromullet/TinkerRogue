@@ -37,8 +37,6 @@ type ScreenData struct {
 	DungeonWidth  int
 	DungeonHeight int
 	ScaleFactor   int
-	LevelWidth    int
-	LevelHeight   int
 	PaddingRight  int // Extra padding added to the right outside of the map
 }
 
@@ -63,10 +61,6 @@ func NewScreenData() ScreenData {
 	// Use a single scale value for both X and Y
 	g.TileSize = tilePixels
 	g.ScaleFactor = config.DefaultScaleFactor
-
-	// Calculate the level dimensions based on the tile size
-	g.LevelHeight = g.DungeonHeight * g.TileSize
-	g.LevelWidth = g.DungeonWidth * g.TileSize
 
 	g.PaddingRight = config.DefaultRightPadding
 
@@ -112,7 +106,6 @@ func NewCoordinateManager(screenData ScreenData) *CoordinateManager {
 }
 
 // === CORE COORDINATE CONVERSIONS ===
-// These replace the scattered CoordTransformer methods
 
 // LogicalToIndex converts logical coordinates to flat map array index.
 func (cm *CoordinateManager) LogicalToIndex(pos LogicalPosition) int {

@@ -6,9 +6,6 @@ import (
 )
 
 // UI refresh logic for ProgressionMode.
-//
-// Lists are wrapped in CachedListWrapper; callers must invoke MarkDirty()
-// after SetEntries so the next frame re-renders the cached image.
 
 // refresh updates header totals and both library panels.
 func (pc *progressionController) refresh() {
@@ -41,10 +38,8 @@ func (pc *libraryPanelController) refresh() {
 		locked = append(locked, entry)
 	}
 
-	pc.unlockedList.GetList().SetEntries(unlocked)
-	pc.unlockedList.MarkDirty()
-	pc.lockedList.GetList().SetEntries(locked)
-	pc.lockedList.MarkDirty()
+	pc.unlockedList.SetEntries(unlocked)
+	pc.lockedList.SetEntries(locked)
 
 	pc.selected = nil
 	pc.unlockBtn.GetWidget().Disabled = true

@@ -3,10 +3,10 @@ package squadcommands
 import (
 	"fmt"
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/tactical/combat/combatcore"
 	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/squads/squadcore"
-	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
 )

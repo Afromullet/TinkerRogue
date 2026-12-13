@@ -159,7 +159,6 @@ func CreateNPCGarrison(
 	squadID := squadcore.CreateSquadFromTemplate(
 		manager,
 		squadName,
-		squadcore.FormationBalanced,
 		*pos,
 		unitTemplates,
 	)

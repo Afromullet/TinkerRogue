@@ -6,7 +6,6 @@ import (
 	_ "image/png"
 
 	"game_main/gui/widgetresources"
-	"game_main/gui/widgets"
 
 	e_image "github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
@@ -65,10 +64,9 @@ func CreateButtonGroup(config ButtonGroupConfig) *widget.Container {
 
 // TextConfig provides declarative text widget configuration
 type TextConfig struct {
-	Text       string
-	FontFace   font.Face
-	Color      color.Color
-	LayoutData interface{}
+	Text     string
+	FontFace font.Face
+	Color    color.Color
 }
 
 // CreateTextWithConfig creates a text widget from config
@@ -81,18 +79,9 @@ func CreateTextWithConfig(config TextConfig) *widget.Text {
 		config.Color = color.White
 	}
 
-	opts := []widget.TextOpt{
+	return widget.NewText(
 		widget.TextOpts.Text(config.Text, config.FontFace, config.Color),
-	}
-
-	// Add layout data if provided
-	if config.LayoutData != nil {
-		opts = append(opts, widget.TextOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(config.LayoutData),
-		))
-	}
-
-	return widget.NewText(opts...)
+	)
 }
 
 // CreateLargeLabel creates a text widget with guiresources.LargeFace font and white color
@@ -145,14 +134,6 @@ func CreateTextAreaWithConfig(config TextAreaConfig) *widget.TextArea {
 			widget.SliderOpts.TrackPadding(widgetresources.ListRes.TrackPadding),
 		),
 	)
-}
-
-// CreateCachedTextArea creates a cached textarea that only re-renders when content changes.
-// Use this for static or semi-static text that doesn't update every frame.
-// IMPORTANT: Call MarkDirty() on the returned wrapper when text content changes!
-func CreateCachedTextArea(config TextAreaConfig) *widgets.CachedTextAreaWrapper {
-	inner := CreateTextAreaWithConfig(config)
-	return widgets.NewCachedTextAreaWrapper(inner)
 }
 
 // ============================================
@@ -299,14 +280,12 @@ func CreateListWithConfig(config ListConfig) *widget.List {
 
 // ContainerConfig provides declarative container configuration
 type ContainerConfig struct {
-	Title         string
-	MinWidth      int
-	MinHeight     int
-	Background    *e_image.NineSlice
-	Padding       widget.Insets
-	Layout        widget.Layouter // Row, Grid, Anchor, etc.
-	LayoutData    interface{}
-	EnableCaching bool // Whether to pre-cache the background (default: true for static panels)
+	MinWidth   int
+	MinHeight  int
+	Background *e_image.NineSlice
+	Padding    widget.Insets
+	Layout     widget.Layouter // Row, Grid, Anchor, etc.
+	LayoutData interface{}
 }
 
 // CreatePanelWithConfig creates a container panel from config
@@ -320,13 +299,6 @@ func CreatePanelWithConfig(config ContainerConfig) *widget.Container {
 	}
 	if config.Layout == nil {
 		config.Layout = widget.NewAnchorLayout()
-	}
-
-	// Pre-cache background if dimensions are specified and caching is enabled
-	// Note: EnableCaching defaults to false for backward compatibility
-	// Use CreateStaticPanel() or set EnableCaching=true explicitly for caching
-	if config.EnableCaching && config.Background != nil && config.MinWidth > 0 && config.MinHeight > 0 {
-		_ = widgetresources.GetPanelBackground(config.MinWidth, config.MinHeight)
 	}
 
 	opts := []widget.ContainerOpt{
@@ -346,17 +318,7 @@ func CreatePanelWithConfig(config ContainerConfig) *widget.Container {
 		))
 	}
 
-	container := widget.NewContainer(opts...)
-
-	// Add title if provided
-	if config.Title != "" {
-		titleLabel := widget.NewText(
-			widget.TextOpts.Text(config.Title, widgetresources.LargeFace, color.White),
-		)
-		container.AddChild(titleLabel)
-	}
-
-	return container
+	return widget.NewContainer(opts...)
 }
 
 // ============================================
@@ -445,26 +407,4 @@ func CreateTextInputWithConfig(config TextInputConfig) *widget.TextInput {
 	}
 
 	return input
-}
-
-// ============================================
-// PLACEHOLDER CONFIGS (for future expansion)
-// ============================================
-
-// SliderConfig provides declarative slider configuration
-// Note: Slider support depends on ebitenui version
-// This is a placeholder for future use when slider widgets are needed
-type SliderConfig struct {
-	MinWidth   int
-	MinHeight  int
-	MinValue   int
-	MaxValue   int
-	LayoutData interface{}
-}
-
-// CheckboxConfig provides declarative checkbox configuration
-// Note: Checkbox support depends on ebitenui version
-// This is a placeholder for future use when checkbox widgets are needed
-type CheckboxConfig struct {
-	LayoutData interface{}
 }

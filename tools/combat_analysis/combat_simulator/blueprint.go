@@ -2,9 +2,8 @@ package simulator
 
 import (
 	"game_main/core/common"
-	"game_main/tactical/squads/squadcore"
-	"game_main/tactical/squads/unitdefs"
 	"game_main/core/coords"
+	"game_main/tactical/squads/unitdefs"
 
 	"github.com/bytearena/ecs"
 )
@@ -19,9 +18,8 @@ type UnitPlacement struct {
 
 // SquadBlueprint defines the composition and layout of one squad.
 type SquadBlueprint struct {
-	Name      string
-	Formation squadcore.FormationType
-	Units     []UnitPlacement
+	Name  string
+	Units []UnitPlacement
 }
 
 // ScenarioBlueprint defines a complete scenario from blueprints.
@@ -45,7 +43,7 @@ func createSquadFromBlueprint(pool *UnitPool, manager *common.EntityManager, bp 
 		}
 		units = append(units, tmpl)
 	}
-	return createSimSquad(manager, bp.Name, bp.Formation, worldPos, units)
+	return createSimSquad(manager, bp.Name, worldPos, units)
 }
 
 // blueprintToScenario converts a ScenarioBlueprint into a Scenario using closures.
@@ -81,7 +79,7 @@ func blueprintToScenario(pool *UnitPool, bp ScenarioBlueprint) Scenario {
 
 // makeSquadBP creates a SquadBlueprint from unit names and positions.
 // The first unit is always the leader.
-func makeSquadBP(name string, formation squadcore.FormationType, unitNames []string, positions [][2]int) SquadBlueprint {
+func makeSquadBP(name string, unitNames []string, positions [][2]int) SquadBlueprint {
 	var placements []UnitPlacement
 	for i, uname := range unitNames {
 		if i >= len(positions) {
@@ -95,8 +93,7 @@ func makeSquadBP(name string, formation squadcore.FormationType, unitNames []str
 		})
 	}
 	return SquadBlueprint{
-		Name:      name,
-		Formation: formation,
-		Units:     placements,
+		Name:  name,
+		Units: placements,
 	}
 }

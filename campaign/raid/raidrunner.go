@@ -19,7 +19,6 @@ type RaidEncounterResult struct {
 	UnitsLost  int
 	AlertLevel int
 	RewardText string
-	IsVictory  bool
 }
 
 // RaidRunner coordinates the raid loop: floor progression, room selection,
@@ -265,7 +264,6 @@ func (rr *RaidRunner) ResolveEncounter(reason combatlifecycle.CombatExitReason, 
 		UnitsLost:  unitsLostTotal,
 		AlertLevel: alertLevel,
 		RewardText: rewardText,
-		IsVictory:  reason == combatlifecycle.ExitVictory,
 	}
 }
 
@@ -273,12 +271,8 @@ func (rr *RaidRunner) ResolveEncounter(reason combatlifecycle.CombatExitReason, 
 // increments alert, checks end conditions.
 func (rr *RaidRunner) PostEncounterProcessing() {
 	raidState := GetRaidState(rr.manager)
-	if raidState == nil {
-		rr.finishRaid(RaidDefeat)
-		return
-	}
-	if raidState.Status != RaidActive {
-		rr.finishRaid(raidState.Status)
+	if raidState == nil || raidState.Status != RaidActive {
+		rr.finishRaid()
 		return
 	}
 
@@ -292,7 +286,7 @@ func (rr *RaidRunner) PostEncounterProcessing() {
 	status := CheckRaidEndConditions(rr.manager)
 	if status != RaidActive {
 		raidState.Status = status
-		rr.finishRaid(status)
+		rr.finishRaid()
 	}
 }
 
@@ -307,7 +301,7 @@ func (rr *RaidRunner) AdvanceFloor() error {
 	if nextFloor > raidState.TotalFloors {
 		// All floors cleared — victory
 		raidState.Status = RaidVictory
-		rr.finishRaid(RaidVictory)
+		rr.finishRaid()
 		return nil
 	}
 
@@ -349,7 +343,7 @@ func (rr *RaidRunner) RestoreFromSave(raidEntityID ecs.EntityID) {
 // LastEncounterResult is intentionally left set — the caller (ResolveEncounter)
 // populates it right after this returns, and RaidMode reads it to build the
 // post-combat summary once the raid entities are already gone.
-func (rr *RaidRunner) finishRaid(status RaidStatus) {
+func (rr *RaidRunner) finishRaid() {
 	// Clear callback to avoid stale references
 	rr.encounterService.ClearPostCombatCallback()
 

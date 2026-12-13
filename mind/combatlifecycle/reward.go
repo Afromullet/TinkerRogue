@@ -185,4 +185,3 @@ func grantProgressionPoints(
 	}
 	return fmt.Sprintf("%d %s", amount, label)
 }
-

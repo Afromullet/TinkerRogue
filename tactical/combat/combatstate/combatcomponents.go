@@ -14,10 +14,9 @@ var (
 	ActionStateComponent       *ecs.Component
 	FactionMembershipComponent *ecs.Component
 
-	FactionTag       ecs.Tag
-	TurnStateTag     ecs.Tag
-	ActionStateTag   ecs.Tag
-	CombatFactionTag ecs.Tag
+	FactionTag     ecs.Tag
+	TurnStateTag   ecs.Tag
+	ActionStateTag ecs.Tag
 )
 
 // Package-level Views for zero-allocation queries.
@@ -42,7 +41,6 @@ type TurnStateData struct {
 	CurrentRound     int            // Current round number (starts at 1)
 	TurnOrder        []ecs.EntityID // Faction IDs in order (randomized at start)
 	CurrentTurnIndex int            // Index into TurnOrder (0 to len-1)
-	CombatActive     bool           // True if combat is ongoing
 }
 
 type ActionStateData struct {
@@ -50,7 +48,6 @@ type ActionStateData struct {
 	HasMoved          bool         // True if squad moved this turn
 	HasActed          bool         // True if squad attacked/used skill this turn
 	MovementRemaining int          // Tiles left to move (starts at squad speed)
-	BonusAttackActive bool         // When true, next MarkSquadAsActed is consumed without setting HasActed
 }
 
 // CombatFactionData links a squad to its faction during combat.
@@ -65,8 +62,8 @@ type CombatFactionData struct {
 // game_main needing to know about combat internals.
 func init() {
 	common.RegisterSubsystem(func(em *common.EntityManager) {
-		InitCombatComponents(em)
-		InitCombatTags(em)
+		initCombatComponents(em)
+		initCombatTags(em)
 		factionView = em.World.CreateView(FactionTag)
 		combatSquadView = em.World.CreateView(squadcore.SquadTag)
 	})
@@ -86,25 +83,17 @@ func RemoveCombatMembership(entity *ecs.Entity) {
 	}
 }
 
-// InitCombatComponents registers all combat-related components with the ECS manager.
-// Call this during game initialization, similar to InitSquadComponents.
-func InitCombatComponents(manager *common.EntityManager) {
+// initCombatComponents registers all combat-related components with the ECS manager.
+func initCombatComponents(manager *common.EntityManager) {
 	CombatFactionComponent = manager.World.NewComponent()
 	TurnStateComponent = manager.World.NewComponent()
 	ActionStateComponent = manager.World.NewComponent()
 	FactionMembershipComponent = manager.World.NewComponent()
 }
 
-// InitCombatTags creates tags for querying combat-related entities.
-// Call this after InitCombatComponents.
-func InitCombatTags(manager *common.EntityManager) {
+// initCombatTags creates tags for querying combat-related entities.
+func initCombatTags(manager *common.EntityManager) {
 	FactionTag = ecs.BuildTag(CombatFactionComponent)
 	TurnStateTag = ecs.BuildTag(TurnStateComponent)
 	ActionStateTag = ecs.BuildTag(ActionStateComponent)
-	CombatFactionTag = ecs.BuildTag(FactionMembershipComponent)
-
-	manager.WorldTags["faction"] = FactionTag
-	manager.WorldTags["turnstate"] = TurnStateTag
-	manager.WorldTags["actionstate"] = ActionStateTag
-	manager.WorldTags["combatfaction"] = CombatFactionTag
 }

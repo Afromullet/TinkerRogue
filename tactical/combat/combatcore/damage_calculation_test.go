@@ -1,4 +1,4 @@
-﻿package combatcore
+package combatcore
 
 import (
 	"game_main/core/common"
@@ -7,6 +7,7 @@ import (
 	"game_main/tactical/squads/unitdefs"
 	"testing"
 )
+
 // ========================================
 // calculateUnitDamageByID TESTS
 // ========================================
@@ -280,4 +281,3 @@ func TestCalculateUnitDamageByID_MagicDefenseApplied(t *testing.T) {
 			event.BaseDamage, event.ResistanceAmount, event.FinalDamage)
 	}
 }
-

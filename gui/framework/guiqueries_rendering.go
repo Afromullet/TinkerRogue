@@ -22,7 +22,6 @@ func (gq *GUIQueries) GetSquadRenderInfo(squadID ecs.EntityID) *combatrender.Squ
 		return nil
 	}
 	return &combatrender.SquadRenderInfo{
-		ID:          info.ID,
 		Position:    info.Position,
 		FactionID:   info.FactionID,
 		IsDestroyed: info.IsDestroyed,

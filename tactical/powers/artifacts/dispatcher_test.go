@@ -141,10 +141,9 @@ func TestDispatchPostReset_CrossFactionPending(t *testing.T) {
 	}
 }
 
-// TestDispatchOnTurnEnd_ChargeRefreshBeforeFire verifies that RefreshRoundCharges is called
-// before OnTurnEnd hooks fire. If the order reverses, round-charge behaviors would fire
-// with stale (already-spent) charge state and behaviors could get a free use per turn.
-func TestDispatchOnTurnEnd_ChargeRefreshBeforeFire(t *testing.T) {
+// TestDispatchOnTurnEnd_RefreshesRoundCharges verifies that DispatchOnTurnEnd
+// refreshes once-per-round charges.
+func TestDispatchOnTurnEnd_RefreshesRoundCharges(t *testing.T) {
 	manager := setupTestManager()
 	setupDispatcherArtifacts()
 
@@ -161,6 +160,6 @@ func TestDispatchOnTurnEnd_ChargeRefreshBeforeFire(t *testing.T) {
 	dispatcher.DispatchOnTurnEnd(1)
 
 	if !charges.IsAvailable(BehaviorChainOfCommand) {
-		t.Error("round charge not refreshed: RefreshRoundCharges must run before OnTurnEnd hooks")
+		t.Error("round charge not refreshed by DispatchOnTurnEnd")
 	}
 }

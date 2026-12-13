@@ -20,7 +20,6 @@ type CavernGenerator struct {
 // CavernConfig holds tuning parameters for cavern generation.
 type CavernConfig struct {
 	FillDensity       float64 // Wall density for random fill outside chambers (0.62 = 38% open)
-	NumChambers       int     // Target number of seeded chambers (used for drop logic)
 	MinChamberRadius  int     // Minimum chamber bounding radius
 	MaxChamberRadius  int     // Maximum chamber bounding radius
 	NoiseScale        float64 // OpenSimplex scale for chamber shape distortion
@@ -58,7 +57,6 @@ type erosionChange struct {
 func DefaultCavernConfig() CavernConfig {
 	return CavernConfig{
 		FillDensity:       0.62,
-		NumChambers:       5,
 		MinChamberRadius:  6,
 		MaxChamberRadius:  11,
 		NoiseScale:        0.15,
@@ -82,10 +80,6 @@ func NewCavernGenerator(config CavernConfig) *CavernGenerator {
 
 func (g *CavernGenerator) Name() string {
 	return "cavern"
-}
-
-func (g *CavernGenerator) Description() string {
-	return "Organic cave layouts with irregular chambers and winding tunnels for tactical combat"
 }
 
 func (g *CavernGenerator) Generate(ctx worldmapcore.GenContext, images worldmapcore.TileImageSet) worldmapcore.GenerationResult {
@@ -163,11 +157,10 @@ func (g *CavernGenerator) Generate(ctx worldmapcore.GenContext, images worldmapc
 	}
 
 	// Record faction start positions
-	for i, pos := range factionStarts {
+	for _, pos := range factionStarts {
 		result.FactionStartPositions = append(result.FactionStartPositions, worldmapcore.FactionStartPosition{
 			Position: pos,
 			Biome:    worldmapcore.BiomeMountain,
-			Sector:   i,
 		})
 	}
 

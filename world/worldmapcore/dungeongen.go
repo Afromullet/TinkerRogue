@@ -1,10 +1,9 @@
-// Package worldmap handles game world generation, map management, and spatial operations.
+// Package worldmapcore handles game world generation, map management, and spatial operations.
 // It provides dungeon generation algorithms, room management, tile systems,
 // and map-based entity placement and retrieval.
 package worldmapcore
 
 import (
-	"game_main/core/common"
 	"game_main/core/coords"
 	"game_main/visual/graphics"
 )
@@ -68,11 +67,7 @@ func NewGameMap(gen MapGenerator, ctx GenContext) GameMap {
 
 	result := gen.Generate(ctx, images)
 
-	dungeonMap := NewGameMapFromParts(ctx.Width, ctx.Height, result)
-
-	dungeonMap.PlaceStairs(images)
-
-	return dungeonMap
+	return NewGameMapFromParts(ctx.Width, ctx.Height, result)
 }
 
 func (gameMap *GameMap) StartingPosition() coords.LogicalPosition {
@@ -104,36 +99,6 @@ func (gameMap *GameMap) StartingPosition() coords.LogicalPosition {
 
 // Old generation methods removed - now handled by generator implementations
 // See gen_rooms_corridors.go for the extracted algorithm
-
-// Place the stairs in the center of a random room.
-// The center of the room SHOULD not be blocked.
-// Even if it is, that's not something to worry about now, since this is a short term approach
-func (gm *GameMap) PlaceStairs(images TileImageSet) {
-
-	var x, y int
-
-	// For room-based generators with multiple rooms
-	if len(gm.rooms) >= 2 {
-		//Starts at 1 so we don't create stairs in the starting room
-		randRoom := common.GetRandomBetween(1, len(gm.rooms)-1)
-		x, y = gm.rooms[randRoom].Center()
-	} else if len(gm.validPositions) > 0 {
-		// Fallback for non-room generators: place stairs at random valid position
-		randIndex := common.GetRandomBetween(0, len(gm.validPositions)-1)
-		pos := gm.validPositions[randIndex]
-		x, y = pos.X, pos.Y
-	} else {
-		// No valid positions available - shouldn't happen, but return safely
-		return
-	}
-
-	logicalPos := coords.LogicalPosition{X: x, Y: y}
-	ind := coords.CoordManager.LogicalToIndex(logicalPos)
-
-	gm.tiles[ind].TileType = STAIRS_DOWN
-	gm.tiles[ind].Image = images.StairsDown
-
-}
 
 // Applies the scaling ColorMatrix to the tiles at the Indices
 func (gameMap *GameMap) ApplyColorMatrix(indices []int, m graphics.ColorMatrix) {

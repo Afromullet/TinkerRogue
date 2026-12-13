@@ -26,12 +26,11 @@ func NewUIModeManager(ctx *UIContext) *UIModeManager {
 		modes:   make(map[string]UIMode),
 		context: ctx,
 		inputState: &InputState{
-			KeysPressed:            make(map[ebiten.Key]bool),
-			KeysJustPressed:        make(map[ebiten.Key]bool),
-			KeysJustReleased:       make(map[ebiten.Key]bool),
-			PlayerInputStates:      &ctx.PlayerData.InputStates,
+			KeysPressed:             make(map[ebiten.Key]bool),
+			KeysJustPressed:         make(map[ebiten.Key]bool),
+			KeysJustReleased:        make(map[ebiten.Key]bool),
 			mouseJustPressedButtons: make(map[ebiten.MouseButton]bool),
-			ActionsActive:          make(map[InputAction]bool),
+			ActionsActive:           make(map[InputAction]bool),
 		},
 	}
 }
@@ -181,9 +180,6 @@ func (umm *UIModeManager) updateInputState() {
 	for _, key := range umm.justReleasedBuf {
 		umm.inputState.KeysJustReleased[key] = true
 	}
-
-	// Sync with PlayerInputStates (bridge to existing system)
-	umm.inputState.PlayerInputStates = &umm.context.PlayerData.InputStates
 
 	// Resolve semantic actions if current mode provides an ActionMap
 	clear(umm.inputState.ActionsActive)

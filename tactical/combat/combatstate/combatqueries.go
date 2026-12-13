@@ -3,22 +3,16 @@ package combatstate
 import (
 	"fmt"
 	"game_main/core/common"
-	"game_main/tactical/squads/squadcore"
 	"game_main/core/coords"
+	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )
 
-// IsCombatActive returns true if there is an active combat (a TurnState entity
-// exists with CombatActive == true).
+// IsCombatActive returns true if there is an active combat, i.e. a TurnState
+// entity exists. Combat teardown disposes it.
 func IsCombatActive(manager *common.EntityManager) bool {
-	for _, result := range manager.World.Query(TurnStateTag) {
-		ts := common.GetComponentType[*TurnStateData](result.Entity, TurnStateComponent)
-		if ts != nil && ts.CombatActive {
-			return true
-		}
-	}
-	return false
+	return len(manager.World.Query(TurnStateTag)) > 0
 }
 
 // GetSquadFaction returns the faction ID for a squad in combat.
@@ -169,15 +163,9 @@ func CanSquadMove(cache *CombatQueryCache, squadID ecs.EntityID, manager *common
 }
 
 // MarkSquadAsActed marks a squad as having used its combat action.
-// If BonusAttackActive is set, the flag is consumed instead of marking acted.
 func MarkSquadAsActed(cache *CombatQueryCache, squadID ecs.EntityID, manager *common.EntityManager) {
 	actionState := cache.FindActionStateBySquadID(squadID)
 	if actionState == nil {
-		return
-	}
-	if actionState.BonusAttackActive {
-		actionState.BonusAttackActive = false
-		gearLogger("bonus_attack", squadID, "retains attack action")
 		return
 	}
 	actionState.HasActed = true

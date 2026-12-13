@@ -285,12 +285,6 @@ func validatePowerConfig(config *JSONPowerConfig) error {
 // --- Influence validator ---
 
 func validateInfluenceConfig(config *JSONInfluenceConfig) error {
-	if config.BaseMagnitudeMultiplier <= 0 {
-		return fmt.Errorf("baseMagnitudeMultiplier must be positive")
-	}
-	if config.DefaultPlayerNodeMagnitude < 0 {
-		return fmt.Errorf("defaultPlayerNodeMagnitude must be non-negative")
-	}
 	if config.DefaultPlayerNodeRadius <= 0 {
 		return fmt.Errorf("defaultPlayerNodeRadius must be positive")
 	}
@@ -355,9 +349,6 @@ func validateCavernConfig(c *JSONCavernConfig) error {
 	if c.TargetWalkableMin > c.TargetWalkableMax {
 		return fmt.Errorf("cavern targetWalkableMin must be <= targetWalkableMax")
 	}
-	if c.NumChambers <= 0 {
-		return fmt.Errorf("cavern numChambers must be positive")
-	}
 	if c.BorderThickness < 0 {
 		return fmt.Errorf("cavern borderThickness must be non-negative")
 	}
@@ -374,8 +365,8 @@ func validateOverworldGenConfig(ow *JSONOverworldGenConfig) error {
 	if ow.WaterThresh >= ow.MountainThresh {
 		return fmt.Errorf("overworld waterThresh must be < mountainThresh")
 	}
-	if ow.FactionCount < 0 || ow.FactionMinSpacing < 0 {
-		return fmt.Errorf("overworld faction values must be non-negative")
+	if ow.FactionCount < 0 {
+		return fmt.Errorf("overworld factionCount must be non-negative")
 	}
 	return nil
 }
@@ -383,15 +374,6 @@ func validateOverworldGenConfig(ow *JSONOverworldGenConfig) error {
 func validateGarrisonRaidConfig(gr *JSONGarrisonRaidConfig) error {
 	if gr == nil {
 		return nil
-	}
-
-	for key, rs := range gr.RoomSizes {
-		if !roomtypes.Valid[key] {
-			return fmt.Errorf("garrison_raid roomSizes invalid room type: %q", key)
-		}
-		if rs.MinW > rs.MaxW || rs.MinH > rs.MaxH {
-			return fmt.Errorf("garrison_raid roomSizes min must be <= max for %q", key)
-		}
 	}
 
 	for _, fs := range gr.FloorScaling {
@@ -451,11 +433,6 @@ func validateOverworldConfig(config *JSONOverworldConfig) error {
 	if sp.ExpansionThreatSpawnChance < 0 || sp.ExpansionThreatSpawnChance > 100 ||
 		sp.FortifyThreatSpawnChance < 0 || sp.FortifyThreatSpawnChance > 100 {
 		return fmt.Errorf("spawnProbabilities must be between 0 and 100")
-	}
-
-	md := config.MapDimensions
-	if md.DefaultMapWidth <= 0 || md.DefaultMapHeight <= 0 {
-		return fmt.Errorf("mapDimensions must be positive")
 	}
 
 	requiredStrategies := []string{"Expansionist", "Aggressor", "Raider", "Defensive", "Territorial"}

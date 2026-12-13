@@ -15,7 +15,6 @@ type POIData struct {
 type FactionStartPosition struct {
 	Position coords.LogicalPosition
 	Biome    Biome
-	Sector   int // Which map sector (0-4)
 }
 
 // GenerationResult contains the output of a map generation algorithm
@@ -45,7 +44,4 @@ type MapGenerator interface {
 
 	// Name returns the algorithm name for selection
 	Name() string
-
-	// Description returns a human-readable description
-	Description() string
 }

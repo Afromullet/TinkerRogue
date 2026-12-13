@@ -9,8 +9,7 @@ import (
 
 // BenchmarkPositionSystem_GetEntityIDAt benchmarks the O(1) PositionSystem lookup
 func BenchmarkPositionSystem_GetEntityIDAt(b *testing.B) {
-	manager := ecs.NewManager()
-	ps := NewPositionSystem(manager)
+	ps := NewPositionSystem()
 
 	// Setup: Create 50 entities at different positions (simulating 50 monsters on map)
 	for i := 0; i < 50; i++ {
@@ -28,8 +27,7 @@ func BenchmarkPositionSystem_GetEntityIDAt(b *testing.B) {
 
 // BenchmarkPositionSystem_GetEntityIDAt_LargeGrid benchmarks with 100 entities
 func BenchmarkPositionSystem_GetEntityIDAt_LargeGrid(b *testing.B) {
-	manager := ecs.NewManager()
-	ps := NewPositionSystem(manager)
+	ps := NewPositionSystem()
 
 	// Setup: Create 100 entities (simulating heavy combat scenario)
 	for i := 0; i < 100; i++ {
@@ -47,8 +45,7 @@ func BenchmarkPositionSystem_GetEntityIDAt_LargeGrid(b *testing.B) {
 
 // BenchmarkPositionSystem_MoveEntity benchmarks entity movement
 func BenchmarkPositionSystem_MoveEntity(b *testing.B) {
-	manager := ecs.NewManager()
-	ps := NewPositionSystem(manager)
+	ps := NewPositionSystem()
 
 	// Setup: Create 50 entities
 	for i := 0; i < 50; i++ {
@@ -70,8 +67,7 @@ func BenchmarkPositionSystem_MoveEntity(b *testing.B) {
 
 // TestPositionSystem_BasicOperations tests all basic CRUD operations
 func TestPositionSystem_BasicOperations(t *testing.T) {
-	manager := ecs.NewManager()
-	ps := NewPositionSystem(manager)
+	ps := NewPositionSystem()
 
 	// Test Add
 	pos1 := coords.LogicalPosition{X: 5, Y: 10}
@@ -125,8 +121,7 @@ func TestPositionSystem_BasicOperations(t *testing.T) {
 
 // TestPositionSystem_MultipleEntitiesAtPosition tests stacking entities
 func TestPositionSystem_MultipleEntitiesAtPosition(t *testing.T) {
-	manager := ecs.NewManager()
-	ps := NewPositionSystem(manager)
+	ps := NewPositionSystem()
 
 	pos := coords.LogicalPosition{X: 5, Y: 5}
 	entity1 := ecs.EntityID(1)
@@ -153,8 +148,7 @@ func TestPositionSystem_MultipleEntitiesAtPosition(t *testing.T) {
 
 // TestPositionSystem_GetEntitiesInRadius tests radius queries
 func TestPositionSystem_GetEntitiesInRadius(t *testing.T) {
-	manager := ecs.NewManager()
-	ps := NewPositionSystem(manager)
+	ps := NewPositionSystem()
 
 	// Place entities in a 3x3 grid
 	for x := 0; x < 3; x++ {
@@ -179,36 +173,5 @@ func TestPositionSystem_GetEntitiesInRadius(t *testing.T) {
 
 	if len(entities) != 4 {
 		t.Errorf("Expected 4 entities at corner radius 1, got %d", len(entities))
-	}
-}
-
-// TestPositionSystem_Clear tests clearing all entities
-func TestPositionSystem_Clear(t *testing.T) {
-	manager := ecs.NewManager()
-	ps := NewPositionSystem(manager)
-
-	// Add several entities
-	for i := 0; i < 10; i++ {
-		pos := coords.LogicalPosition{X: i, Y: 0}
-		ps.AddEntity(ecs.EntityID(i+1), pos)
-	}
-
-	// Verify entities exist
-	if ps.GetEntityCount() != 10 {
-		t.Errorf("Expected 10 entities, got %d", ps.GetEntityCount())
-	}
-
-	// Clear
-	ps.Clear()
-
-	// Verify all entities removed
-	if ps.GetEntityCount() != 0 {
-		t.Errorf("Expected 0 entities after clear, got %d", ps.GetEntityCount())
-	}
-
-	// Verify position is empty
-	pos := coords.LogicalPosition{X: 5, Y: 0}
-	if ps.GetEntityIDAt(pos) != 0 {
-		t.Errorf("Position should be empty after clear")
 	}
 }

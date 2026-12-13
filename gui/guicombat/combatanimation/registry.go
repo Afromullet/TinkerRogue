@@ -14,7 +14,6 @@ const (
 
 func init() {
 	framework.RegisterPanel(CombatAnimationPanelPrompt, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			cam := mode.(*CombatAnimationMode)
 

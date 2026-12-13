@@ -3,13 +3,12 @@ package guioverworld
 import (
 	"fmt"
 
-	"game_main/core/common"
-	"game_main/gui/framework"
-	"game_main/mind/encounter"
-	"game_main/mind/combatlifecycle"
 	"game_main/campaign/overworld/core"
 	"game_main/campaign/overworld/threat"
 	"game_main/campaign/overworld/tick"
+	"game_main/core/common"
+	"game_main/gui/framework"
+	"game_main/mind/combatlifecycle"
 	"game_main/tactical/commander"
 
 	"github.com/bytearena/ecs"
@@ -28,8 +27,7 @@ type OverworldMode struct {
 	renderer *OverworldRenderer
 
 	// Services
-	encounterService *encounter.EncounterService
-	startCombat      func(starter combatlifecycle.CombatStarter) error
+	startCombat func(starter combatlifecycle.CombatStarter) error
 
 	// Handlers
 	actionHandler *OverworldActionHandler
@@ -51,15 +49,11 @@ type OverworldMode struct {
 
 	// Input action map
 	actionMap *framework.ActionMap
-
-	// Initialization tracking
-	initialized bool
 }
 
-func NewOverworldMode(modeManager *framework.UIModeManager, encounterService *encounter.EncounterService, startCombat func(starter combatlifecycle.CombatStarter) error) *OverworldMode {
+func NewOverworldMode(modeManager *framework.UIModeManager, startCombat func(starter combatlifecycle.CombatStarter) error) *OverworldMode {
 	om := &OverworldMode{
-		encounterService: encounterService,
-		startCombat:      startCombat,
+		startCombat: startCombat,
 	}
 	om.SetModeName("overworld")
 	om.SetReturnMode("") // No simple return mode - uses context switching
@@ -124,7 +118,6 @@ func (om *OverworldMode) Initialize(ctx *framework.UIContext) error {
 		Manager:           ctx.ECSManager,
 		PlayerData:        ctx.PlayerData,
 		Queries:           ctx.Queries,
-		EncounterService:  om.encounterService,
 		Renderer:          om.renderer,
 		ModeManager:       om.ModeManager,
 		ModeCoordinator:   ctx.ModeCoordinator,
@@ -143,7 +136,6 @@ func (om *OverworldMode) Initialize(ctx *framework.UIContext) error {
 		om.logEvent("Tick state initialized")
 	}
 
-	om.initialized = true
 	om.logEvent("Overworld mode initialized")
 	return nil
 }

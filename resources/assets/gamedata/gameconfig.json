@@ -16,7 +16,6 @@
     },
     "limits": {
       "maxUnits": 500,
-      "maxSquads": 50,
       "maxArtifacts": 50,
       "maxArtifactsPerCommander": 30
     }

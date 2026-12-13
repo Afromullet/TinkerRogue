@@ -61,7 +61,7 @@ func CreateEmptyTiles(ctx worldmapcore.GenContext, images worldmapcore.TileImage
 			tileValues[index] = worldmapcore.NewTile(
 				x*ctx.TileSize,
 				y*ctx.TileSize,
-				logicalPos, true, wallImg, worldmapcore.WALL, false,
+				logicalPos, true, wallImg, worldmapcore.WALL,
 			)
 			tiles[index] = &tileValues[index]
 		}
@@ -270,13 +270,13 @@ func ConvertTerrainMapToTiles(result *worldmapcore.GenerationResult, terrainMap 
 
 			if terrainMap[idx] {
 				floorImage := SelectRandomImage(floorImages)
-				tile := worldmapcore.NewTile(pixelX, pixelY, logicalPos, false, floorImage, worldmapcore.FLOOR, false)
+				tile := worldmapcore.NewTile(pixelX, pixelY, logicalPos, false, floorImage, worldmapcore.FLOOR)
 				tile.Biome = biome
 				result.Tiles[idx] = &tile
 				result.ValidPositions = append(result.ValidPositions, logicalPos)
 			} else {
 				wallImage := SelectRandomImage(wallImages)
-				tile := worldmapcore.NewTile(pixelX, pixelY, logicalPos, true, wallImage, worldmapcore.WALL, false)
+				tile := worldmapcore.NewTile(pixelX, pixelY, logicalPos, true, wallImage, worldmapcore.WALL)
 				tile.Biome = biome
 				result.Tiles[idx] = &tile
 			}
@@ -335,25 +335,6 @@ func FindBestOpenPosition(terrainMap []bool, width, height, xMin, xMax, yMin, yM
 	}
 
 	return bestPos
-}
-
-// IsTooCloseChebyshev reports whether pos is within minSpacing of any candidate
-// in placed under Chebyshev distance (both |dx| AND |dy| must be < minSpacing).
-func IsTooCloseChebyshev(pos coords.LogicalPosition, placed []coords.LogicalPosition, minSpacing int) bool {
-	for _, pp := range placed {
-		dx := pos.X - pp.X
-		dy := pos.Y - pp.Y
-		if dx < 0 {
-			dx = -dx
-		}
-		if dy < 0 {
-			dy = -dy
-		}
-		if dx < minSpacing && dy < minSpacing {
-			return true
-		}
-	}
-	return false
 }
 
 // IsTooCloseEuclidean reports whether pos is within minDist (Euclidean) of any

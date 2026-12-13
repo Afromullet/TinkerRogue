@@ -5,7 +5,6 @@ import (
 
 	"game_main/gui/builders"
 	"game_main/gui/framework"
-	"game_main/gui/widgets"
 	"game_main/tactical/commander"
 	"game_main/tactical/powers/perks"
 	"game_main/tactical/powers/progression"
@@ -17,7 +16,7 @@ import (
 type perkPanelController struct {
 	equippedList  *widget.List
 	availableList *widget.List
-	detailArea    *widgets.CachedTextAreaWrapper
+	detailArea    *widget.TextArea
 	equipBtn      *widget.Button
 	unequipBtn    *widget.Button
 	slotLabel     *widget.Text
@@ -43,7 +42,7 @@ func (sem *SquadEditorMode) initPerkPanel() {
 		sem.Panels, SquadEditorPanelPerks, "equippedList")
 	sem.perkPanel.availableList = framework.GetPanelWidget[*widget.List](
 		sem.Panels, SquadEditorPanelPerks, "availableList")
-	sem.perkPanel.detailArea = framework.GetPanelWidget[*widgets.CachedTextAreaWrapper](
+	sem.perkPanel.detailArea = framework.GetPanelWidget[*widget.TextArea](
 		sem.Panels, SquadEditorPanelPerks, "detailArea")
 	sem.perkPanel.equipBtn = framework.GetPanelWidget[*widget.Button](
 		sem.Panels, SquadEditorPanelPerks, "equipBtn")

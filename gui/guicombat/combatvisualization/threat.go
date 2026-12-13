@@ -35,47 +35,39 @@ const (
 
 // LayerModeInfo provides display metadata for each layer mode
 type LayerModeInfo struct {
-	Name        string
-	Description string
-	ColorKey    string
+	Name     string
+	ColorKey string
 }
 
 // LayerModeMetadata maps each mode to its display information
 var LayerModeMetadata = map[LayerMode]LayerModeInfo{
 	LayerMelee: {
-		Name:        "Melee Threat",
-		Description: "Enemy melee engagement zones",
-		ColorKey:    "Orange (low -> high)",
+		Name:     "Melee Threat",
+		ColorKey: "Orange (low -> high)",
 	},
 	LayerRanged: {
-		Name:        "Ranged Fire",
-		Description: "Enemy ranged attack zones",
-		ColorKey:    "Cyan (low -> high)",
+		Name:     "Ranged Fire",
+		ColorKey: "Cyan (low -> high)",
 	},
 	LayerSupport: {
-		Name:        "Support Value",
-		Description: "Healing/buff priority zones",
-		ColorKey:    "Green (low -> high)",
+		Name:     "Support Value",
+		ColorKey: "Green (low -> high)",
 	},
 	LayerPositionalFlanking: {
-		Name:        "Flanking Risk",
-		Description: "Multi-directional threat exposure",
-		ColorKey:    "Yellow (safe -> flanked)",
+		Name:     "Flanking Risk",
+		ColorKey: "Yellow (safe -> flanked)",
 	},
 	LayerPositionalIsolation: {
-		Name:        "Isolation Risk",
-		Description: "Distance from ally support",
-		ColorKey:    "Purple (safe -> isolated)",
+		Name:     "Isolation Risk",
+		ColorKey: "Purple (safe -> isolated)",
 	},
 	LayerPositionalEngagement: {
-		Name:        "Engagement Pressure",
-		Description: "Combined damage exposure",
-		ColorKey:    "Red-Orange (low -> high)",
+		Name:     "Engagement Pressure",
+		ColorKey: "Red-Orange (low -> high)",
 	},
 	LayerPositionalRetreat: {
-		Name:        "Retreat Quality",
-		Description: "Escape route availability",
-		ColorKey:    "Red-Green (trapped -> safe)",
+		Name:     "Retreat Quality",
+		ColorKey: "Red-Green (trapped -> safe)",
 	},
 }
 
@@ -90,12 +82,11 @@ type ThreatVisualizer struct {
 	factionIDs       []ecs.EntityID
 	viewFactionIndex int
 
-	lastRound        int
-	dirty            bool
-	isActive         bool
-	mode             VisualizerMode
-	layerMode        LayerMode
-	currentFactionID ecs.EntityID
+	lastRound int
+	dirty     bool
+	isActive  bool
+	mode      VisualizerMode
+	layerMode LayerMode
 }
 
 // NewThreatVisualizer creates a unified threat visualizer
@@ -183,7 +174,6 @@ func (tv *ThreatVisualizer) ClearVisualization() {
 }
 
 func (tv *ThreatVisualizer) Update(
-	currentFactionID ecs.EntityID,
 	currentRound int,
 	playerPos coords.LogicalPosition,
 	viewportSize int,
@@ -195,8 +185,6 @@ func (tv *ThreatVisualizer) Update(
 	if !tv.dirty && tv.lastRound == currentRound {
 		return
 	}
-
-	tv.currentFactionID = currentFactionID
 
 	viewFactionID := tv.GetViewFactionID()
 
@@ -284,10 +272,6 @@ func (tv *ThreatVisualizer) CycleLayerMode() {
 	if tv.isActive {
 		tv.ClearVisualization()
 	}
-}
-
-func (tv *ThreatVisualizer) GetLayerMode() LayerMode {
-	return tv.layerMode
 }
 
 func (tv *ThreatVisualizer) GetLayerModeInfo() LayerModeInfo {

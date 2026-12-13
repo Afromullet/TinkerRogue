@@ -35,7 +35,6 @@ type PlayerResourcesConfig struct {
 
 type PlayerLimitsConfig struct {
 	MaxUnits                 int `json:"maxUnits"`
-	MaxSquads                int `json:"maxSquads"`
 	MaxArtifacts             int `json:"maxArtifacts"`
 	MaxArtifactsPerCommander int `json:"maxArtifactsPerCommander"`
 }

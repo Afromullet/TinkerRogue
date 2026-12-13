@@ -20,12 +20,10 @@ const (
 func init() {
 	// Register node type list panel (shows available node types)
 	framework.RegisterPanel(NodePlacementPanelNodeList, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			npm := mode.(*NodePlacementMode)
 
 			typedResult := npm.PanelBuilders.BuildTypedPanel(builders.TypedPanelConfig{
-				Type:       builders.PanelTypeDetail,
 				SpecName:   "node_list",
 				DetailText: "Loading node types...",
 			})
@@ -39,12 +37,10 @@ func init() {
 
 	// Register placement info panel (shows selected type details + feedback)
 	framework.RegisterPanel(NodePlacementPanelInfo, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			npm := mode.(*NodePlacementMode)
 
 			typedResult := npm.PanelBuilders.BuildTypedPanel(builders.TypedPanelConfig{
-				Type:       builders.PanelTypeDetail,
 				SpecName:   "placement_info",
 				DetailText: "Select a node type to place",
 			})
@@ -56,9 +52,8 @@ func init() {
 		},
 	})
 
-	// Register controls panel (Place + Cancel buttons)
+	// Register controls panel (Cancel button)
 	framework.RegisterPanel(NodePlacementPanelControls, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			npm := mode.(*NodePlacementMode)
 			layout := npm.Layout
@@ -82,7 +77,6 @@ func init() {
 			})
 
 			result.Container = buttonContainer
-			result.Custom["controls"] = buttonContainer
 
 			return nil
 		},

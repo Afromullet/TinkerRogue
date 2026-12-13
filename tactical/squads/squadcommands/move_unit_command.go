@@ -15,10 +15,6 @@ type MoveUnitCommand struct {
 	unitID  ecs.EntityID
 	newRow  int
 	newCol  int
-
-	// Undo state
-	oldRow int
-	oldCol int
 }
 
 func NewMoveUnitCommand(
@@ -58,28 +54,9 @@ func (c *MoveUnitCommand) Validate() error {
 }
 
 func (c *MoveUnitCommand) Execute() error {
-	// Capture old position for undo
-	gridPos, err := getGridPositionOrError(c.unitID, c.manager)
-	if err != nil {
-		return err
-	}
-
-	c.oldRow = gridPos.AnchorRow
-	c.oldCol = gridPos.AnchorCol
-
 	// Move unit to new position
 	if err := squadcore.MoveUnitInSquad(c.unitID, c.newRow, c.newCol, c.manager); err != nil {
 		return fmt.Errorf("failed to move unit: %w", err)
-	}
-
-	return nil
-}
-
-func (c *MoveUnitCommand) Undo() error {
-	// Move unit back to old position
-	err := squadcore.MoveUnitInSquad(c.unitID, c.oldRow, c.oldCol, c.manager)
-	if err != nil {
-		return fmt.Errorf("failed to restore unit position: %w", err)
 	}
 
 	return nil

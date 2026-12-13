@@ -61,13 +61,7 @@ type savedCmdRoster struct {
 // --- Save ---
 
 func (c *PlayerChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
-	playerTag, ok := em.WorldTags["players"]
-	if !ok {
-		// No player tag registered — nothing to save
-		return nil, nil
-	}
-
-	results := em.World.Query(playerTag)
+	results := em.World.Query(common.PlayerTag)
 	if len(results) == 0 {
 		// No player entity exists — nothing to save
 		return nil, nil
@@ -181,23 +175,13 @@ func (c *PlayerChunk) Load(em *common.EntityManager, data json.RawMessage, idMap
 		entity.AddComponent(commander.CommanderRosterComponent, cmdRoster)
 	}
 
-	// Rebuild "players" tag — during load, gameinit.go doesn't run,
-	// so the chunk must ensure this tag exists for other systems to query.
-	playersTag := ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
-	em.WorldTags["players"] = playersTag
-
 	return nil
 }
 
 // --- RemapIDs ---
 
 func (c *PlayerChunk) RemapIDs(em *common.EntityManager, idMap *savesystem.EntityIDMap) error {
-	playerTag, ok := em.WorldTags["players"]
-	if !ok {
-		return nil
-	}
-
-	results := em.World.Query(playerTag)
+	results := em.World.Query(common.PlayerTag)
 	if len(results) == 0 {
 		return nil
 	}

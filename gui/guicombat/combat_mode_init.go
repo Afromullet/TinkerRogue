@@ -12,10 +12,8 @@ import (
 	"game_main/gui/guispells"
 	"game_main/gui/guisquads"
 	"game_main/gui/widgets"
-	"game_main/tactical/combat/combattypes"
 	"game_main/tactical/powers/spells"
 
-	"github.com/bytearena/ecs"
 	"github.com/ebitenui/ebitenui/widget"
 )
 
@@ -79,15 +77,14 @@ func (cm *CombatMode) Initialize(ctx *framework.UIContext) error {
 	spellHandler := guispells.NewSpellCastingHandler(spellDeps)
 	cm.spellPanel = guispells.NewSpellPanelController(&guispells.SpellPanelDeps{
 		Handler:      spellHandler,
-		BattleState:  cm.deps.BattleState,
 		ShowSubmenu:  func() { cm.subMenus.Show("spell") },
 		CloseSubmenu: func() { cm.subMenus.CloseAll() },
 	})
 
 	// Extract spell panel widget references
 	cm.spellPanel.SetWidgets(
-		framework.GetPanelWidget[*widgets.CachedListWrapper](cm.Panels, combatbase.CombatPanelSpellSelection, "spellList"),
-		framework.GetPanelWidget[*widgets.CachedTextAreaWrapper](cm.Panels, combatbase.CombatPanelSpellSelection, "detailArea"),
+		framework.GetPanelWidget[*widget.List](cm.Panels, combatbase.CombatPanelSpellSelection, "spellList"),
+		framework.GetPanelWidget[*widget.TextArea](cm.Panels, combatbase.CombatPanelSpellSelection, "detailArea"),
 		framework.GetPanelWidget[*widget.Text](cm.Panels, combatbase.CombatPanelSpellSelection, "manaLabel"),
 		framework.GetPanelWidget[*widget.Button](cm.Panels, combatbase.CombatPanelSpellSelection, "castButton"),
 	)
@@ -113,8 +110,8 @@ func (cm *CombatMode) Initialize(ctx *framework.UIContext) error {
 
 	// Extract artifact panel widget references
 	cm.artifactPanel.SetWidgets(
-		framework.GetPanelWidget[*widgets.CachedListWrapper](cm.Panels, combatbase.CombatPanelArtifactSelection, "artifactList"),
-		framework.GetPanelWidget[*widgets.CachedTextAreaWrapper](cm.Panels, combatbase.CombatPanelArtifactSelection, "detailArea"),
+		framework.GetPanelWidget[*widget.List](cm.Panels, combatbase.CombatPanelArtifactSelection, "artifactList"),
+		framework.GetPanelWidget[*widget.TextArea](cm.Panels, combatbase.CombatPanelArtifactSelection, "detailArea"),
 		framework.GetPanelWidget[*widget.Button](cm.Panels, combatbase.CombatPanelArtifactSelection, "activateButton"),
 	)
 
@@ -237,25 +234,9 @@ func (cm *CombatMode) initializeUpdateComponents() {
 	)
 }
 
-// registerCombatCallbacks sets GUI callbacks on the combat service for cache invalidation.
+// registerCombatCallbacks sets GUI callbacks on the combat service.
 func (cm *CombatMode) registerCombatCallbacks() {
-	cm.combatService.SetOnAttackCompleteGUI(func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult) {
-		cm.Queries.MarkSquadDirty(attackerID)
-		cm.Queries.MarkSquadDirty(defenderID)
-		if result.Status.AttackerDestroyed {
-			cm.Queries.InvalidateSquad(attackerID)
-		}
-		if result.Status.TargetDestroyed {
-			cm.Queries.InvalidateSquad(defenderID)
-		}
-	})
-
-	cm.combatService.SetOnMoveCompleteGUI(func(squadID ecs.EntityID) {
-		cm.Queries.MarkSquadDirty(squadID)
-	})
-
 	cm.combatService.SetOnTurnEndGUI(func(round int) {
-		cm.Queries.MarkAllSquadsDirty()
 		cm.visualization.UpdateThreatManagers()
 		cm.visualization.UpdateThreatEvaluator()
 

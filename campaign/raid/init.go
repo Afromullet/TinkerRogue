@@ -29,11 +29,4 @@ func initRaidTags(manager *common.EntityManager) {
 	AlertDataTag = ecs.BuildTag(AlertDataComponent)
 	GarrisonSquadTag = ecs.BuildTag(GarrisonSquadComponent)
 	DeploymentTag = ecs.BuildTag(DeploymentComponent)
-
-	manager.WorldTags["raidstate"] = RaidStateTag
-	manager.WorldTags["floorstate"] = FloorStateTag
-	manager.WorldTags["roomdata"] = RoomDataTag
-	manager.WorldTags["alertdata"] = AlertDataTag
-	manager.WorldTags["garrisonsquad"] = GarrisonSquadTag
-	manager.WorldTags["deployment"] = DeploymentTag
 }

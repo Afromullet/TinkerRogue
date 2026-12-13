@@ -1,8 +1,6 @@
 package raid
 
 import (
-	"fmt"
-
 	"game_main/core/common"
 	"game_main/mind/combatlifecycle"
 	"game_main/tactical/squads/squadcore"
@@ -11,7 +9,7 @@ import (
 // RaidEncounterResolver resolves a raid room outcome. Built eagerly by
 // RaidCombatStarter.Prepare and run by the standard ExecuteResolution pipeline
 // at exit time. On victory it marks the room cleared, advances floor state,
-// and computes the room reward. On defeat or flee it flags the raid as
+// and computes the room reward. On defeat it flags the raid as
 // defeated; rewards stay empty.
 type RaidEncounterResolver struct {
 	RaidState  *RaidStateData
@@ -24,9 +22,7 @@ func (r *RaidEncounterResolver) Resolve(manager *common.EntityManager, ctx comba
 		if raidState != nil {
 			raidState.Status = RaidDefeat
 		}
-		return &combatlifecycle.ResolutionResult{
-			Description: "Raid ended in defeat",
-		}
+		return &combatlifecycle.ResolutionResult{}
 	}
 
 	if r.RaidState == nil {
@@ -38,14 +34,6 @@ func (r *RaidEncounterResolver) Resolve(manager *common.EntityManager, ctx comba
 	room := GetRoomData(manager, r.RoomNodeID, floorNumber)
 	if room == nil {
 		return nil
-	}
-
-	// Mark garrison squads as destroyed
-	for _, gSquadID := range room.GarrisonSquadIDs {
-		gData := common.GetComponentTypeByID[*GarrisonSquadData](manager, gSquadID, GarrisonSquadComponent)
-		if gData != nil {
-			gData.IsDestroyed = true
-		}
 	}
 
 	MarkRoomCleared(manager, room.NodeID, floorNumber)
@@ -62,9 +50,8 @@ func (r *RaidEncounterResolver) Resolve(manager *common.EntityManager, ctx comba
 	reward, target := calculateRoomReward(manager, r.RaidState, room.RoomType)
 
 	return &combatlifecycle.ResolutionResult{
-		Rewards:     reward,
-		Target:      target,
-		Description: fmt.Sprintf("Room %d (%s) cleared", room.NodeID, room.RoomType),
+		Rewards: reward,
+		Target:  target,
 	}
 }
 

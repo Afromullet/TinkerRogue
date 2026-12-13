@@ -17,7 +17,6 @@ import (
 func createSimSquad(
 	manager *common.EntityManager,
 	squadName string,
-	formation squadcore.FormationType,
 	worldPos coords.LogicalPosition,
 	unitTemplates []unitdefs.UnitTemplate,
 ) ecs.EntityID {
@@ -27,10 +26,6 @@ func createSimSquad(
 	squadEntity.AddComponent(squadcore.SquadComponent, &squadcore.SquadData{
 		SquadID:    squadID,
 		Name:       squadName,
-		Formation:  formation,
-		Morale:     100,
-		TurnCount:  0,
-		MaxUnits:   9,
 		IsDeployed: false,
 	})
 	// Atomically add position component and register with position system
@@ -112,7 +107,6 @@ func createSimSquad(
 // ========================================
 
 type squadConfig struct {
-	formation  squadcore.FormationType
 	positions  [][2]int
 	unitCount  int
 	selectUnit func(i int) unitdefs.UnitTemplate
@@ -131,7 +125,7 @@ func buildSquad(manager *common.EntityManager, name string, pos coords.LogicalPo
 		}
 		units = append(units, unit)
 	}
-	return createSimSquad(manager, name, cfg.formation, pos, units)
+	return createSimSquad(manager, name, pos, units)
 }
 
 // filterUnits returns all unit templates from unitdefs.Units that satisfy the predicate.
@@ -162,9 +156,8 @@ func createBalancedSquad(manager *common.EntityManager, squadName string, worldP
 		maxUnits = len(pool)
 	}
 	return buildSquad(manager, squadName, worldPos, squadConfig{
-		formation: squadcore.FormationBalanced,
-		positions: [][2]int{{0, 0}, {0, 1}, {0, 2}, {1, 1}, {2, 1}},
-		unitCount: maxUnits,
+		positions:  [][2]int{{0, 0}, {0, 1}, {0, 2}, {1, 1}, {2, 1}},
+		unitCount:  maxUnits,
 		selectUnit: func(i int) unitdefs.UnitTemplate { return pool[i%len(pool)] },
 	})
 }
@@ -178,9 +171,8 @@ func createRangedSquad(manager *common.EntityManager, squadName string, worldPos
 	}
 	count := common.GetRandomBetween(3, 5)
 	return buildSquad(manager, squadName, worldPos, squadConfig{
-		formation: squadcore.FormationRanged,
-		positions: [][2]int{{0, 0}, {1, 1}, {2, 2}, {0, 2}, {1, 0}},
-		unitCount: count,
+		positions:  [][2]int{{0, 0}, {1, 1}, {2, 2}, {0, 2}, {1, 0}},
+		unitCount:  count,
 		selectUnit: func(i int) unitdefs.UnitTemplate { return pool[common.RandomInt(len(pool))] },
 	})
 }
@@ -193,9 +185,8 @@ func createMagicSquad(manager *common.EntityManager, squadName string, worldPos 
 		return createBalancedSquad(manager, squadName, worldPos)
 	}
 	return buildSquad(manager, squadName, worldPos, squadConfig{
-		formation: squadcore.FormationBalanced,
-		positions: [][2]int{{0, 1}, {1, 0}, {2, 1}},
-		unitCount: 3,
+		positions:  [][2]int{{0, 1}, {1, 0}, {2, 1}},
+		unitCount:  3,
 		selectUnit: func(i int) unitdefs.UnitTemplate { return pool[common.RandomInt(len(pool))] },
 	})
 }
@@ -210,7 +201,6 @@ func createMixedSquad(manager *common.EntityManager, squadName string, worldPos 
 	}
 	count := common.GetRandomBetween(4, 5)
 	return buildSquad(manager, squadName, worldPos, squadConfig{
-		formation: squadcore.FormationBalanced,
 		positions: [][2]int{{0, 0}, {1, 1}, {2, 2}, {1, 2}, {2, 0}},
 		unitCount: count,
 		selectUnit: func(i int) unitdefs.UnitTemplate {
@@ -233,9 +223,8 @@ func createMeleeSquad(manager *common.EntityManager, squadName string, worldPos 
 		count = len(pool)
 	}
 	return buildSquad(manager, squadName, worldPos, squadConfig{
-		formation: squadcore.FormationOffensive,
-		positions: [][2]int{{0, 0}, {0, 1}, {0, 2}, {1, 1}, {2, 1}},
-		unitCount: count,
+		positions:  [][2]int{{0, 0}, {0, 1}, {0, 2}, {1, 1}, {2, 1}},
+		unitCount:  count,
 		selectUnit: func(i int) unitdefs.UnitTemplate { return pool[common.RandomInt(len(pool))] },
 	})
 }

@@ -61,10 +61,6 @@ func (a *RandomAnimator) Update(effect *BaseEffect, elapsed float64) AnimationSt
 	return state
 }
 
-func (a *RandomAnimator) Reset() {
-	a.flickerTimer = 0
-}
-
 // PulseAnimator implements smooth pulsing behavior (used by cloud effects)
 type PulseAnimator struct {
 	puffinessPhase float64
@@ -82,8 +78,4 @@ func (a *PulseAnimator) Update(effect *BaseEffect, elapsed float64) AnimationSta
 		Scale:   a.scaleBase + a.scaleAmp*math.Sin(a.puffinessPhase),
 		Opacity: a.opacityBase + a.opacityAmp*math.Sin(a.puffinessPhase*0.7),
 	}
-}
-
-func (a *PulseAnimator) Reset() {
-	a.puffinessPhase = 0
 }

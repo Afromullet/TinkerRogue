@@ -4,11 +4,11 @@ import (
 	"fmt"
 
 	"game_main/campaign/overworld/core"
-	"game_main/core/common"
 	"game_main/campaign/overworld/garrison"
 	"game_main/campaign/overworld/threat"
-	"game_main/templates"
+	"game_main/core/common"
 	"game_main/core/coords"
+	"game_main/templates"
 
 	"github.com/bytearena/ecs"
 )
@@ -62,7 +62,7 @@ func CreateFaction(
 
 // UpdateFactions executes faction AI for all factions.
 // Returns a PendingRaid if a faction raids a garrisoned player node this tick.
-func UpdateFactions(manager *common.EntityManager, currentTick int64) (*core.PendingRaid, error) {
+func UpdateFactions(manager *common.EntityManager, currentTick int64) *core.PendingRaid {
 	var pendingRaid *core.PendingRaid
 
 	for _, result := range core.OverworldFactionView.Get() {
@@ -90,7 +90,7 @@ func UpdateFactions(manager *common.EntityManager, currentTick int64) (*core.Pen
 		}
 	}
 
-	return pendingRaid, nil
+	return pendingRaid
 }
 
 // EvaluateFactionIntent determines what faction should do next

@@ -1,8 +1,8 @@
 # TinkerRogue Developer Guide
 
-**Last Updated:** 2026-04-21
+**Last Updated:** 2026-11-28
 
-Quick reference for working with TinkerRogue. For detailed ECS patterns, see `docs/project_documentation/ECS_BEST_PRACTICES.md`.
+Quick reference for working with TinkerRogue. For detailed ECS patterns, see `resources/docs/project_documentation/Process/ECS_BEST_PRACTICES.md`. The design backlog is `resources/docs/CODEBASE_DESIGN_PLAN.md`.
 
 ---
 
@@ -13,22 +13,21 @@ Quick reference for working with TinkerRogue. For detailed ECS patterns, see `do
 go build -o game_main/game_main.exe game_main/*.go && ./game_main/game_main.exe
 
 # Test
-go test ./...                    # All tests
-go test ./squads/...            # Specific package
+go test -p 1 ./...               # All tests (serial: parallel test binaries can crash in Ebitengine's GLFW init on macOS)
+go test ./tactical/squads/...   # Specific package
 go test -v ./...                # Verbose
 go test -cover ./...            # With coverage
 
 # Maintenance
 go mod tidy                     # Update dependencies
-gofmt -w <files-you-changed>    # Format code (see warning below — do NOT use `go fmt ./...`)
+gofmt -w <files-you-changed>    # Format code
 go vet ./...                    # Check for mistakes
 staticcheck ./...               # Lint (config in staticcheck.conf; should report zero findings)
+deadcode ./...                  # Unreachable functions (should report nothing)
+# Install once: go install honnef.co/go/tools/cmd/staticcheck@latest && go install golang.org/x/tools/cmd/deadcode@latest
 ```
 
-⚠️ **Never run `go fmt ./...` repo-wide.** 86 files are not gofmt-clean, so a repo-wide run
-rewrites them all and buries your actual change in formatting noise. Format only the files you
-touched. A deliberate one-off repo-wide pass is tracked as item 16 in
-`resources/docs/To_Review/Tech_Debt_Documentation/tech_debt_worth_doing.md`.
+The tree is gofmt-clean (repo-wide pass done 2026-11-28). Run `gofmt -w` on the files you change; `gofmt -l $(git ls-files '*.go')` should print nothing.
 
 ---
 
@@ -60,11 +59,11 @@ touched. A deliberate one-off repo-wide pass is tracked as item 16 in
 - **Spawning:** `mind/spawning/` (Automatic Squad creation and composition)
 - **Overworld:** `campaign/overworld/` (Factions, garrisons, influence, threats, victory conditions)
 - **Raid:** `campaign/raid/` (Raid encounters, floor graph, deployment, recovery)
-- **Templates:** `templates/` (JSON loaders + DTOs + validators for all gamedata, plus entity factory; uses `Loader[T]` helper, see "Templates package conventions")
+- **Templates:** `templates/` (JSON loaders + DTOs + validators for most gamedata, plus entity factory; uses `Loader[T]` helper, see "Templates package conventions". Six files are still loaded by domain packages; see the design plan, Tier 1 item 13)
 - **GUI Framework:** `gui/framework/`, `gui/specs/` (Mode manager, context switching, layout specs)
 - **GUI Widgets:** `gui/builders/`, `gui/widgetresources/`, `gui/widgets/` (Reusable GUI elements)
 - **GUI Combat:** `gui/guicombat/` (Combat mode, combat animation, attacking, moving)
-- **GUI Squads:** `gui/guisquads/` (Editing squads, purchasing units, deploying squads)
+- **GUI Squads:** `gui/guisquads/` (Editing squads, purchasing units)
 - **GUI Overworld:** `gui/guioverworld/` (Overworld mode, actions, rendering)
 - **GUI Raid:** `gui/guiraid/` (Raid mode, deploy panel, floor map)
 - **GUI Exploration:** `gui/guiexploration/` (Exploration mode)
@@ -89,7 +88,7 @@ touched. A deliberate one-off repo-wide pass is tracked as item 16 in
 
 ## ECS Quick Reference
 
-**Core Principles** (see `docs/project_documentation/ECS_BEST_PRACTICES.md` for details):
+**Core Principles** (see `resources/docs/project_documentation/Process/ECS_BEST_PRACTICES.md` for details):
 
 1. **Pure Data Components** - Zero logic, only fields
 2. **EntityID Only** - Never store `*ecs.Entity` pointers
@@ -149,7 +148,7 @@ manager.MoveSquadAndMembers(squadID, squadEntity, unitIDs, oldPos, newPos)
 // Position system (direct access when needed)
 common.GlobalPositionSystem.AddEntity(entityID, logicalPos)
 common.GlobalPositionSystem.RemoveEntity(entityID, logicalPos)
-entityIDs := common.GlobalPositionSystem.GetEntitiesAtPosition(logicalPos)
+entityIDs := common.GlobalPositionSystem.GetAllEntityIDsAt(logicalPos)
 ```
 
 ### Component Access Patterns
@@ -188,16 +187,17 @@ if componentData, ok := manager.GetComponent(entityID, SquadComponent); ok {
 ```
 
 **Reference Implementations:**
-- `squads/` - Perfect ECS example
-- `gear/Inventory.go` - Pure ECS component
-- `systems/positionsystem.go` - Value-based map keys
+- `tactical/squads/squadcore/` - ID-based, view-backed ECS queries
+- `core/common/positionsystem.go` - Value-based map keys
+- `templates/loader.go` - `Loader[T]` data pipeline with validators
+- `gui/guiprogression/` - The model GUI mode
 
 ### Subsystem Registration
 
 Use the self-registration pattern for initializing ECS subsystems:
 
 ```go
-// In your subsystem package (e.g., squads/init.go)
+// In your subsystem package (e.g., tactical/powers/perks/init.go)
 func init() {
     common.RegisterSubsystem(func(em *common.EntityManager) {
         // Initialize components
@@ -280,7 +280,7 @@ func init() {
 
 ### Templates package conventions
 
-When adding a new gamedata JSON file, follow the recipe in `resources/docs/project_documentation/Architecture/GAMEDATA_OVERVIEW.md` → "Adding a New Gamedata File". Hard rule: validators must return `error`, never `panic` — the package is panic-free by design and `setup/gamesetup.LoadGameData` is the single boot-time `log.Fatalf` point.
+When adding a new gamedata JSON file, follow the recipe in `resources/docs/project_documentation/Architecture/GAMEDATA_OVERVIEW.md` → "Adding a New Gamedata File". Hard rule: validators must return `error`, never `panic` — the package is panic-free by design. The goal is for `setup/gamesetup.LoadGameData` to be the single boot-time `log.Fatalf` point; today `bootstrap.go` has several, and six gamedata files are loaded outside `templates` (design plan, Tier 1 item 13).
 
 ---
 
@@ -289,7 +289,7 @@ When adding a new gamedata JSON file, follow the recipe in `resources/docs/proje
 ### Go Conventions
 - `camelCase` for private, `PascalCase` for public
 - Package names: lowercase, single word
-- Run `gofmt -w` on the files you changed before committing — **not** `go fmt ./...` (see the warning under Quick Commands)
+- Run `gofmt -w` on the files you changed before committing
 
 ### ECS Conventions
 - Components: Pure data, no methods
@@ -316,7 +316,7 @@ func GetSquadEntity(squadID ecs.EntityID, manager *common.EntityManager) *ecs.En
 
 ### Before Coding
 1. Read existing implementation
-2. Check `docs/project_documentation/ECS_BEST_PRACTICES.md`
+2. Check `resources/docs/project_documentation/Process/ECS_BEST_PRACTICES.md`
 3. Search for similar patterns
 4. Consider entity lifecycle impact
 
@@ -349,7 +349,8 @@ Keep these in sync with the code in the same change. Also update the **Key Syste
 
 ## Resources
 
-- **Detailed ECS Guide:** `docs/project_documentation/ECS_BEST_PRACTICES.md`
-- **Power Layers Cross-Reference:** `docs/project_documentation/Systems/POWER_LAYERS.md` — quick map across artifacts/perks/spells/effects vocabulary
+- **Design Plan:** `resources/docs/CODEBASE_DESIGN_PLAN.md` — prioritized design backlog, decisions, bug index and evidence
+- **Detailed ECS Guide:** `resources/docs/project_documentation/Process/ECS_BEST_PRACTICES.md`
+- **Power Layers Cross-Reference:** `resources/docs/project_documentation/Systems/POWER_LAYERS.md` — quick map across artifacts/perks/spells/effects vocabulary
 - **Tests:** Run `go test ./...` frequently
-- **Reference Code:** Study `squads/`, `gear/Inventory.go`, `systems/positionsystem.go`
+- **Reference Code:** Study `tactical/squads/squadcore/`, `core/common/positionsystem.go`, `templates/loader.go`

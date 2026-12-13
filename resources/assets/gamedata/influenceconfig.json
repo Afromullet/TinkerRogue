@@ -1,6 +1,4 @@
 {
-  "baseMagnitudeMultiplier": 0.1,
-  "defaultPlayerNodeMagnitude": 0.1,
   "defaultPlayerNodeRadius": 3,
   "synergy": {
     "growthBonus": 0.25

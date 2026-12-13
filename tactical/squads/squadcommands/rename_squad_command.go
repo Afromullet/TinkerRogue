@@ -64,30 +64,6 @@ func (cmd *RenameSquadCommand) Execute() error {
 	return nil
 }
 
-// Undo restores the old squad name
-func (cmd *RenameSquadCommand) Undo() error {
-	if cmd.oldName == "" {
-		return fmt.Errorf("no saved name available for undo")
-	}
-
-	// Get squad entity
-	squadEntity, err := getSquadOrError(cmd.squadID, cmd.entityManager)
-	if err != nil {
-		return err
-	}
-
-	// Get squad data
-	squadData, err := getSquadDataOrError(squadEntity)
-	if err != nil {
-		return err
-	}
-
-	// Restore old name
-	squadData.Name = cmd.oldName
-
-	return nil
-}
-
 // Description returns a human-readable description
 func (cmd *RenameSquadCommand) Description() string {
 	if cmd.oldName != "" {

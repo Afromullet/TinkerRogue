@@ -30,11 +30,7 @@ func ConfigureMapChunk(gm *worldmapcore.GameMap) {
 
 // RestorePlayerData reconstructs the PlayerData struct from the loaded player entity.
 func RestorePlayerData(em *common.EntityManager, pd *common.PlayerData) {
-	playerTag, ok := em.WorldTags["players"]
-	if !ok {
-		return
-	}
-	results := em.World.Query(playerTag)
+	results := em.World.Query(common.PlayerTag)
 	if len(results) == 0 {
 		return
 	}
@@ -50,17 +46,15 @@ func RestorePlayerData(em *common.EntityManager, pd *common.PlayerData) {
 // (player image path, unit type templates, squad leader sprites).
 func RestoreRenderables(em *common.EntityManager) error {
 	// Phase 1: Player entity
-	if playerTag, ok := em.WorldTags["players"]; ok {
-		for _, result := range em.World.Query(playerTag) {
-			img, _, err := ebitenutil.NewImageFromFile(config.PlayerImagePath)
-			if err != nil {
-				return fmt.Errorf("failed to load player image: %w", err)
-			}
-			result.Entity.AddComponent(common.RenderableComponent, &common.Renderable{
-				Image:   img,
-				Visible: true,
-			})
+	for _, result := range em.World.Query(common.PlayerTag) {
+		img, _, err := ebitenutil.NewImageFromFile(config.PlayerImagePath)
+		if err != nil {
+			return fmt.Errorf("failed to load player image: %w", err)
 		}
+		result.Entity.AddComponent(common.RenderableComponent, &common.Renderable{
+			Image:   img,
+			Visible: true,
+		})
 	}
 
 	// Phase 2: Commander entities

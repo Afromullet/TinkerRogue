@@ -33,12 +33,6 @@ type ArtifactInventoryData struct {
 	MaxArtifacts   int
 }
 
-// Tier constants for artifact definitions (used for display/filtering, not slot assignment).
-const (
-	TierMinor = "minor"
-	TierMajor = "major"
-)
-
 // ECS variables
 var (
 	EquipmentComponent         *ecs.Component

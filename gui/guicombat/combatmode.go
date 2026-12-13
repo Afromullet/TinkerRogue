@@ -91,8 +91,6 @@ func (cm *CombatMode) Enter(fromMode framework.UIMode) error {
 	shouldInitialize := !isComingFromAnimation
 
 	if shouldInitialize {
-		// Reset stale caches from previous combat
-		cm.Queries.ClearSquadCache()
 		cm.visualization.ResetHighlightColors()
 
 		// Re-register callbacks (cleared by previous TeardownCombat)
@@ -131,18 +129,12 @@ func (cm *CombatMode) Exit(toMode framework.UIMode) error {
 
 	if !isToAnimation {
 		victor := cm.combatService.GetExitResult()
-		reason := combatlifecycle.DetermineExitReason(cm.combatService.IsFleeRequested(), victor.IsPlayerVictory)
+		reason := combatlifecycle.DetermineExitReason(victor.IsPlayerVictory)
 
 		// Single call handles: overworld resolution, history recording, entity cleanup
 		if cm.deps.Encounter != nil {
 			cm.deps.Encounter.ExitCombat(reason,
-				&combatlifecycle.EncounterOutcome{
-					IsPlayerVictory:  victor.IsPlayerVictory,
-					VictorFaction:    victor.VictorFaction,
-					VictorName:       victor.VictorName,
-					RoundsCompleted:  victor.RoundsCompleted,
-					DefeatedFactions: victor.DefeatedFactions,
-				},
+				&combatlifecycle.EncounterOutcome{IsPlayerVictory: victor.IsPlayerVictory},
 				cm.combatService)
 		}
 
@@ -161,7 +153,7 @@ func (cm *CombatMode) Exit(toMode framework.UIMode) error {
 			cm.combatService.BattleRecorder.SetEnabled(false)
 		}
 
-		// Clear cached victory/flee state
+		// Clear cached victory state
 		cm.combatService.ClearExitState()
 
 		// TeardownCombat (run inside ExitCombat above) reset the AI-side threat
@@ -194,9 +186,9 @@ func (cm *CombatMode) Update(deltaTime float64) error {
 
 	currentRound := cm.combatService.TurnManager.GetCurrentRound()
 	playerPos := *cm.Context.PlayerData.Pos
-	viewportSize := 30
+	viewportSize := config.DefaultZoomNumberOfSquare
 
-	cm.visualization.UpdateThreatVisualization(currentFactionID, currentRound, playerPos, viewportSize)
+	cm.visualization.UpdateThreatVisualization(currentRound, playerPos, viewportSize)
 
 	// Update AoE spell targeting overlay each frame
 	if cm.spellPanel != nil && cm.spellPanel.Handler().IsAoETargeting() {
@@ -209,9 +201,8 @@ func (cm *CombatMode) Update(deltaTime float64) error {
 
 func (cm *CombatMode) Render(screen *ebiten.Image) {
 	playerPos := *cm.Context.PlayerData.Pos
-	currentFactionID := cm.combatService.TurnManager.GetCurrentFaction()
 	battleState := cm.Context.ModeCoordinator.GetTacticalState()
-	cm.visualization.RenderAll(screen, playerPos, currentFactionID, battleState, cm.combatService)
+	cm.visualization.RenderAll(screen, playerPos, battleState, cm.combatService)
 }
 
 func (cm *CombatMode) HandleInput(inputState *framework.InputState) bool {
@@ -222,7 +213,7 @@ func (cm *CombatMode) HandleInput(inputState *framework.InputState) bool {
 		return true
 	}
 
-	// Block ESC from reaching HandleCommonInput — use the Flee button instead
+	// Block ESC from reaching HandleCommonInput: combat ends only through victory or defeat.
 	if inputState.ActionActive(framework.ActionCancel) {
 		return true
 	}

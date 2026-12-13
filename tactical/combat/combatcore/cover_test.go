@@ -1,4 +1,4 @@
-﻿package combatcore
+package combatcore
 
 import (
 	"game_main/core/common"
@@ -6,6 +6,7 @@ import (
 	"game_main/tactical/squads/squadcore"
 	"testing"
 )
+
 // ========================================
 // COVER SYSTEM TESTS
 // ========================================
@@ -128,4 +129,3 @@ func TestGetCoverProvidersFor_OnlyFromSameSquad(t *testing.T) {
 		t.Errorf("Expected 0 providers from different squad, got %d", len(providers))
 	}
 }
-

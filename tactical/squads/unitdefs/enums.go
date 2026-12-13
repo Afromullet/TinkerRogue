@@ -12,7 +12,6 @@ const (
 	RoleTank    UnitRole = iota // Takes hits first, high defense
 	RoleDPS                     // High damage output
 	RoleSupport                 // Buffs, heals, utility
-	RoleError                   // This is an error
 )
 
 func (r UnitRole) String() string {

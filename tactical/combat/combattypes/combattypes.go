@@ -57,7 +57,6 @@ const (
 	HitTypeNormal
 	HitTypeCritical
 	HitTypeCounterattack
-	HitTypeHeal
 )
 
 func (h HitType) String() string {
@@ -72,8 +71,6 @@ func (h HitType) String() string {
 		return "CRITICAL"
 	case HitTypeCounterattack:
 		return "COUNTERATTACK"
-	case HitTypeHeal:
-		return "HEAL"
 	default:
 		return "UNKNOWN"
 	}
@@ -125,9 +122,8 @@ type CombatLog struct {
 	TotalHealing int
 
 	// Summary stats
-	TotalDamage    int
-	UnitsKilled    int
-	DefenderStatus SquadStatus
+	TotalDamage int
+	UnitsKilled int
 }
 
 // UnitSnapshot captures unit state for display
@@ -138,13 +134,6 @@ type UnitSnapshot struct {
 	GridCol     int
 	AttackRange int
 	RoleName    string // "Tank", "DPS", "Support"
-}
-
-// SquadStatus summarizes squad health after combat
-type SquadStatus struct {
-	AliveUnits int
-	TotalUnits int
-	AverageHP  int // Percentage
 }
 
 // UnitIdentity provides display-ready unit information
@@ -160,15 +149,13 @@ type UnitIdentity struct {
 
 // DamageModifiers holds modifiers for damage calculation
 type DamageModifiers struct {
-	HitModifier      int     // Subtracted from attacker's hit threshold. Positive = penalty; negative = accuracy bonus.
+	HitModifier      int // Subtracted from attacker's hit threshold. Positive = penalty; negative = accuracy bonus.
 	DamageMultiplier float64
 	IsCounterattack  bool
 
 	// Perk-related modifiers
-	CritBonus   int     // Added to crit threshold (Executioner's Instinct)
-	CoverBonus  float64 // Added to cover calculation (Brace, Fortify)
-	SkipCounter bool    // If true, no counterattack phase
-	SkipCrit    bool    // If true, crits become normal hits (Vigilance)
+	CritBonus int  // Added to crit threshold (Executioner's Instinct)
+	SkipCrit  bool // If true, crits become normal hits (Vigilance)
 }
 
 // NewAttackModifiers returns the default modifiers for a normal attack:

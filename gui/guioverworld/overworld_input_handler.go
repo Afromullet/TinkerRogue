@@ -15,7 +15,7 @@ import (
 )
 
 // OverworldInputHandler dispatches keyboard and mouse input for the overworld.
-// Pattern from gui/guicombat/combat_input_handler.go.
+// Pattern from gui/guicombat/combatinput/handler.go.
 type OverworldInputHandler struct {
 	actionHandler *OverworldActionHandler
 	deps          *OverworldModeDeps

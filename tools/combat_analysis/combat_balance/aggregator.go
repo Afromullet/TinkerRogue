@@ -39,9 +39,9 @@ type HealStats struct {
 
 // AggregateResult holds the final aggregated data.
 type AggregateResult struct {
-	Matchups      map[MatchupKey]*MatchupStats
-	HealMatchups  map[HealKey]*HealStats
-	TotalBattles  int
+	Matchups     map[MatchupKey]*MatchupStats
+	HealMatchups map[HealKey]*HealStats
+	TotalBattles int
 }
 
 // Aggregate processes all battle records and builds matchup statistics.

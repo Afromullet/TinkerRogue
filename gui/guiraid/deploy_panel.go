@@ -4,12 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	"game_main/gui/framework"
 	"game_main/campaign/raid"
+	"game_main/gui/framework"
 	"game_main/tactical/squads/squadcore"
 
 	"github.com/ebitenui/ebitenui/widget"
-	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // DeployPanel controls the pre-encounter squad deployment interface.
@@ -149,9 +148,4 @@ func (dp *DeployPanel) HandleInput(inputState *framework.InputState) bool {
 		return true
 	}
 	return false
-}
-
-// Render draws deployment visuals.
-func (dp *DeployPanel) Render(screen *ebiten.Image) {
-	// Widget rendering is handled by ebitenui.
 }

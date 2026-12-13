@@ -46,18 +46,6 @@ func (sr *SquadRoster) AddSquad(squadID ecs.EntityID) error {
 	return nil
 }
 
-// RemoveSquad removes a squad from the roster by entity ID
-func (sr *SquadRoster) RemoveSquad(squadID ecs.EntityID) bool {
-	for i, id := range sr.OwnedSquads {
-		if id == squadID {
-			sr.OwnedSquads[i] = sr.OwnedSquads[len(sr.OwnedSquads)-1]
-			sr.OwnedSquads = sr.OwnedSquads[:len(sr.OwnedSquads)-1]
-			return true
-		}
-	}
-	return false
-}
-
 // GetSquadCount returns current/max squad counts
 func (sr *SquadRoster) GetSquadCount() (int, int) {
 	return len(sr.OwnedSquads), sr.MaxSquads
@@ -65,19 +53,10 @@ func (sr *SquadRoster) GetSquadCount() (int, int) {
 
 // GetDeployedSquads returns IDs of all squads that are currently deployed
 func (sr *SquadRoster) GetDeployedSquads(manager *common.EntityManager) []ecs.EntityID {
-	return sr.filterSquadsByDeployment(manager, true)
-}
-
-// GetReserveSquads returns IDs of all squads that are in reserves (not deployed)
-func (sr *SquadRoster) GetReserveSquads(manager *common.EntityManager) []ecs.EntityID {
-	return sr.filterSquadsByDeployment(manager, false)
-}
-
-func (sr *SquadRoster) filterSquadsByDeployment(manager *common.EntityManager, deployed bool) []ecs.EntityID {
 	result := make([]ecs.EntityID, 0)
 	for _, squadID := range sr.OwnedSquads {
 		squadData := common.GetComponentTypeByID[*squadcore.SquadData](manager, squadID, squadcore.SquadComponent)
-		if squadData != nil && squadData.IsDeployed == deployed {
+		if squadData != nil && squadData.IsDeployed {
 			result = append(result, squadID)
 		}
 	}

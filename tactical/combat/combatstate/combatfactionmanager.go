@@ -106,16 +106,3 @@ func (fm *CombatFactionManager) GetFactionMana(factionID ecs.EntityID) (current,
 	factionData := common.GetComponentType[*FactionData](faction, CombatFactionComponent)
 	return factionData.Mana, factionData.MaxMana
 }
-
-func (fm *CombatFactionManager) GetFactionName(factionID ecs.EntityID) string {
-	faction := fm.combatCache.FindFactionByID(factionID)
-	if faction == nil {
-		return "Unknown"
-	}
-
-	factionData := common.GetComponentType[*FactionData](faction, CombatFactionComponent)
-	if factionData != nil {
-		return factionData.Name
-	}
-	return "Unknown"
-}

@@ -26,7 +26,7 @@ func SelectTargetUnits(attackerID, defenderSquadID ecs.EntityID, manager *common
 
 	switch targetData.AttackType {
 	case unitdefs.AttackTypeMeleeRow:
-		return selectMeleeRowTargets(attackerID, defenderSquadID, manager)
+		return selectMeleeRowTargets(defenderSquadID, manager)
 	case unitdefs.AttackTypeMeleeColumn:
 		return selectMeleeColumnTargets(attackerID, defenderSquadID, manager)
 	case unitdefs.AttackTypeRanged:
@@ -41,7 +41,7 @@ func SelectTargetUnits(attackerID, defenderSquadID ecs.EntityID, manager *common
 }
 
 // selectMeleeRowTargets targets front row (row 0), piercing to next row if empty
-func selectMeleeRowTargets(attackerID, defenderSquadID ecs.EntityID, manager *common.EntityManager) []ecs.EntityID {
+func selectMeleeRowTargets(defenderSquadID ecs.EntityID, manager *common.EntityManager) []ecs.EntityID {
 	for row := 0; row < squadcore.SquadGridSize; row++ {
 		targets := getUnitsInRow(defenderSquadID, row, manager)
 		if len(targets) > 0 {

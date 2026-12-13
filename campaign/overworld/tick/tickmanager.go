@@ -1,17 +1,17 @@
 // manager.go - Overworld tick orchestration
 //
-// This package orchestrates all overworld subsystems (threat, faction, travel, victory).
+// This package orchestrates all overworld subsystems (threat, faction, victory).
 // It breaks the circular dependency by importing both core and subsystems.
 
 package tick
 
 import (
 	"fmt"
-	"game_main/core/common"
 	"game_main/campaign/overworld/core"
 	"game_main/campaign/overworld/faction"
 	"game_main/campaign/overworld/influence"
 	"game_main/campaign/overworld/threat"
+	"game_main/core/common"
 
 	"github.com/bytearena/ecs"
 )
@@ -64,15 +64,8 @@ func AdvanceTick(manager *common.EntityManager, playerData *common.PlayerData) (
 	influence.UpdateInfluenceInteractions(manager, tick)
 
 	// Execute subsystems in order (world continues evolving during travel)
-	if err := threat.UpdateThreatNodes(manager, tick); err != nil {
-		return result, fmt.Errorf("threat update failed: %w", err)
-	}
-
-	pendingRaid, err := faction.UpdateFactions(manager, tick)
-	if err != nil {
-		return result, fmt.Errorf("faction update failed: %w", err)
-	}
-	result.PendingRaid = pendingRaid
+	threat.UpdateThreatNodes(manager, tick)
+	result.PendingRaid = faction.UpdateFactions(manager, tick)
 
 	// Note: Influence calculation is now handled by InfluenceCache (see influence_cache.go)
 	// The cache is updated on-demand when threats are added/removed/moved

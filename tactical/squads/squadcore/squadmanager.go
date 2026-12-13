@@ -52,10 +52,6 @@ func InitSquadTags(squadManager *common.EntityManager) {
 	SquadTag = ecs.BuildTag(SquadComponent)
 	SquadMemberTag = ecs.BuildTag(SquadMemberComponent)
 	LeaderTag = ecs.BuildTag(LeaderComponent, SquadMemberComponent)
-
-	squadManager.WorldTags["squad"] = SquadTag
-	squadManager.WorldTags["squadmember"] = SquadMemberTag
-	squadManager.WorldTags["leader"] = LeaderTag
 }
 
 // InitializeSquadData initializes squad templates (unit data from JSON).

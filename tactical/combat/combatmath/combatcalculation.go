@@ -169,14 +169,6 @@ func applyResistanceAndCover(attackerID, defenderID ecs.EntityID, baseDamage, re
 	// Run perk cover mod hooks (dispatcher is normalized to NoopPerkDispatcher upstream).
 	dispatcher.CoverMod(attackerID, defenderID, &coverBreakdown, squadmanager)
 
-	// Apply perk cover bonus
-	if modifiers.CoverBonus > 0 {
-		coverBreakdown.TotalReduction += modifiers.CoverBonus
-		if coverBreakdown.TotalReduction > 1.0 {
-			coverBreakdown.TotalReduction = 1.0
-		}
-	}
-
 	event.CoverReduction = coverBreakdown
 
 	if coverBreakdown.TotalReduction > 0.0 {
@@ -249,27 +241,6 @@ func SumDamageMap(damageMap map[ecs.EntityID]int) int {
 		total += dmg
 	}
 	return total
-}
-
-// CalculateSquadStatus summarizes squad health for combat log
-func CalculateSquadStatus(squadID ecs.EntityID, manager *common.EntityManager) combattypes.SquadStatus {
-	unitIDs := squadcore.GetUnitIDsInSquad(squadID, manager)
-	aliveCount := 0
-
-	for _, unitID := range unitIDs {
-		if squadcore.GetAliveUnitAttributes(unitID, manager) != nil {
-			aliveCount++
-		}
-	}
-
-	hpPercent := squadcore.GetSquadHealthPercent(squadID, manager)
-	avgHP := int(hpPercent * 100)
-
-	return combattypes.SquadStatus{
-		AliveUnits: aliveCount,
-		TotalUnits: len(unitIDs),
-		AverageHP:  avgHP,
-	}
 }
 
 // CalculateHealing computes guaranteed healing (no hit/dodge/crit rolls).

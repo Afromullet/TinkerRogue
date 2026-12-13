@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"image/color"
 
-	"game_main/gui/widgetresources"
 	"game_main/campaign/overworld/core"
-	"game_main/campaign/overworld/node"
+	"game_main/gui/widgetresources"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text"
@@ -21,8 +20,8 @@ func (npm *NodePlacementMode) renderPlacementPreview(screen *ebiten.Image) {
 
 	// Calculate screen position from cursor logical position
 	tileSize := npm.Context.TileSize
-	screenX := (npm.cursorPos.X - npm.state.CameraX) * tileSize
-	screenY := (npm.cursorPos.Y - npm.state.CameraY) * tileSize
+	screenX := npm.cursorPos.X * tileSize
+	screenY := npm.cursorPos.Y * tileSize
 
 	halfSize := float32(tileSize) / 2
 	centerX := float32(screenX) + halfSize
@@ -36,14 +35,7 @@ func (npm *NodePlacementMode) renderPlacementPreview(screen *ebiten.Image) {
 	}
 
 	// Determine validity tint
-	valid := false
-	if npm.lastValidation != nil {
-		valid = npm.lastValidation.Valid
-	} else {
-		// Re-validate
-		result := node.ValidatePlayerPlacement(npm.Context.ECSManager, *npm.cursorPos, npm.getSelectedCommanderPos())
-		valid = result.Valid
-	}
+	valid := npm.lastValidation != nil && npm.lastValidation.Valid
 
 	if !valid {
 		// Red tint for invalid placement

@@ -31,7 +31,6 @@ func InitOverworldComponents(manager *common.EntityManager) {
 	TerritoryComponent = manager.World.NewComponent()
 	StrategicIntentComponent = manager.World.NewComponent()
 	VictoryStateComponent = manager.World.NewComponent()
-	TravelStateComponent = manager.World.NewComponent()
 	OverworldEncounterComponent = manager.World.NewComponent()
 	InteractionComponent = manager.World.NewComponent()
 	OverworldNodeComponent = manager.World.NewComponent()
@@ -43,17 +42,7 @@ func InitOverworldTags(manager *common.EntityManager) {
 	OverworldFactionTag = ecs.BuildTag(OverworldFactionComponent)
 	TickStateTag = ecs.BuildTag(TickStateComponent)
 	VictoryStateTag = ecs.BuildTag(VictoryStateComponent)
-	TravelStateTag = ecs.BuildTag(TravelStateComponent)
 	OverworldEncounterTag = ecs.BuildTag(OverworldEncounterComponent)
 	InteractionTag = ecs.BuildTag(InteractionComponent)
 	OverworldNodeTag = ecs.BuildTag(OverworldNodeComponent)
-
-	// Register tags in WorldTags for easier lookup
-	manager.WorldTags["overworldfaction"] = OverworldFactionTag
-	manager.WorldTags["tickstate"] = TickStateTag
-	manager.WorldTags["victorystate"] = VictoryStateTag
-	manager.WorldTags["travelstate"] = TravelStateTag
-	manager.WorldTags["overworldencounter"] = OverworldEncounterTag
-	manager.WorldTags["interaction"] = InteractionTag
-	manager.WorldTags["overworldnode"] = OverworldNodeTag
 }

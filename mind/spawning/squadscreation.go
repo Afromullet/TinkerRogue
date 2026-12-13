@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"math"
 
-	"game_main/core/common"
-	"game_main/mind/evaluation"
 	"game_main/campaign/overworld/core"
+	"game_main/core/common"
+	"game_main/core/coords"
+	"game_main/mind/evaluation"
 	"game_main/tactical/squads/squadcore"
 	"game_main/tactical/squads/unitdefs"
 	"game_main/templates"
-	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
 )
@@ -126,7 +126,6 @@ func createSquadForPowerBudget(
 	return squadcore.CreateSquadFromTemplate(
 		manager,
 		name,
-		squadcore.FormationBalanced,
 		position,
 		unitsToCreate,
 	)

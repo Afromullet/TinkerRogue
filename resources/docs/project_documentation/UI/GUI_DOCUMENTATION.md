@@ -3,6 +3,8 @@
 **Version:** 6.0
 **Last Updated:** 2026-02-19
 
+> **Stale sections (2026-11-28).** The following no longer exist and the sections below that describe them are historical: `CachedListWrapper`, `CachedTextAreaWrapper`, `CreateCachedTextArea`, `SquadInfoCache` and `MarkSquadDirty`, the declarative `PanelDescriptor` fields (`SpecName`, `Position`, `Width`, `Height`, `Content*`; every panel is an `OnCreate` closure), `SquadDeploymentMode`, attack mode and the 1/2/3 target hotkeys, `CommandHistory` and the editor/purchase undo (`ActionUndo`/`ActionRedo`; combat move undo via `ActionUndoMove` remains), the flee path. See `resources/docs/CODEBASE_DESIGN_PLAN.md`, Tier 1 item 2. Trust the code where this document disagrees.
+
 ---
 
 ## Table of Contents
@@ -429,7 +431,7 @@ gui/
 
 **builders/**: UI construction utilities. Provides fluent APIs for creating panels, widgets, dialogs, and layouts. All layout constants and panel specifications live here.
 
-**widgets/**: Reusable widget wrappers with performance optimizations. CachedList and CachedTextArea reduce CPU usage by 90% through dirty-tracking.
+**widgets/**: `TextDisplayComponent` and the selection panel core. (The `CachedList`/`CachedTextArea` wrappers were removed on 2026-11-28; modes hold raw ebitenui widgets.)
 
 **specs/**: Layout configuration and responsive sizing constants. Centralized location for all panel dimensions, padding, and positioning values.
 

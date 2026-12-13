@@ -28,10 +28,9 @@ type CombatStarter interface {
 type CombatType int
 
 const (
-	CombatTypeOverworld       CombatType = iota // Standard overworld threat encounter
+	CombatTypeOverworld       CombatType = iota // Standard overworld threat encounter (debug encounters use this with a nil resolver)
 	CombatTypeGarrisonDefense                   // Defending a garrisoned node
 	CombatTypeRaid                              // Raid room encounter
-	CombatTypeDebug                             // Debug/test encounters
 )
 
 // String returns a human-readable name for the combat type.
@@ -43,8 +42,6 @@ func (ct CombatType) String() string {
 		return "GarrisonDefense"
 	case CombatTypeRaid:
 		return "Raid"
-	case CombatTypeDebug:
-		return "Debug"
 	default:
 		return "Unknown"
 	}
@@ -52,15 +49,12 @@ func (ct CombatType) String() string {
 
 // CombatSetup is the unified output from Prepare().
 // Contains everything ExecuteCombatStart() needs to do the mode transition.
+// Built with a struct literal by each starter.
 type CombatSetup struct {
-	PlayerFactionID ecs.EntityID
-	EnemyFactionID  ecs.EntityID
-	EnemySquadIDs   []ecs.EntityID
-	CombatPosition  coords.LogicalPosition
+	EnemySquadIDs  []ecs.EntityID
+	CombatPosition coords.LogicalPosition
 
 	EncounterID   ecs.EntityID
-	ThreatID      ecs.EntityID
-	ThreatName    string
 	RosterOwnerID ecs.EntityID // 0 for garrison defense
 
 	Type           CombatType
@@ -72,21 +66,17 @@ type CombatSetup struct {
 	Resolver CombatResolver
 }
 
-// PostCombatReturnMode constants for compile-time safety.
-const (
-	PostCombatReturnDefault = ""     // Return to default mode (exploration/overworld)
-	PostCombatReturnRaid    = "raid" // Return to raid mode
-)
+// PostCombatReturnRaid is the mode key for returning to raid mode after combat.
+const PostCombatReturnRaid = "raid"
 
 // PostCombatReturnMode returns the mode key the GUI should transition into after
-// combat ends. Derived from Type: raid encounters return to raid mode; everything
-// else falls back to the default (exploration/overworld). Keeping this as a
-// derived value prevents Type and the return mode from drifting out of sync.
+// combat ends, or "" for the default mode (exploration/overworld). Derived from
+// Type so that Type and the return mode cannot drift out of sync.
 func (s *CombatSetup) PostCombatReturnMode() string {
 	if s.Type == CombatTypeRaid {
 		return PostCombatReturnRaid
 	}
-	return PostCombatReturnDefault
+	return ""
 }
 
 // CombatTransitioner abstracts EncounterService for the pipeline.

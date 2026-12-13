@@ -19,7 +19,6 @@ const (
 func init() {
 	// Floor map panel — shows room DAG, alert level, room selection
 	framework.RegisterPanel(RaidPanelFloorMap, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			bm := mode.(*RaidMode)
 			layout := bm.Layout
@@ -27,7 +26,7 @@ func init() {
 			panelWidth := int(float64(layout.ScreenWidth) * specs.RaidFloorMapWidth)
 			panelHeight := int(float64(layout.ScreenHeight) * specs.RaidFloorMapHeight)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:   panelWidth,
 				MinHeight:  panelHeight,
 				Background: widgetresources.PanelRes.Image,
@@ -79,7 +78,6 @@ func init() {
 
 	// Deploy panel — pre-encounter squad selection
 	framework.RegisterPanel(RaidPanelDeploy, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			bm := mode.(*RaidMode)
 			layout := bm.Layout
@@ -87,7 +85,7 @@ func init() {
 			panelWidth := int(float64(layout.ScreenWidth) * specs.RaidDeployWidth)
 			panelHeight := int(float64(layout.ScreenHeight) * specs.RaidDeployHeight)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:   panelWidth,
 				MinHeight:  panelHeight,
 				Background: widgetresources.PanelRes.Image,
@@ -151,7 +149,6 @@ func init() {
 
 	// Summary panel — post-encounter results
 	framework.RegisterPanel(RaidPanelSummary, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			bm := mode.(*RaidMode)
 			layout := bm.Layout
@@ -159,7 +156,7 @@ func init() {
 			panelWidth := int(float64(layout.ScreenWidth) * specs.RaidSummaryWidth)
 			panelHeight := int(float64(layout.ScreenHeight) * specs.RaidSummaryHeight)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:   panelWidth,
 				MinHeight:  panelHeight,
 				Background: widgetresources.PanelRes.Image,

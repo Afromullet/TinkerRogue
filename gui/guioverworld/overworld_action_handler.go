@@ -20,7 +20,7 @@ import (
 )
 
 // OverworldActionHandler handles all game-state-changing logic for the overworld.
-// Pattern from gui/guicombat/combat_action_handler.go.
+// Pattern from gui/guicombat/combatbase/handler.go.
 type OverworldActionHandler struct {
 	deps *OverworldModeDeps
 }
@@ -148,18 +148,9 @@ func (ah *OverworldActionHandler) EngageThreat(nodeID ecs.EntityID) {
 		return
 	}
 
-	nodeDef := core.GetNodeRegistry().GetNodeByID(threatData.NodeTypeID)
-	displayName := string(threatData.NodeTypeID)
-	if nodeDef != nil {
-		displayName = nodeDef.DisplayName
-	}
-	threatName := fmt.Sprintf("%s (Level %d)", displayName, threatData.Intensity)
-
 	// Use unified combat start pipeline
 	starter := &encounter.OverworldCombatStarter{
 		EncounterID:   encounterID,
-		ThreatID:      nodeID,
-		ThreatName:    threatName,
 		PlayerPos:     *threatPos,
 		RosterOwnerID: cmdID,
 	}
@@ -177,16 +168,12 @@ func (ah *OverworldActionHandler) EngageThreat(nodeID ecs.EntityID) {
 func (ah *OverworldActionHandler) HandleRaid(raid *core.PendingRaid) {
 	ah.deps.LogEvent(fmt.Sprintf("%s faction raiding garrisoned node %d!", raid.AttackingFactionType.String(), raid.TargetNodeID))
 
-	encounterID, err := encounter.TriggerGarrisonDefense(
+	encounterID := encounter.TriggerGarrisonDefense(
 		ah.deps.Manager,
 		raid.TargetNodeID,
 		raid.AttackingFactionType,
 		raid.AttackingStrength,
 	)
-	if err != nil {
-		ah.deps.LogEvent(fmt.Sprintf("ERROR: Failed to create garrison defense: %v", err))
-		return
-	}
 
 	starter := &encounter.GarrisonDefenseStarter{
 		EncounterID:  encounterID,
@@ -223,16 +210,10 @@ func (ah *OverworldActionHandler) StartRandomEncounter() {
 		return
 	}
 
-	encounterID, err := encounter.TriggerRandomEncounter(ah.deps.Manager, 1)
-	if err != nil {
-		ah.deps.LogEvent(fmt.Sprintf("ERROR: %v", err))
-		return
-	}
+	encounterID := encounter.TriggerRandomEncounter(ah.deps.Manager, 1)
 
 	starter := &encounter.OverworldCombatStarter{
 		EncounterID:   encounterID,
-		ThreatID:      0,
-		ThreatName:    "Random Encounter",
 		PlayerPos:     *cmdPos,
 		RosterOwnerID: cmdID,
 	}

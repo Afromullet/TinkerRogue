@@ -125,7 +125,7 @@ func (cas *CombatActionSystem) executeCounterattack(attackerID, defenderID ecs.E
 	// Check if counter should be suppressed by perks
 	skipCounter := cas.perkDispatcher.CounterMod(defenderID, attackerID, &counterModifiers, cas.manager)
 
-	if !defenderWouldSurvive || skipCounter || counterModifiers.SkipCounter {
+	if !defenderWouldSurvive || skipCounter {
 		return attackIndex
 	}
 
@@ -168,7 +168,7 @@ func (cas *CombatActionSystem) wouldUnitSurviveDamage(unitID ecs.EntityID, resul
 // destruction, triggers abilities, and fires the post-attack hook.
 func (cas *CombatActionSystem) applyPostCombatEffects(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult, combatLog *combattypes.CombatLog) {
 	// Finalize combat log with summary statistics
-	battlelog.FinalizeCombatLog(result, combatLog, defenderID, attackerID, cas.manager)
+	battlelog.FinalizeCombatLog(result, combatLog)
 	result.Log = combatLog
 
 	// Determine destruction status (before applying damage)

@@ -64,9 +64,6 @@ func InitializePlayerData(ecsmanager *common.EntityManager, pl *common.PlayerDat
 	// Atomically add position component and register with position system
 	ecsmanager.RegisterEntityPosition(playerEntity, gm.StartingPosition())
 
-	players := ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
-	ecsmanager.WorldTags["players"] = players
-
 	pl.PlayerEntityID = playerEntity.GetID()
 
 	// Store pointer to position component for direct access (avoids querying every frame)

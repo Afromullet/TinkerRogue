@@ -9,7 +9,6 @@ import (
 
 // SquadRenderInfo holds minimal data a renderer needs about a squad
 type SquadRenderInfo struct {
-	ID          ecs.EntityID
 	Position    *coords.LogicalPosition
 	FactionID   ecs.EntityID
 	IsDestroyed bool

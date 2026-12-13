@@ -2,7 +2,6 @@ package simulator
 
 import (
 	"fmt"
-	"game_main/tactical/squads/squadcore"
 )
 
 // GenerateCompositionSuite generates scenarios testing role, attack type,
@@ -12,7 +11,6 @@ func GenerateCompositionSuite(pool *UnitPool) []Scenario {
 	scenarios = append(scenarios, roleMatchups(pool)...)
 	scenarios = append(scenarios, attackTypeMatchups(pool)...)
 	scenarios = append(scenarios, compositionRatios(pool)...)
-	scenarios = append(scenarios, formationTests(pool)...)
 	scenarios = append(scenarios, healMatchups(pool)...)
 	return scenarios
 }
@@ -43,8 +41,8 @@ func roleMatchups(pool *UnitPool) []Scenario {
 	var scenarios []Scenario
 
 	for _, m := range matchups {
-		sideA := makeSquadBP("Side A", squadcore.FormationBalanced, m.sideA, positions)
-		sideB := makeSquadBP("Side B", squadcore.FormationBalanced, m.sideB, positions)
+		sideA := makeSquadBP("Side A", m.sideA, positions)
+		sideB := makeSquadBP("Side B", m.sideB, positions)
 
 		bp := ScenarioBlueprint{
 			Name:  m.name,
@@ -84,8 +82,8 @@ func attackTypeMatchups(pool *UnitPool) []Scenario {
 	var scenarios []Scenario
 
 	for _, m := range matchups {
-		sideA := makeSquadBP("Side A", squadcore.FormationBalanced, m.sideA, positions)
-		sideB := makeSquadBP("Side B", squadcore.FormationBalanced, m.sideB, positions)
+		sideA := makeSquadBP("Side A", m.sideA, positions)
+		sideB := makeSquadBP("Side B", m.sideB, positions)
 
 		bp := ScenarioBlueprint{
 			Name:  m.name,
@@ -143,8 +141,8 @@ func compositionRatios(pool *UnitPool) []Scenario {
 
 	var scenarios []Scenario
 	for _, r := range ratios {
-		sideA := makeSquadBP(r[0].name, squadcore.FormationBalanced, r[0].units, positions5)
-		sideB := makeSquadBP(r[1].name, squadcore.FormationBalanced, r[1].units, positions5)
+		sideA := makeSquadBP(r[0].name, r[0].units, positions5)
+		sideB := makeSquadBP(r[1].name, r[1].units, positions5)
 
 		bp := ScenarioBlueprint{
 			Name:  fmt.Sprintf("Comp: %s vs %s", r[0].name, r[1].name),
@@ -187,49 +185,11 @@ func healMatchups(pool *UnitPool) []Scenario {
 	var scenarios []Scenario
 
 	for _, m := range matchups {
-		sideA := makeSquadBP("Side A", squadcore.FormationBalanced, m.sideA, positions)
-		sideB := makeSquadBP("Side B", squadcore.FormationBalanced, m.sideB, positions)
+		sideA := makeSquadBP("Side A", m.sideA, positions)
+		sideB := makeSquadBP("Side B", m.sideB, positions)
 
 		bp := ScenarioBlueprint{
 			Name:  m.name,
-			Suite: "compositions",
-			SideA: []SquadBlueprint{sideA},
-			SideB: []SquadBlueprint{sideB},
-		}
-		scenarios = append(scenarios, blueprintToScenario(pool, bp))
-	}
-
-	return scenarios
-}
-
-// formationTests tests the same composition under different formations.
-func formationTests(pool *UnitPool) []Scenario {
-	units := []string{"Knight", "Swordsman", "Archer", "Wizard", "Paladin"}
-	positions5 := [][2]int{{0, 0}, {0, 1}, {0, 2}, {1, 1}, {2, 1}}
-
-	type formPair struct {
-		nameA string
-		formA squadcore.FormationType
-		nameB string
-		formB squadcore.FormationType
-	}
-
-	pairs := []formPair{
-		{"Balanced", squadcore.FormationBalanced, "Offensive", squadcore.FormationOffensive},
-		{"Balanced", squadcore.FormationBalanced, "Defensive", squadcore.FormationDefensive},
-		{"Balanced", squadcore.FormationBalanced, "Ranged", squadcore.FormationRanged},
-		{"Offensive", squadcore.FormationOffensive, "Defensive", squadcore.FormationDefensive},
-		{"Offensive", squadcore.FormationOffensive, "Ranged", squadcore.FormationRanged},
-		{"Defensive", squadcore.FormationDefensive, "Ranged", squadcore.FormationRanged},
-	}
-
-	var scenarios []Scenario
-	for _, f := range pairs {
-		sideA := makeSquadBP(f.nameA+" Formation", f.formA, units, positions5)
-		sideB := makeSquadBP(f.nameB+" Formation", f.formB, units, positions5)
-
-		bp := ScenarioBlueprint{
-			Name:  fmt.Sprintf("Formation: %s vs %s", f.nameA, f.nameB),
 			Suite: "compositions",
 			SideA: []SquadBlueprint{sideA},
 			SideB: []SquadBlueprint{sideB},

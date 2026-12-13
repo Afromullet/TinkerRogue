@@ -175,23 +175,12 @@ func (cih *CombatInputHandler) HandleInput(inputState *framework.InputState) boo
 		return true
 	}
 
-	if inputState.ActionActive(framework.ActionAttackMode) {
-		cih.actionHandler.ToggleAttackMode()
-		return true
-	}
-
 	if inputState.ActionActive(framework.ActionMoveMode) {
 		cih.actionHandler.ToggleMoveMode()
 		return true
 	}
 
 	if inputState.ActionActive(framework.ActionInspectMode) {
-		if cih.spellPanel != nil && cih.spellPanel.Handler().IsInSpellMode() {
-			cih.spellPanel.OnCancelClicked()
-		}
-		if cih.artifactPanel != nil && cih.artifactPanel.Handler().IsInArtifactMode() {
-			cih.artifactPanel.OnCancelClicked()
-		}
 		cih.ToggleInspectMode()
 		return true
 	}
@@ -206,21 +195,6 @@ func (cih *CombatInputHandler) HandleInput(inputState *framework.InputState) boo
 		return true
 	}
 
-	if cih.deps.BattleState.InAttackMode {
-		if inputState.ActionActive(framework.ActionSelectTarget1) {
-			cih.actionHandler.SelectEnemyTarget(0)
-			return true
-		}
-		if inputState.ActionActive(framework.ActionSelectTarget2) {
-			cih.actionHandler.SelectEnemyTarget(1)
-			return true
-		}
-		if inputState.ActionActive(framework.ActionSelectTarget3) {
-			cih.actionHandler.SelectEnemyTarget(2)
-			return true
-		}
-	}
-
 	if cih.handleThreatToggle(inputState) {
 		return true
 	}
@@ -232,7 +206,6 @@ func (cih *CombatInputHandler) HandleInput(inputState *framework.InputState) boo
 	}
 
 	if inputState.ActionActive(framework.ActionDebugKillAll) {
-		println("[DEBUG] Calling killAllEnemySquads()")
 		cih.killAllEnemySquads()
 		return true
 	}

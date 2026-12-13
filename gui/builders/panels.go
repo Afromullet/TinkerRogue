@@ -25,55 +25,20 @@ type panelConfig struct {
 	widthPercent         float64
 	heightPercent        float64
 	paddingPercent       float64
-	title                string
 	background           *e_image.NineSlice
 	layout               widget.Layouter
 	layoutData           widget.AnchorLayoutData
-	customPadding        *widget.Insets   // For fine-grained control
 	useResponsivePadding bool             // Flag to apply responsive padding to row layouts
 	rowLayoutDirection   widget.Direction // Direction for row layouts when using responsive padding
-	enableCaching        bool             // Whether to use cached background rendering (default: true for all panels)
 }
 
 // Predefined positioning options
-
-// TopCenter positions a panel at the top-center of the screen.
-func TopCenter() PanelOption {
-	return func(pc *panelConfig) {
-		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionCenter
-		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionStart
-	}
-}
 
 // TopLeft positions a panel at the top-left of the screen.
 func TopLeft() PanelOption {
 	return func(pc *panelConfig) {
 		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionStart
 		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionStart
-	}
-}
-
-// TopRight positions a panel at the top-right of the screen.
-func TopRight() PanelOption {
-	return func(pc *panelConfig) {
-		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionEnd
-		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionStart
-	}
-}
-
-// LeftCenter positions a panel at the left-center of the screen.
-func LeftCenter() PanelOption {
-	return func(pc *panelConfig) {
-		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionStart
-		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionCenter
-	}
-}
-
-// LeftBottom positions a panel at the left-bottom of the screen.
-func LeftBottom() PanelOption {
-	return func(pc *panelConfig) {
-		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionStart
-		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionEnd
 	}
 }
 
@@ -85,35 +50,11 @@ func RightCenter() PanelOption {
 	}
 }
 
-// BottomCenter positions a panel at the bottom-center of the screen.
-func BottomCenter() PanelOption {
-	return func(pc *panelConfig) {
-		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionCenter
-		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionEnd
-	}
-}
-
-// BottomLeft positions a panel at the bottom-left of the screen.
-func BottomLeft() PanelOption {
-	return func(pc *panelConfig) {
-		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionStart
-		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionEnd
-	}
-}
-
 // BottomRight positions a panel at the bottom-right of the screen.
 func BottomRight() PanelOption {
 	return func(pc *panelConfig) {
 		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionEnd
 		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionEnd
-	}
-}
-
-// Center positions a panel at the center of the screen.
-func Center() PanelOption {
-	return func(pc *panelConfig) {
-		pc.layoutData.HorizontalPosition = widget.AnchorLayoutPositionCenter
-		pc.layoutData.VerticalPosition = widget.AnchorLayoutPositionCenter
 	}
 }
 
@@ -142,14 +83,6 @@ func Padding(percent float64) PanelOption {
 	}
 }
 
-// CustomPadding sets specific padding values for each side.
-// This overrides any padding set by Padding() option.
-func CustomPadding(insets widget.Insets) PanelOption {
-	return func(pc *panelConfig) {
-		pc.customPadding = &insets
-	}
-}
-
 // Layout configuration options
 
 // RowLayout sets the panel to use a vertical row layout (stacks children vertically).
@@ -162,21 +95,6 @@ func RowLayout() PanelOption {
 		pc.layout = widget.NewRowLayout(
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
 			widget.RowLayoutOpts.Spacing(5),
-			// Padding will be set by BuildPanel using PaddingExtraSmall
-		)
-	}
-}
-
-// HorizontalRowLayout sets the panel to use a horizontal row layout (stacks children horizontally).
-// Note: Padding will be calculated responsively by BuildPanel based on screen size.
-func HorizontalRowLayout() PanelOption {
-	return func(pc *panelConfig) {
-		// Mark that we want responsive padding to be applied by BuildPanel
-		pc.useResponsivePadding = true
-		pc.rowLayoutDirection = widget.DirectionHorizontal
-		pc.layout = widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-			widget.RowLayoutOpts.Spacing(10),
 			// Padding will be set by BuildPanel using PaddingExtraSmall
 		)
 	}
@@ -211,10 +129,10 @@ func NewPanelBuilders(layout *specs.LayoutConfig) *PanelBuilders {
 // Example usage:
 //
 //	panel := pb.BuildPanel(
-//	    TopCenter(),
+//	    TopLeft(),
 //	    Size(0.4, 0.08),
 //	    Padding(0.01),
-//	    HorizontalRowLayout(),
+//	    RowLayout(),
 //	)
 func (pb *PanelBuilders) BuildPanel(opts ...PanelOption) *widget.Container {
 	// Calculate default responsive padding
@@ -234,7 +152,6 @@ func (pb *PanelBuilders) BuildPanel(opts ...PanelOption) *widget.Container {
 			HorizontalPosition: widget.AnchorLayoutPositionCenter,
 			VerticalPosition:   widget.AnchorLayoutPositionCenter,
 		},
-		enableCaching: true, // Enable caching by default for all panels (reduces NineSlice allocations)
 	}
 
 	// Apply all options
@@ -267,10 +184,7 @@ func (pb *PanelBuilders) BuildPanel(opts ...PanelOption) *widget.Container {
 	height := int(float64(pb.Layout.ScreenHeight) * config.heightPercent)
 
 	// Apply padding to layoutData
-	if config.customPadding != nil {
-		// Use custom padding if provided
-		config.layoutData.Padding = *config.customPadding
-	} else if config.paddingPercent > 0 {
+	if config.paddingPercent > 0 {
 		// Calculate padding from percentage
 		hPadding := int(float64(pb.Layout.ScreenWidth) * config.paddingPercent)
 		vPadding := int(float64(pb.Layout.ScreenHeight) * config.paddingPercent)
@@ -301,12 +215,6 @@ func (pb *PanelBuilders) BuildPanel(opts ...PanelOption) *widget.Container {
 		config.layoutData.Padding = insets
 	}
 
-	// Pre-cache background if caching is enabled
-	// This warms the cache so the first render is faster
-	if config.enableCaching && config.background != nil {
-		_ = widgetresources.GetPanelBackground(width, height)
-	}
-
 	// Build the panel
 	panel := CreatePanelWithConfig(ContainerConfig{
 		MinWidth:   width,
@@ -323,148 +231,46 @@ func (pb *PanelBuilders) BuildPanel(opts ...PanelOption) *widget.Container {
 // TYPED PANEL BUILDING
 // ============================================
 
-// PanelType defines the type of panel to build with BuildTypedPanel
-type PanelType int
-
-const (
-	PanelTypeSimple PanelType = iota // Container only, no children
-	PanelTypeDetail                  // Container + TextArea (for detail views)
-	PanelTypeList                    // Container + List widget
-	PanelTypeGrid                    // Container + Grid layout (use BuildGridEditor instead)
-)
-
-// TypedPanelConfig provides configuration for BuildTypedPanel
+// TypedPanelConfig provides configuration for BuildTypedPanel.
 type TypedPanelConfig struct {
-	// Panel type determines what content is added
-	Type PanelType
-
-	// SpecName from StandardPanels (optional - if empty, use manual options)
-	SpecName string
-
-	// Manual panel options (when SpecName is empty)
-	Position PanelOption
-	Size     PanelOption
-	Layout   PanelOption
-	Padding  PanelOption
-
-	// Detail panel options (for PanelTypeDetail)
-	DetailText string // Initial text for detail panels
-
-	// List panel options (for PanelTypeList)
-	ListConfig *ListConfig // Complete list configuration
+	SpecName   string // Key into StandardPanels
+	DetailText string // Initial text for the detail text area
 }
 
-// TypedPanelResult contains the panel and any created widgets
+// TypedPanelResult contains the panel and its text area.
 type TypedPanelResult struct {
 	Panel    *widget.Container
-	TextArea *widget.TextArea // For PanelTypeDetail
-	List     *widget.List     // For PanelTypeList
+	TextArea *widget.TextArea
 }
 
-// BuildTypedPanel creates a panel with standard content based on panel type.
-//
-// Example usage:
-//
-//	// Simple panel from spec
-//	result := pb.BuildTypedPanel(TypedPanelConfig{
-//	    Type:     PanelTypeSimple,
-//	    SpecName: "turn_order",
-//	})
-//
-//	// Detail panel from spec
-//	result := pb.BuildTypedPanel(TypedPanelConfig{
-//	    Type:       PanelTypeDetail,
-//	    SpecName:   "inventory_detail",
-//	    DetailText: "Select an item",
-//	})
-//	textArea := result.TextArea
-//
-//	// Manual panel construction
-//	result := pb.BuildTypedPanel(TypedPanelConfig{
-//	    Type:     PanelTypeSimple,
-//	    Position: TopCenter(),
-//	    Size:     Size(0.5, 0.3),
-//	    Layout:   HorizontalRowLayout(),
-//	    Padding:  Padding(specs.PaddingStandard),
-//	})
+// BuildTypedPanel creates a container from a StandardPanels entry and fills it
+// with a text area. Returns a result with nil fields when the spec name is
+// unknown (callers nil-check; see design plan bug G1).
 func (pb *PanelBuilders) BuildTypedPanel(config TypedPanelConfig) TypedPanelResult {
-	var opts []PanelOption
-
-	// Build options from spec or manual configuration
-	if config.SpecName != "" {
-		// Use StandardPanels spec
-		spec, exists := StandardPanels[config.SpecName]
-		if !exists {
-			return TypedPanelResult{Panel: nil}
-		}
-
-		opts = []PanelOption{
-			spec.Position,
-			Size(spec.Width, spec.Height),
-			spec.Layout,
-		}
-
-		// Add padding option
-		if spec.Custom != nil {
-			opts = append(opts, CustomPadding(*spec.Custom))
-		} else {
-			opts = append(opts, Padding(spec.Padding))
-		}
-	} else {
-		// Use manual options
-		if config.Position != nil {
-			opts = append(opts, config.Position)
-		}
-		if config.Size != nil {
-			opts = append(opts, config.Size)
-		}
-		if config.Layout != nil {
-			opts = append(opts, config.Layout)
-		}
-		if config.Padding != nil {
-			opts = append(opts, config.Padding)
-		}
+	spec, exists := StandardPanels[config.SpecName]
+	if !exists {
+		return TypedPanelResult{}
 	}
 
-	// Build the base panel
-	panel := pb.BuildPanel(opts...)
+	panel := pb.BuildPanel(
+		spec.Position,
+		Size(spec.Width, spec.Height),
+		spec.Layout,
+		Padding(spec.Padding),
+	)
 
-	result := TypedPanelResult{Panel: panel}
+	panelWidth := int(float64(pb.Layout.ScreenWidth) * spec.Width)
+	panelHeight := int(float64(pb.Layout.ScreenHeight) * spec.Height)
 
-	// Add typed content based on panel type
-	switch config.Type {
-	case PanelTypeSimple:
-		// No additional content needed
+	textArea := CreateTextAreaWithConfig(TextAreaConfig{
+		MinWidth:  panelWidth - 20,
+		MinHeight: panelHeight - 20,
+		FontColor: color.White,
+	})
+	textArea.SetText(config.DetailText)
+	panel.AddChild(textArea)
 
-	case PanelTypeDetail:
-		// Add TextArea to panel
-		spec := StandardPanels[config.SpecName]
-		panelWidth := int(float64(pb.Layout.ScreenWidth) * spec.Width)
-		panelHeight := int(float64(pb.Layout.ScreenHeight) * spec.Height)
-
-		textArea := CreateTextAreaWithConfig(TextAreaConfig{
-			MinWidth:  panelWidth - 20,
-			MinHeight: panelHeight - 20,
-			FontColor: color.White,
-		})
-		textArea.SetText(config.DetailText)
-		panel.AddChild(textArea)
-		result.TextArea = textArea
-
-	case PanelTypeList:
-		// Add List to panel
-		if config.ListConfig != nil {
-			list := CreateListWithConfig(*config.ListConfig)
-			panel.AddChild(list)
-			result.List = list
-		}
-
-	case PanelTypeGrid:
-		// Grid panels should use BuildGridEditor instead
-		// This is just a fallback - no content added
-	}
-
-	return result
+	return TypedPanelResult{Panel: panel, TextArea: textArea}
 }
 
 // ============================================
@@ -494,8 +300,7 @@ func (pb *PanelBuilders) BuildGridEditor(config GridEditorConfig) (*widget.Conta
 		}
 	}
 
-	// Grid editors are static - enable caching
-	gridContainer := CreateStaticPanel(ContainerConfig{
+	gridContainer := CreatePanelWithConfig(ContainerConfig{
 		Background: widgetresources.PanelRes.Image,
 		Layout: widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(3),
@@ -541,16 +346,4 @@ func (pb *PanelBuilders) BuildGridEditor(config GridEditorConfig) (*widget.Conta
 	}
 
 	return gridContainer, gridCells
-}
-
-// CreateStaticPanel creates a panel optimized for static content (enables caching and pre-rendering).
-// Use this for panels that:
-// - Have fixed dimensions
-// - Don't change size frequently
-// - Are visible most of the time
-//
-// Examples: squad management panels, combat UI panels, stats displays
-func CreateStaticPanel(config ContainerConfig) *widget.Container {
-	config.EnableCaching = true
-	return CreatePanelWithConfig(config)
 }

@@ -6,6 +6,7 @@ import (
 	"game_main/gui/builders"
 	"game_main/gui/specs"
 	rstr "game_main/tactical/squads/roster"
+	"game_main/tactical/squads/squadcommands"
 	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
@@ -146,6 +147,18 @@ func (sem *SquadEditorMode) refreshAllUI(resetIndex bool) {
 		sem.refreshCurrentSquad()
 	}
 	sem.refreshRosterList()
+}
+
+// runCommand validates and executes a squad command, reports the result in the
+// status line and refreshes the UI on success.
+func (sem *SquadEditorMode) runCommand(cmd squadcommands.SquadCommand) {
+	result := squadcommands.Run(cmd)
+	if !result.Success {
+		sem.SetStatus(fmt.Sprintf("✗ %s", result.Error))
+		return
+	}
+	sem.SetStatus(fmt.Sprintf("✓ %s", result.Description))
+	sem.refreshAfterCommand()
 }
 
 // refreshAfterCommand is called after successful command execution to update the UI

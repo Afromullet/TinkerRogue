@@ -30,27 +30,6 @@ func HasEnoughMana(entityID ecs.EntityID, spellID templates.SpellID, manager *co
 	return mana.CurrentMana >= spell.ManaCost
 }
 
-// GetCastableSpells returns all spells the entity can currently afford to cast.
-func GetCastableSpells(entityID ecs.EntityID, manager *common.EntityManager) []*templates.SpellDefinition {
-	mana := GetManaData(entityID, manager)
-	if mana == nil {
-		return nil
-	}
-	book := GetSpellBook(entityID, manager)
-	if book == nil {
-		return nil
-	}
-
-	var castable []*templates.SpellDefinition
-	for _, id := range book.SpellIDs {
-		spell := templates.GetSpellDefinition(id)
-		if spell != nil && mana.CurrentMana >= spell.ManaCost {
-			castable = append(castable, spell)
-		}
-	}
-	return castable
-}
-
 // HasSpellInBook checks if a spell is in the entity's spellbook.
 func HasSpellInBook(entityID ecs.EntityID, spellID templates.SpellID, manager *common.EntityManager) bool {
 	book := GetSpellBook(entityID, manager)

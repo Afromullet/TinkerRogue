@@ -8,6 +8,7 @@
 //   - resources/docs/project_documentation/Systems/PROGRESSION.md
 //   - resources/docs/project_documentation/Architecture/ARCHITECTURE_LAYERS.md
 //   - resources/docs/project_documentation/Architecture/ENTITY_REFERENCE.md
+//
 // Past contributors have shipped scope changes without doc updates and the
 // drift took weeks to discover. See tech_debt_progression.md D1.
 package progression
@@ -28,5 +29,4 @@ type ProgressionData struct {
 
 var (
 	ProgressionComponent *ecs.Component
-	ProgressionTag       ecs.Tag
 )

@@ -2,9 +2,9 @@ package guispells
 
 import (
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/gui/framework"
 	"game_main/mind/encounter"
-	"game_main/core/coords"
 	"game_main/world/worldmapcore"
 )
 

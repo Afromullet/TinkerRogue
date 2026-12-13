@@ -40,10 +40,8 @@ func CreateTestSquad(manager *common.EntityManager, name string, unitCount int) 
 	squadID := squadEntity.GetID()
 
 	squadEntity.AddComponent(squadcore.SquadComponent, &squadcore.SquadData{
-		SquadID:   squadID,
-		Name:      name,
-		Formation: squadcore.FormationBalanced,
-		MaxUnits:  9,
+		SquadID: squadID,
+		Name:    name,
 	})
 
 	// Create test units
@@ -150,10 +148,8 @@ func CreateTestMixedSquad(manager *common.EntityManager, name string, meleeCount
 	squadID := squadEntity.GetID()
 
 	squadEntity.AddComponent(squadcore.SquadComponent, &squadcore.SquadData{
-		SquadID:   squadID,
-		Name:      name,
-		Formation: squadcore.FormationBalanced,
-		MaxUnits:  9,
+		SquadID: squadID,
+		Name:    name,
 	})
 
 	// Create melee units

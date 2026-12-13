@@ -3,9 +3,9 @@ package guiraid
 import (
 	"fmt"
 
+	"game_main/campaign/raid"
 	"game_main/gui/framework"
 	"game_main/gui/specs"
-	"game_main/campaign/raid"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -110,8 +110,7 @@ func (fp *FloorMapPanel) Update(deltaTime float64) {
 // HandleInput processes input for the floor map panel.
 func (fp *FloorMapPanel) HandleInput(inputState *framework.InputState) bool {
 	// Update hover state
-	hoveredID := fp.renderer.UpdateHover(inputState.MouseX, inputState.MouseY)
-	fp.mode.state.HoveredRoomID = hoveredID
+	fp.renderer.UpdateHover(inputState.MouseX, inputState.MouseY)
 
 	// Click detection on accessible cards
 	if inputState.ActionActive(framework.ActionMouseClick) {

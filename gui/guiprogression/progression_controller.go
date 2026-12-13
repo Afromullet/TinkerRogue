@@ -7,7 +7,6 @@ import (
 
 	"game_main/core/common"
 	"game_main/gui/framework"
-	"game_main/gui/widgets"
 	"game_main/tactical/powers/perks"
 	"game_main/tactical/powers/progression"
 	"game_main/templates"
@@ -50,9 +49,9 @@ type libraryPanelController struct {
 	source librarySource
 	mode   *ProgressionMode
 
-	unlockedList *widgets.CachedListWrapper
-	lockedList   *widgets.CachedListWrapper
-	detail       *widgets.CachedTextAreaWrapper
+	unlockedList *widget.List
+	lockedList   *widget.List
+	detail       *widget.TextArea
 	unlockBtn    *widget.Button
 
 	selected *libraryEntry // only set when a locked entry is selected
@@ -113,14 +112,14 @@ func (pc *progressionController) initWidgets() {
 	pc.arcanaLabel = framework.GetPanelWidget[*widget.Text](pc.mode.Panels, ProgressionPanelHeader, "arcanaLabel")
 	pc.skillLabel = framework.GetPanelWidget[*widget.Text](pc.mode.Panels, ProgressionPanelHeader, "skillLabel")
 
-	pc.perkPanel.unlockedList = framework.GetPanelWidget[*widgets.CachedListWrapper](pc.mode.Panels, ProgressionPanelPerks, "unlockedList")
-	pc.perkPanel.lockedList = framework.GetPanelWidget[*widgets.CachedListWrapper](pc.mode.Panels, ProgressionPanelPerks, "lockedList")
-	pc.perkPanel.detail = framework.GetPanelWidget[*widgets.CachedTextAreaWrapper](pc.mode.Panels, ProgressionPanelPerks, "detail")
+	pc.perkPanel.unlockedList = framework.GetPanelWidget[*widget.List](pc.mode.Panels, ProgressionPanelPerks, "unlockedList")
+	pc.perkPanel.lockedList = framework.GetPanelWidget[*widget.List](pc.mode.Panels, ProgressionPanelPerks, "lockedList")
+	pc.perkPanel.detail = framework.GetPanelWidget[*widget.TextArea](pc.mode.Panels, ProgressionPanelPerks, "detail")
 	pc.perkPanel.unlockBtn = framework.GetPanelWidget[*widget.Button](pc.mode.Panels, ProgressionPanelPerks, "unlockBtn")
 
-	pc.spellPanel.unlockedList = framework.GetPanelWidget[*widgets.CachedListWrapper](pc.mode.Panels, ProgressionPanelSpells, "unlockedList")
-	pc.spellPanel.lockedList = framework.GetPanelWidget[*widgets.CachedListWrapper](pc.mode.Panels, ProgressionPanelSpells, "lockedList")
-	pc.spellPanel.detail = framework.GetPanelWidget[*widgets.CachedTextAreaWrapper](pc.mode.Panels, ProgressionPanelSpells, "detail")
+	pc.spellPanel.unlockedList = framework.GetPanelWidget[*widget.List](pc.mode.Panels, ProgressionPanelSpells, "unlockedList")
+	pc.spellPanel.lockedList = framework.GetPanelWidget[*widget.List](pc.mode.Panels, ProgressionPanelSpells, "lockedList")
+	pc.spellPanel.detail = framework.GetPanelWidget[*widget.TextArea](pc.mode.Panels, ProgressionPanelSpells, "detail")
 	pc.spellPanel.unlockBtn = framework.GetPanelWidget[*widget.Button](pc.mode.Panels, ProgressionPanelSpells, "unlockBtn")
 }
 
@@ -211,4 +210,3 @@ func formatDetail(item libraryItem, currency string, showCost bool) string {
 	}
 	return b.String()
 }
-

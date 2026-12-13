@@ -40,13 +40,12 @@ func newSimManager() *common.EntityManager {
 
 	// Build core tags (replicates game_main/componentinit.go:buildCoreTags)
 	common.AllEntitiesTag = ecs.BuildTag()
-	manager.WorldTags["all"] = common.AllEntitiesTag
 
 	// Initialize all registered subsystems (squads, combat, gear, etc.)
 	common.InitializeSubsystems(manager)
 
 	// Initialize position system
-	common.GlobalPositionSystem = common.NewPositionSystem(manager.World)
+	common.GlobalPositionSystem = common.NewPositionSystem()
 
 	return manager
 }

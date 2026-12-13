@@ -1,4 +1,4 @@
-﻿package combatcore
+package combatcore
 
 import (
 	"game_main/core/common"
@@ -9,6 +9,7 @@ import (
 
 	"github.com/bytearena/ecs"
 )
+
 // NEW TARGETING SYSTEM TESTS
 // ========================================
 
@@ -509,4 +510,3 @@ func TestMagicTargeting_NoPierce(t *testing.T) {
 		t.Errorf("Expected 0 targets (magic doesn't pierce), got %d", len(targets))
 	}
 }
-

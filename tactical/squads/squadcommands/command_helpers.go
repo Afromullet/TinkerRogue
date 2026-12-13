@@ -91,29 +91,11 @@ func getSquadDataOrError(squadEntity *ecs.Entity) (*squadcore.SquadData, error) 
 	return squadData, nil
 }
 
-// getGridPositionOrError retrieves a unit's grid position or returns an error
-func getGridPositionOrError(unitID ecs.EntityID, manager *common.EntityManager) (*squadcore.GridPositionData, error) {
-	gridPos := common.GetComponentTypeByID[*squadcore.GridPositionData](manager, unitID, squadcore.GridPositionComponent)
-	if gridPos == nil {
-		return nil, fmt.Errorf("unit has no grid position")
-	}
-	return gridPos, nil
-}
-
 // getPlayerRosterOrError retrieves the player's unit roster or returns an error.
 func getPlayerRosterOrError(playerID ecs.EntityID, manager *common.EntityManager) (*rstr.UnitRoster, error) {
 	roster := rstr.GetPlayerRoster(playerID, manager)
 	if roster == nil {
 		return nil, fmt.Errorf("player roster not found")
-	}
-	return roster, nil
-}
-
-// getPlayerSquadRosterOrError retrieves the player's squad roster or returns an error.
-func getPlayerSquadRosterOrError(playerID ecs.EntityID, manager *common.EntityManager) (*rstr.SquadRoster, error) {
-	roster := rstr.GetPlayerSquadRoster(playerID, manager)
-	if roster == nil {
-		return nil, fmt.Errorf("player squad roster not found")
 	}
 	return roster, nil
 }

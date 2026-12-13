@@ -1,8 +1,8 @@
 package maprender
 
 import (
-	"game_main/visual/rendering"
 	"game_main/core/coords"
+	"game_main/visual/rendering"
 	"game_main/world/worldmapcore"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -30,26 +30,21 @@ func NewTileRenderer(tiles []*worldmapcore.Tile) *TileRenderer {
 
 // RenderOptions configures the rendering behavior
 type RenderOptions struct {
-	RevealAll       bool
 	CenterOn        *coords.LogicalPosition // nil for full map
 	ViewportSize    int
 	Screen          *ebiten.Image
 	TileColorsDirty bool
 }
 
-// RenderedBounds tracks what was drawn and edge information
+// RenderedBounds is the logical tile range drawn by one Render call.
 type RenderedBounds struct {
 	MinX, MaxX int
 	MinY, MaxY int
-	RightEdgeX int
-	TopEdgeY   int
 }
 
 // Render draws tiles to screen based on options using batching for performance
-func (r *TileRenderer) Render(opts RenderOptions) RenderedBounds {
+func (r *TileRenderer) Render(opts RenderOptions) {
 	bounds := r.calculateBounds(opts)
-	bounds.RightEdgeX = 0
-	bounds.TopEdgeY = 0
 
 	// Check if we need to rebuild batches (only rebuild when viewport changes or first render)
 	needsRebuild := !r.batchesBuilt || opts.TileColorsDirty
@@ -81,7 +76,7 @@ func (r *TileRenderer) Render(opts RenderOptions) RenderedBounds {
 					continue
 				}
 
-				r.addTileToBatch(x, y, opts, &bounds)
+				r.addTileToBatch(x, y, opts)
 			}
 		}
 
@@ -92,12 +87,10 @@ func (r *TileRenderer) Render(opts RenderOptions) RenderedBounds {
 	for _, batch := range r.batches {
 		batch.Draw(opts.Screen)
 	}
-
-	return bounds
 }
 
 // addTileToBatch adds a tile to the appropriate batch based on its image
-func (r *TileRenderer) addTileToBatch(x, y int, opts RenderOptions, bounds *RenderedBounds) {
+func (r *TileRenderer) addTileToBatch(x, y int, opts RenderOptions) {
 	logicalPos := coords.LogicalPosition{X: x, Y: y}
 	idx := coords.CoordManager.LogicalToIndex(logicalPos)
 	tile := r.tiles[idx]
@@ -111,7 +104,7 @@ func (r *TileRenderer) addTileToBatch(x, y int, opts RenderOptions, bounds *Rend
 	// Calculate screen position based on viewport mode
 	var screenX, screenY float32
 	if opts.CenterOn != nil {
-		screenX, screenY = r.calculateViewportPosition(tile, opts.CenterOn, bounds)
+		screenX, screenY = r.calculateViewportPosition(tile, opts.CenterOn)
 	} else {
 		screenX = float32(tile.PixelX)
 		screenY = float32(tile.PixelY)
@@ -147,7 +140,7 @@ func (r *TileRenderer) addTileToBatch(x, y int, opts RenderOptions, bounds *Rend
 }
 
 // calculateViewportPosition computes screen position for viewport-centered rendering
-func (r *TileRenderer) calculateViewportPosition(tile *worldmapcore.Tile, center *coords.LogicalPosition, bounds *RenderedBounds) (float32, float32) {
+func (r *TileRenderer) calculateViewportPosition(tile *worldmapcore.Tile, center *coords.LogicalPosition) (float32, float32) {
 	// Convert pixel position to logical position
 	tileLogicalPos := coords.LogicalPosition{
 		X: tile.PixelX / coords.ScreenInfo.TileSize,
@@ -156,22 +149,6 @@ func (r *TileRenderer) calculateViewportPosition(tile *worldmapcore.Tile, center
 
 	// Use unified coordinate transformation - handles scrolling mode and viewport centering
 	screenX, screenY := coords.CoordManager.LogicalToScreen(tileLogicalPos, center)
-
-	// Apply scaling
-	scale := float32(coords.ScreenInfo.ScaleFactor)
-	tileBounds := tile.Image.Bounds()
-	tileWidth := float32(tileBounds.Dx()) * scale
-
-	// Track edges for UI layout
-	tileRightEdge := int(screenX + float64(tileWidth))
-	if tileRightEdge > bounds.RightEdgeX {
-		bounds.RightEdgeX = tileRightEdge
-	}
-
-	tileTopEdge := int(screenY)
-	if tileTopEdge < bounds.TopEdgeY {
-		bounds.TopEdgeY = tileTopEdge
-	}
 
 	return float32(screenX), float32(screenY)
 }

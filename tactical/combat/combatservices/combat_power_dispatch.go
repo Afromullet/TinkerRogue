@@ -11,8 +11,7 @@ import (
 
 // setupPowerDispatch builds the canonical combat PowerLogger and hands it to
 // the orchestrator, which fans it out to artifacts, perks, ability messages,
-// and gear messages. After this returns, cs.logger and cs.Powers.Logger() are
-// the same instance.
+// and gear messages; cs.Powers.Logger() returns it afterwards.
 //
 // Source-tag → prefix routing:
 //
@@ -29,7 +28,6 @@ func setupPowerDispatch(cs *CombatService) {
 		fmt.Printf("%s %s: %s (squad %d)\n", prefix, source, message, squadID)
 	})
 
-	cs.logger = logger
 	cs.Powers.InstallLogger(logger)
 }
 

@@ -2,7 +2,6 @@ package simulator
 
 import (
 	"fmt"
-	"game_main/tactical/squads/squadcore"
 	"game_main/templates"
 )
 
@@ -44,7 +43,6 @@ func GenerateEncounterSuite(pool *UnitPool) []Scenario {
 			squadName := fmt.Sprintf("%s %s %d", string(enc.FactionID), pref, sqIdx+1)
 			enemySquads = append(enemySquads, makeSquadBP(
 				squadName,
-				squadFormationForPref(pref),
 				[]string{unitName, unitName, unitName},
 				positions3,
 			))
@@ -56,9 +54,7 @@ func GenerateEncounterSuite(pool *UnitPool) []Scenario {
 
 		// Build player side
 		playerSquad := makeSquadBP(
-			"Player Squad",
-			squadcore.FormationBalanced,
-			standardPlayerUnits,
+			"Player Squad", standardPlayerUnits,
 			standardPlayerPositions,
 		)
 
@@ -73,18 +69,4 @@ func GenerateEncounterSuite(pool *UnitPool) []Scenario {
 	}
 
 	return scenarios
-}
-
-// squadFormationForPref returns an appropriate formation for a squad preference type.
-func squadFormationForPref(pref string) squadcore.FormationType {
-	switch pref {
-	case "melee":
-		return squadcore.FormationOffensive
-	case "ranged":
-		return squadcore.FormationRanged
-	case "magic":
-		return squadcore.FormationBalanced
-	default:
-		return squadcore.FormationBalanced
-	}
 }

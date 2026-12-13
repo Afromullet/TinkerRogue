@@ -15,14 +15,12 @@ var (
 	TerritoryComponent        *ecs.Component
 	StrategicIntentComponent  *ecs.Component
 	VictoryStateComponent     *ecs.Component
-	TravelStateComponent      *ecs.Component
 	InteractionComponent      *ecs.Component
 	OverworldNodeComponent    *ecs.Component
 
 	OverworldFactionTag ecs.Tag
 	TickStateTag        ecs.Tag
 	VictoryStateTag     ecs.Tag
-	TravelStateTag      ecs.Tag
 	InteractionTag      ecs.Tag
 	OverworldNodeTag    ecs.Tag
 )
@@ -56,8 +54,7 @@ type TickStateData struct {
 
 // InfluenceData - Cached influence radius
 type InfluenceData struct {
-	Radius        int     // Tiles affected by this threat
-	BaseMagnitude float64 // Magnitude of effect (derived from intensity)
+	Radius int // Tiles affected by this threat
 }
 
 // TerritoryData - Tiles controlled by a faction
@@ -73,22 +70,12 @@ type StrategicIntentData struct {
 	Priority       float64                 // How important this action is (0.0-1.0)
 }
 
-// TravelStateData - Singleton component tracking player travel state
-type TravelStateData struct {
-	IsTraveling       bool                   // Currently traveling
-	Origin            coords.LogicalPosition // Starting position (for cancel)
-	Destination       coords.LogicalPosition // Target position (threat node)
-	TicksRemaining    int                    // Ticks until arrival
-	TargetThreatID    ecs.EntityID           // Threat being traveled to
-	TargetEncounterID ecs.EntityID           // Encounter entity created for this travel
-}
-
-// OverworldEncounterData - Encounter metadata created from overworld threats
+// OverworldEncounterData - Encounter metadata created from overworld threats.
+// A parameter object: created by the encounter Trigger* functions, read by the
+// starters, disposed by EncounterService.ExitCombat.
 type OverworldEncounterData struct {
-	Name          string              // Display name (e.g., "Goblin Patrol")
 	Level         int                 // Difficulty level
 	EncounterType ids.EncounterTypeID // Type identifier for spawn logic
-	IsDefeated    bool                // Marked true after victory
 	ThreatNodeID  ecs.EntityID        // Link to overworld threat node (0 if not from threat)
 
 	// Garrison defense fields

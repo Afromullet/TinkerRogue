@@ -36,13 +36,12 @@ type savedMapChunkData struct {
 }
 
 type savedTile struct {
-	X          int    `json:"x"`
-	Y          int    `json:"y"`
-	TileType   int    `json:"type"`
-	Blocked    bool   `json:"blocked"`
-	Biome      int    `json:"biome"`
-	POIType    string `json:"poi,omitempty"`
-	IsRevealed bool   `json:"revealed"`
+	X        int    `json:"x"`
+	Y        int    `json:"y"`
+	TileType int    `json:"type"`
+	Blocked  bool   `json:"blocked"`
+	Biome    int    `json:"biome"`
+	POIType  string `json:"poi,omitempty"`
 }
 
 type savedRect struct {
@@ -81,13 +80,12 @@ func (c *MapChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 			continue
 		}
 		st := savedTile{
-			X:          tile.TileCords.X,
-			Y:          tile.TileCords.Y,
-			TileType:   int(tile.TileType),
-			Blocked:    tile.Blocked,
-			Biome:      int(tile.Biome),
-			POIType:    tile.POIType,
-			IsRevealed: tile.IsRevealed,
+			X:        tile.TileCords.X,
+			Y:        tile.TileCords.Y,
+			TileType: int(tile.TileType),
+			Blocked:  tile.Blocked,
+			Biome:    int(tile.Biome),
+			POIType:  tile.POIType,
 		}
 		chunkData.Tiles = append(chunkData.Tiles, st)
 	}
@@ -161,7 +159,7 @@ func (c *MapChunk) Load(em *common.EntityManager, data json.RawMessage, idMap *s
 			tileValues[idx] = worldmapcore.NewTile(
 				x*coords.ScreenInfo.TileSize,
 				y*coords.ScreenInfo.TileSize,
-				logicalPos, true, nil, worldmapcore.WALL, false,
+				logicalPos, true, nil, worldmapcore.WALL,
 			)
 			parts.Tiles[idx] = &tileValues[idx]
 		}
@@ -180,7 +178,6 @@ func (c *MapChunk) Load(em *common.EntityManager, data json.RawMessage, idMap *s
 		tile.Blocked = st.Blocked
 		tile.Biome = worldmapcore.Biome(st.Biome)
 		tile.POIType = st.POIType
-		tile.IsRevealed = st.IsRevealed
 
 		// Reconstruct image from type + biome (rendering logic lives in worldmap package)
 		tile.Image = worldmapcore.SelectTileImage(images, tile.TileType, tile.Biome, tile.POIType)

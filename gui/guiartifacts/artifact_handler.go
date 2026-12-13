@@ -165,7 +165,4 @@ func (h *ArtifactActivationHandler) executeArtifact(behaviorKey string, targetSq
 	// Clear artifact state regardless of success
 	h.deps.BattleState.InArtifactMode = false
 	h.deps.BattleState.SelectedArtifactBehavior = ""
-
-	// Invalidate caches since artifact effects may have changed squad stats
-	h.deps.Queries.MarkAllSquadsDirty()
 }

@@ -37,7 +37,6 @@ var (
 	DefaultBaseCapacity   = 60
 	DefaultMaxCapacity    = 150
 	BaseMagicResist       = 5
-	CritDamageBonus       = 0.5
 
 	// Display defaults (used by coords package which can't import templates)
 	DefaultTilePixels         = 32
@@ -45,15 +44,13 @@ var (
 	DefaultRightPadding       = 500
 	DefaultZoomNumberOfSquare = 30
 	DefaultStaticUIOffset     = 1000
-	DefaultMapWidth           = 100
-	DefaultMapHeight          = 80
 )
 
 // SetConfigFromJSON updates all config variables from loaded JSON.
 // Called by templates.ReadGameConfig() after parsing gameconfig.json.
 func SetConfigFromJSON(
-	movementSpeed, attackRange, baseHitChance, maxHitRate, maxCritChance, maxDodgeChance, baseCapacity, maxCapacity, baseMagicResist int, critDamageBonus float64,
-	tilePixels, scaleFactor, rightPadding, zoomSquares, staticUIOffset, mapWidth, mapHeight int,
+	movementSpeed, attackRange, baseHitChance, maxHitRate, maxCritChance, maxDodgeChance, baseCapacity, maxCapacity, baseMagicResist int,
+	tilePixels, scaleFactor, rightPadding, zoomSquares, staticUIOffset int,
 ) {
 	DefaultMovementSpeed = movementSpeed
 	DefaultAttackRange = attackRange
@@ -64,15 +61,12 @@ func SetConfigFromJSON(
 	DefaultBaseCapacity = baseCapacity
 	DefaultMaxCapacity = maxCapacity
 	BaseMagicResist = baseMagicResist
-	CritDamageBonus = critDamageBonus
 
 	DefaultTilePixels = tilePixels
 	DefaultScaleFactor = scaleFactor
 	DefaultRightPadding = rightPadding
 	DefaultZoomNumberOfSquare = zoomSquares
 	DefaultStaticUIOffset = staticUIOffset
-	DefaultMapWidth = mapWidth
-	DefaultMapHeight = mapHeight
 }
 
 // AssetRootRelative is the path to the assets directory, relative to the
@@ -122,7 +116,6 @@ func SetAssetRoot(path string) {
 // Asset paths
 var (
 	PlayerImagePath = AssetPath("creatures/player1.png")
-	AssetItemsDir   = AssetPath("items")
 )
 
 // Profiling configuration

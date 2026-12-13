@@ -1,8 +1,8 @@
 package combatrender
 
 import (
-	"game_main/visual/rendering"
 	"game_main/core/coords"
+	"game_main/visual/rendering"
 	"image/color"
 
 	"github.com/bytearena/ecs"
@@ -67,7 +67,6 @@ func (shr *SquadHighlightRenderer) ResetFactionColors() {
 func (shr *SquadHighlightRenderer) Render(
 	screen *ebiten.Image,
 	centerPos coords.LogicalPosition,
-	currentFactionID ecs.EntityID,
 	selectedSquadID ecs.EntityID,
 ) {
 	vr := shr.viewport.GetRenderer(screen, centerPos)

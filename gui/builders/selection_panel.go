@@ -5,7 +5,6 @@ import (
 
 	"game_main/gui/specs"
 	"game_main/gui/widgetresources"
-	"game_main/gui/widgets"
 
 	"github.com/ebitenui/ebitenui/widget"
 )
@@ -58,8 +57,8 @@ type SelectionPanelConfig struct {
 type SelectionPanelWidgets struct {
 	Container    *widget.Container
 	StatusLabel  *widget.Text
-	List         *widgets.CachedListWrapper
-	Detail       *widgets.CachedTextAreaWrapper
+	List         *widget.List
+	Detail       *widget.TextArea
 	ActionButton *widget.Button
 }
 
@@ -100,19 +99,17 @@ func BuildSelectionPanel(layout *specs.LayoutConfig, cfg SelectionPanelConfig) S
 		EntryLabelFunc:  cfg.EntryLabelFunc,
 		OnEntrySelected: cfg.OnEntrySelected,
 	})
-	cachedList := widgets.NewCachedListWrapper(listWidget)
 	container.AddChild(listWidget)
 
 	detailWidth := panelWidth - 20
 	detailHeight := int(float64(layout.ScreenHeight) * cfg.DetailHeightFrac)
-	rawDetail := CreateTextAreaWithConfig(TextAreaConfig{
+	detail := CreateTextAreaWithConfig(TextAreaConfig{
 		MinWidth:  detailWidth,
 		MinHeight: detailHeight,
 		FontColor: color.White,
 	})
-	rawDetail.SetText(cfg.DetailPlaceholder)
-	container.AddChild(rawDetail)
-	detailWrapper := widgets.NewCachedTextAreaWrapper(rawDetail)
+	detail.SetText(cfg.DetailPlaceholder)
+	container.AddChild(detail)
 
 	actionButton := CreateButtonWithConfig(ButtonConfig{
 		Text:    cfg.ActionButtonText,
@@ -132,8 +129,8 @@ func BuildSelectionPanel(layout *specs.LayoutConfig, cfg SelectionPanelConfig) S
 	return SelectionPanelWidgets{
 		Container:    container,
 		StatusLabel:  statusLabel,
-		List:         cachedList,
-		Detail:       detailWrapper,
+		List:         listWidget,
+		Detail:       detail,
 		ActionButton: actionButton,
 	}
 }

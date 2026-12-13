@@ -68,7 +68,6 @@ Game Contexts
 │   ├── ExplorationMode         ← default mode
 │   ├── CombatMode              ← battle UI
 │   ├── CombatAnimationMode     ← attack animation sub-mode
-│   ├── SquadDeploymentMode
 │   ├── ProgressionMode         ← perk/spell/artifact unlocks
 │   └── [RaidMode]              ← roguelike only
 └── Overworld Context (UIModeManager)

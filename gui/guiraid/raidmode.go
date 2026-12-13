@@ -113,7 +113,6 @@ func (rm *RaidMode) Enter(fromMode framework.UIMode) error {
 		raidState := raid.GetRaidState(rm.Context.ECSManager)
 		if raidState != nil && raidState.Status == raid.RaidRetreated {
 			raidState.Status = raid.RaidActive
-			fmt.Println("RaidMode: Resuming retreated raid")
 		}
 	}
 
@@ -165,7 +164,6 @@ func (rm *RaidMode) autoStartRaid() error {
 		return err
 	}
 
-	fmt.Printf("RaidMode: Auto-started raid with %d squads\n", len(raidSquads))
 	return nil
 }
 
@@ -195,19 +193,13 @@ func (rm *RaidMode) HandleInput(inputState *framework.InputState) bool {
 	return false
 }
 
-// Render draws pre-ebitenui content (nothing needed for raid mode).
-func (rm *RaidMode) Render(screen *ebiten.Image) {
-}
-
 // RenderOverlay draws floor map cards on top of the ebitenui panel background.
 func (rm *RaidMode) RenderOverlay(screen *ebiten.Image) {
 	switch rm.state.CurrentPanel {
 	case PanelFloorMap:
 		rm.floorPanel.Render(screen)
 	case PanelDeploy:
-		rm.deployPanel.Render(screen)
 	case PanelSummary:
-		rm.summaryPanel.Render(screen)
 	}
 }
 
@@ -314,8 +306,6 @@ func (rm *RaidMode) OnDeployConfirmed() {
 
 // OnCombatComplete is called when combat ends and we return to raid mode.
 func (rm *RaidMode) OnCombatComplete(result *raid.RaidEncounterResult) {
-	rm.state.SummaryData = result
-	rm.state.ShowingSummary = true
 	rm.showPanel(PanelSummary)
 	rm.summaryPanel.Refresh(result)
 }
@@ -323,9 +313,6 @@ func (rm *RaidMode) OnCombatComplete(result *raid.RaidEncounterResult) {
 // OnSummaryDismissed returns to the floor map after viewing the summary, or to
 // exploration if the encounter ended the raid.
 func (rm *RaidMode) OnSummaryDismissed() {
-	rm.state.ShowingSummary = false
-	rm.state.SummaryData = nil
-
 	// The raid ends on the encounter that wins or loses it, and finishing it
 	// disposes its rooms and floors — there is no floor map left to go back to.
 	if rm.raidRunner != nil && !rm.raidRunner.IsActive() {
@@ -363,7 +350,5 @@ func (rm *RaidMode) checkFloorAdvancement() {
 // Exit clears transient UI state when leaving raid mode.
 func (rm *RaidMode) Exit(toMode framework.UIMode) error {
 	rm.state.SelectedRoomID = 0
-	rm.state.ShowingSummary = false
-	rm.state.SummaryData = nil
 	return nil
 }

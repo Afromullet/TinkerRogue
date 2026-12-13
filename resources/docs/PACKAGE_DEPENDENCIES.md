@@ -139,7 +139,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - gui/builders
 - gui/specs
 - tactical/combat/combatstate
-- tactical/squads/squadcommands
 - tactical/squads/squadcore
 - templates
 - visual/combatrender
@@ -454,7 +453,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
 - templates
-- testing/bootstrap
 - world/garrisongen
 - world/worldgen
 - world/worldmapcore
@@ -629,13 +627,6 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 ## testing
 - core/common
 
-## testing/bootstrap
-- core/common
-- tactical/commander
-- tactical/powers/artifacts
-- tactical/squads/roster
-- templates
-
 ## tools
 - tools/combat_analysis/combat_balance
 - tools/combat_analysis/combat_simulator
@@ -689,10 +680,7 @@ Sorted alphabetically by package path. Packages listed with *(no internal depend
 
 ## world/garrisongen
 - core/common
-- core/coords
 - world/garrisongen/roomtypes
-- world/worldgen
-- world/worldmapcore
 
 ## world/garrisongen/roomtypes
 *(no internal dependencies)*

@@ -28,7 +28,6 @@ func RegisterTacticalModes(coordinator *framework.GameModeCoordinator, manager *
 		guiexploration.NewExplorationMode(manager),
 		guicombat.NewCombatMode(manager, encounterService, combatServiceFactory),
 		combatanimation.NewCombatAnimationMode(manager),
-		guisquads.NewSquadDeploymentMode(manager),
 	}
 
 	for _, mode := range modes {
@@ -46,7 +45,7 @@ func RegisterOverworldModes(coordinator *framework.GameModeCoordinator, manager 
 	}
 
 	modes := []framework.UIMode{
-		guioverworld.NewOverworldMode(manager, encounterService, startCombat),
+		guioverworld.NewOverworldMode(manager, startCombat),
 		guinodeplacement.NewNodePlacementMode(manager),
 		guisquads.NewUnitPurchaseMode(manager),
 		guisquads.NewSquadEditorMode(manager),
@@ -78,7 +77,6 @@ func RegisterRoguelikeTacticalModes(coordinator *framework.GameModeCoordinator, 
 		guiexploration.NewExplorationMode(manager),
 		guicombat.NewCombatMode(manager, encounterService, newCombatServiceFactory()),
 		combatanimation.NewCombatAnimationMode(manager),
-		guisquads.NewSquadDeploymentMode(manager),
 		raidMode,
 	}
 

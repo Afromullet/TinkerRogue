@@ -251,8 +251,6 @@ func (cam *CombatAnimationMode) Render(screen *ebiten.Image) {
 		cam.squadRenderer.RenderSquad(screen, cam.attackerSquadID, cam.attackerX, cam.attackerY, cam.cellSize, false)
 		cam.squadRenderer.RenderSquad(screen, cam.defenderSquadID, cam.defenderX, cam.defenderY, cam.cellSize, true)
 	}
-
-	cam.drawSquadNames(screen)
 }
 
 // GetActionMap returns the action map for combat animation mode.
@@ -264,12 +262,7 @@ func (cam *CombatAnimationMode) GetActionMap() *framework.ActionMap {
 func (cam *CombatAnimationMode) HandleInput(inputState *framework.InputState) bool {
 	if cam.animationPhase == PhaseWaiting {
 		if inputState.ActionActive(framework.ActionReplayAnimation) {
-			cam.animationPhase = PhaseIdle
-			cam.animationTimer = 0
-			cam.flashTimer = 0
-			for defenderID := range cam.defenderFlashIndex {
-				cam.defenderFlashIndex[defenderID] = 0
-			}
+			cam.ResetForNextAttack()
 			cam.promptLabel.Label = ""
 			return true
 		}

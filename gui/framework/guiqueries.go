@@ -5,6 +5,7 @@ import (
 	"game_main/core/common"
 	"game_main/core/coords"
 	"game_main/tactical/combat/combatstate"
+	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )
@@ -18,51 +19,18 @@ type GUIQueries struct {
 	ECSManager     *common.EntityManager
 	factionManager *combatstate.CombatFactionManager
 
-	CombatCache    *combatstate.CombatQueryCache
-	squadInfoCache *SquadInfoCache // Event-driven cache for turn-based game
+	CombatCache *combatstate.CombatQueryCache
 }
 
 // NewGUIQueries creates a new query service
 func NewGUIQueries(ecsManager *common.EntityManager) *GUIQueries {
 	combatCache := combatstate.NewCombatQueryCache(ecsManager)
 
-	gq := &GUIQueries{
+	return &GUIQueries{
 		ECSManager:     ecsManager,
 		factionManager: combatstate.NewCombatFactionManager(ecsManager, combatCache),
 		CombatCache:    combatCache,
 	}
-
-	gq.squadInfoCache = NewSquadInfoCache(gq)
-
-	return gq
-}
-
-// ===== SQUAD INFO CACHE INVALIDATION =====
-// These methods expose cache invalidation to other systems.
-// Call these when game events occur to keep cache up-to-date.
-
-// MarkSquadDirty marks a squad's cached info as stale.
-// Call when: squad takes damage, moves, uses action, unit dies.
-func (gq *GUIQueries) MarkSquadDirty(squadID ecs.EntityID) {
-	gq.squadInfoCache.MarkSquadDirty(squadID)
-}
-
-// MarkAllSquadsDirty marks all cached squad info as stale.
-// Call when: turn starts/ends, combat begins/ends.
-func (gq *GUIQueries) MarkAllSquadsDirty() {
-	gq.squadInfoCache.MarkAllDirty()
-}
-
-// InvalidateSquad completely removes a squad from cache.
-// Call when: squad is destroyed or removed from game.
-func (gq *GUIQueries) InvalidateSquad(squadID ecs.EntityID) {
-	gq.squadInfoCache.InvalidateSquad(squadID)
-}
-
-// ClearSquadCache resets the entire squad info cache.
-// Call when: a new combat starts to prevent stale data from previous combats.
-func (gq *GUIQueries) ClearSquadCache() {
-	gq.squadInfoCache.ClearAll()
 }
 
 // ===== FACTION QUERIES =====
@@ -121,30 +89,76 @@ type SquadInfo struct {
 	MovementRemaining int
 }
 
-// GetSquadInfo returns complete squad information for UI display.
-// Uses event-driven cache that only rebuilds when game events invalidate data.
-// This is optimal for turn-based games where data changes are discrete and infrequent.
-// Performance: O(1) for cached data, only rebuilds on invalidation events.
+// GetSquadInfo builds squad information for UI display from the ECS.
+// Returns nil if the squad does not exist.
 func (gq *GUIQueries) GetSquadInfo(squadID ecs.EntityID) *SquadInfo {
-	return gq.squadInfoCache.GetSquadInfo(squadID)
-}
+	manager := gq.ECSManager
 
-// ===== COMBAT QUERIES =====
+	queryResult := manager.World.GetEntityByID(squadID)
+	if queryResult == nil {
+		return nil
+	}
+	squadEntity := queryResult.Entity
 
-// GetEnemySquads returns all squads not in the given faction
-func (gq *GUIQueries) GetEnemySquads(currentFactionID ecs.EntityID) []ecs.EntityID {
-	enemySquads := []ecs.EntityID{}
+	squadData := common.GetComponentType[*squadcore.SquadData](squadEntity, squadcore.SquadComponent)
+	if squadData == nil {
+		return nil
+	}
 
-	// Get all factions except current
-	allFactions := gq.GetAllFactions()
-	for _, factionID := range allFactions {
-		if factionID != currentFactionID {
-			enemySquads = append(enemySquads, combatstate.GetActiveSquadsForFaction(factionID, gq.ECSManager)...)
+	unitIDs := squadcore.GetUnitIDsInSquad(squadID, manager)
+
+	aliveUnits := 0
+	totalHP := 0
+	maxHP := 0
+	for _, unitID := range unitIDs {
+		attrs := common.GetComponentTypeByID[*common.Attributes](manager, unitID, common.AttributeComponent)
+		if attrs != nil {
+			if attrs.CanAct {
+				aliveUnits++
+			}
+			totalHP += attrs.CurrentHealth
+			maxHP += attrs.GetMaxHealth()
 		}
 	}
 
-	return enemySquads
+	var position *coords.LogicalPosition
+	if squadPos := common.GetComponentType[*coords.LogicalPosition](squadEntity, common.PositionComponent); squadPos != nil {
+		pos := *squadPos
+		position = &pos
+	}
+
+	var factionID ecs.EntityID
+	if combatFaction := common.GetComponentType[*combatstate.CombatFactionData](squadEntity, combatstate.FactionMembershipComponent); combatFaction != nil {
+		factionID = combatFaction.FactionID
+	}
+
+	hasActed := false
+	hasMoved := false
+	movementRemaining := 0
+	if actionState := gq.CombatCache.FindActionStateBySquadID(squadID); actionState != nil {
+		hasActed = actionState.HasActed
+		hasMoved = actionState.HasMoved
+		movementRemaining = actionState.MovementRemaining
+	}
+
+	return &SquadInfo{
+		ID:                squadID,
+		Name:              squadData.Name,
+		UnitIDs:           unitIDs,
+		AliveUnits:        aliveUnits,
+		TotalUnits:        len(unitIDs),
+		CurrentHP:         totalHP,
+		MaxHP:             maxHP,
+		Position:          position,
+		FactionID:         factionID,
+		IsDestroyed:       aliveUnits == 0,
+		HasActed:          hasActed,
+		HasMoved:          hasMoved,
+		MovementRemaining: movementRemaining,
+	}
 }
+
+// ===== COMBAT QUERIES =====
 
 // GetEnemySquadsForEncounter returns all squads not in the given faction that belong to the specified encounter.
 // This filters by encounterID to avoid affecting squads from other encounters.
@@ -197,34 +211,4 @@ func (gq *GUIQueries) IsEnemySquadInEncounter(squadID, encounterID ecs.EntityID)
 		return false
 	}
 	return squadInfo.FactionID != playerFactionID
-}
-
-// ===== UNIFIED SQUAD FILTERING =====
-
-// SquadFilter determines which squads to show
-type SquadFilter func(squadInfo *SquadInfo) bool
-
-// FilterSquadsAlive returns a filter that matches non-destroyed squads
-func (gq *GUIQueries) FilterSquadsAlive() SquadFilter {
-	return func(info *SquadInfo) bool {
-		return !info.IsDestroyed
-	}
-}
-
-// ApplyFilterToSquads applies a filter to a slice of squad IDs
-// Returns filtered squad IDs as a new slice
-// If filter is nil, returns all squads unchanged
-func (gq *GUIQueries) ApplyFilterToSquads(squadIDs []ecs.EntityID, filter SquadFilter) []ecs.EntityID {
-	if filter == nil {
-		return squadIDs
-	}
-
-	filtered := make([]ecs.EntityID, 0, len(squadIDs))
-	for _, squadID := range squadIDs {
-		info := gq.GetSquadInfo(squadID)
-		if info != nil && filter(info) {
-			filtered = append(filtered, squadID)
-		}
-	}
-	return filtered
 }

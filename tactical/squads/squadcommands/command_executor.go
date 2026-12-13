@@ -9,26 +9,26 @@ type CommandResult struct {
 	Description string // Human-readable description of what happened
 }
 
-// CommandExecutor manages command history and undo/redo stacks
-// Provides centralized command execution with history tracking
+// CommandExecutor manages command history and undo/redo stacks for
+// UndoableCommands. Used by combat movement; see Run for history-free execution.
 type CommandExecutor struct {
-	history    []SquadCommand // Stack of executed commands (most recent at end)
-	redoStack  []SquadCommand // Stack of undone commands available for redo
-	maxHistory int            // Maximum number of commands to keep in history
+	history    []UndoableCommand // Stack of executed commands (most recent at end)
+	redoStack  []UndoableCommand // Stack of undone commands available for redo
+	maxHistory int               // Maximum number of commands to keep in history
 }
 
 // NewCommandExecutor creates a new command executor with a maximum history size
 func NewCommandExecutor() *CommandExecutor {
 	return &CommandExecutor{
-		history:    make([]SquadCommand, 0),
-		redoStack:  make([]SquadCommand, 0),
+		history:    make([]UndoableCommand, 0),
+		redoStack:  make([]UndoableCommand, 0),
 		maxHistory: 20, // Keep last 20 commands
 	}
 }
 
 // Execute validates and executes a command, adding it to history
 // Clears the redo stack since new actions invalidate previously undone commands
-func (ce *CommandExecutor) Execute(cmd SquadCommand) *CommandResult {
+func (ce *CommandExecutor) Execute(cmd UndoableCommand) *CommandResult {
 	result := &CommandResult{
 		Description: cmd.Description(),
 	}
@@ -141,16 +141,6 @@ func (ce *CommandExecutor) CanUndo() bool {
 // CanRedo returns whether there are commands available to redo
 func (ce *CommandExecutor) CanRedo() bool {
 	return len(ce.redoStack) > 0
-}
-
-// GetHistoryCount returns the number of commands in history
-func (ce *CommandExecutor) GetHistoryCount() int {
-	return len(ce.history)
-}
-
-// GetRedoCount returns the number of commands available for redo
-func (ce *CommandExecutor) GetRedoCount() int {
-	return len(ce.redoStack)
 }
 
 // ClearHistory clears all command history and redo stack

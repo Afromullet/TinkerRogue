@@ -17,7 +17,6 @@ import (
 	"game_main/tactical/powers/perks"
 	"game_main/tactical/squads/unitdefs"
 	"game_main/templates"
-	"game_main/testing/bootstrap"
 	"game_main/world/worldgen"
 	"game_main/world/worldmapcore"
 )
@@ -76,7 +75,7 @@ func (gb *GameBootstrap) InitializeCoreECS(em *common.EntityManager) {
 	InitializeECS(em)
 
 	// Initialize Position System for O(1) position lookups (Phase 0 - MASTER_ROADMAP)
-	common.GlobalPositionSystem = common.NewPositionSystem(em.World)
+	common.GlobalPositionSystem = common.NewPositionSystem()
 
 	// Configure graphics system
 	coords.ScreenInfo.ScaleFactor = 1
@@ -121,7 +120,7 @@ func (gb *GameBootstrap) CreatePlayer(em *common.EntityManager, pd *common.Playe
 
 // SetupDebugContent creates test items and spawns debug content.
 // Debug Phase: Only runs when DEBUG_MODE is enabled.
-func (gb *GameBootstrap) SetupDebugContent(em *common.EntityManager, gm *worldmapcore.GameMap, pd *common.PlayerData) {
+func (gb *GameBootstrap) SetupDebugContent(em *common.EntityManager, pd *common.PlayerData) {
 	if config.DEBUG_MODE {
 
 		rosterData := commander.GetPlayerCommanderRoster(pd.PlayerEntityID, em)
@@ -129,8 +128,10 @@ func (gb *GameBootstrap) SetupDebugContent(em *common.EntityManager, gm *worldma
 		if rosterData != nil {
 			seedCount = len(rosterData.CommanderIDs)
 		}
-		bootstrap.SeedAllArtifacts(pd.PlayerEntityID, seedCount, em)
-		bootstrap.EquipPlayerActivatedArtifacts(pd.PlayerEntityID, em)
+		if err := seedAllArtifacts(pd.PlayerEntityID, seedCount, em); err != nil {
+			fmt.Printf("[SetupDebugContent] %v\n", err)
+		}
+		equipPlayerActivatedArtifacts(pd.PlayerEntityID, em)
 	}
 }
 
@@ -150,7 +151,7 @@ func (gb *GameBootstrap) InitializeGameplay(em *common.EntityManager, pd *common
 	InitWalkableGridFromMap(gm)
 
 	// Create initial overworld factions (they spawn threats dynamically each tick).
-	if err := CreateInitialFactions(em, pd, gm); err != nil {
+	if err := CreateInitialFactions(em, gm); err != nil {
 		log.Fatalf("Failed to create initial factions: %v", err)
 	}
 

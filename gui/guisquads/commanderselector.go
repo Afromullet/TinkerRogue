@@ -61,16 +61,6 @@ func (cs *CommanderSelector) Cycle(delta int, manager *common.EntityManager, onS
 	cs.UpdateButtons()
 }
 
-// ShowPrevious cycles to the previous commander. Calls onSwitch with the new ID if changed.
-func (cs *CommanderSelector) ShowPrevious(manager *common.EntityManager, onSwitch func(ecs.EntityID)) {
-	cs.Cycle(-1, manager, onSwitch)
-}
-
-// ShowNext cycles to the next commander. Calls onSwitch with the new ID if changed.
-func (cs *CommanderSelector) ShowNext(manager *common.EntityManager, onSwitch func(ecs.EntityID)) {
-	cs.Cycle(1, manager, onSwitch)
-}
-
 // UpdateLabel refreshes the commander name display.
 func (cs *CommanderSelector) UpdateLabel(manager *common.EntityManager) {
 	if cs.Label == nil {

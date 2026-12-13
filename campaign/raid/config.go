@@ -47,7 +47,6 @@ type AlertLevelConfig struct {
 	ActivatesReserves  bool   `json:"activatesReserves"`
 }
 
-
 type RewardSettings struct {
 	CommandPostManaRestore int `json:"commandPostManaRestore"`
 	BaseGoldPerRoom        int `json:"baseGoldPerRoom"`
@@ -183,4 +182,3 @@ func ReserveArchetypes() []string {
 	}
 	return []string{"fast_response", "ambush_pack"}
 }
-

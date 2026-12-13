@@ -38,23 +38,6 @@ func (a *AICoordinator) Install(
 	a.evalFactory = evalFactory
 }
 
-// SetController updates only the AI controller. Kept for callers that want to
-// swap controllers without re-installing the threat side.
-func (a *AICoordinator) SetController(ctrl AITurnController) {
-	a.controller = ctrl
-}
-
-// SetThreatProvider updates only the threat provider.
-func (a *AICoordinator) SetThreatProvider(tp ThreatProvider) {
-	a.threatProvider = tp
-}
-
-// SetThreatEvaluatorFactory updates only the evaluator factory. Existing cached
-// evaluators stay — call ResetEvaluators if you need them rebuilt.
-func (a *AICoordinator) SetThreatEvaluatorFactory(fn func(factionID ecs.EntityID) ThreatLayerEvaluator) {
-	a.evalFactory = fn
-}
-
 // Controller returns the installed AI controller (may be nil if Install was
 // not called).
 func (a *AICoordinator) Controller() AITurnController { return a.controller }
@@ -90,15 +73,4 @@ func (a *AICoordinator) Reset() {
 		a.controller.Reset()
 	}
 	a.layerEvaluators = make(map[ecs.EntityID]ThreatLayerEvaluator)
-}
-
-// UpdateThreatLayers refreshes base threat data and every cached composite
-// evaluator. Called at the start of an AI turn.
-func (a *AICoordinator) UpdateThreatLayers() {
-	if a.threatProvider != nil {
-		a.threatProvider.UpdateAllFactions()
-	}
-	for _, evaluator := range a.layerEvaluators {
-		evaluator.Update()
-	}
 }

@@ -24,10 +24,10 @@ type BattleRecord struct {
 // EngagementRecord wraps a CombatLog with battle metadata.
 // Each engagement represents a single squad-vs-squad attack.
 type EngagementRecord struct {
-	Index     int                       `json:"index"`
-	Round     int                       `json:"round"`
-	CombatLog *combattypes.CombatLog    `json:"combat_log"`
-	Summary   *EngagementSummary        `json:"summary"` // Per-unit action summaries
+	Index     int                    `json:"index"`
+	Round     int                    `json:"round"`
+	CombatLog *combattypes.CombatLog `json:"combat_log"`
+	Summary   *EngagementSummary     `json:"summary"` // Per-unit action summaries
 }
 
 // GridPosition represents a grid cell location.
@@ -192,9 +192,4 @@ func (br *BattleRecorder) Clear() {
 	br.nextIndex = 1
 	br.battleID = ""
 	br.startTime = time.Time{}
-}
-
-// EngagementCount returns the number of recorded engagements.
-func (br *BattleRecorder) EngagementCount() int {
-	return len(br.engagements)
 }

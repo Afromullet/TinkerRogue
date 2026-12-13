@@ -6,7 +6,7 @@ import (
 	"game_main/gui/builders"
 	"game_main/gui/framework"
 	"game_main/gui/guiartifacts"
-	combatpanels "game_main/gui/guicombat/combatbase"
+	"game_main/gui/guicombat/combatbase"
 	"game_main/gui/guiinspect"
 	"game_main/gui/specs"
 	"game_main/gui/widgetresources"
@@ -39,8 +39,7 @@ func createCombatSubMenu(cm *CombatMode, name string, buttons []builders.ButtonC
 
 func init() {
 	// Register debug sub-menu panel
-	framework.RegisterPanel(combatpanels.CombatPanelDebugMenu, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
+	framework.RegisterPanel(combatbase.CombatPanelDebugMenu, framework.PanelDescriptor{
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			cm := mode.(*CombatMode)
 
@@ -55,8 +54,7 @@ func init() {
 	})
 
 	// Register magic sub-menu panel (groups Cast Spell + Artifact)
-	framework.RegisterPanel(combatpanels.CombatPanelMagicMenu, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
+	framework.RegisterPanel(combatbase.CombatPanelMagicMenu, framework.PanelDescriptor{
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			cm := mode.(*CombatMode)
 			result.Container = createCombatSubMenu(cm, "magic", []builders.ButtonConfig{
@@ -74,8 +72,7 @@ func init() {
 	})
 
 	// Register all combat panels
-	framework.RegisterPanel(combatpanels.CombatPanelTurnOrder, framework.PanelDescriptor{
-		Content: framework.ContentText,
+	framework.RegisterPanel(combatbase.CombatPanelTurnOrder, framework.PanelDescriptor{
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			bm := mode.(*CombatMode)
 			layout := bm.Layout
@@ -105,8 +102,7 @@ func init() {
 		},
 	})
 
-	framework.RegisterPanel(combatpanels.CombatPanelFactionInfo, framework.PanelDescriptor{
-		Content: framework.ContentText,
+	framework.RegisterPanel(combatbase.CombatPanelFactionInfo, framework.PanelDescriptor{
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			bm := mode.(*CombatMode)
 			layout := bm.Layout
@@ -136,8 +132,7 @@ func init() {
 		},
 	})
 
-	framework.RegisterPanel(combatpanels.CombatPanelSquadDetail, framework.PanelDescriptor{
-		Content: framework.ContentText,
+	framework.RegisterPanel(combatbase.CombatPanelSquadDetail, framework.PanelDescriptor{
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			bm := mode.(*CombatMode)
 			layout := bm.Layout
@@ -167,8 +162,7 @@ func init() {
 		},
 	})
 
-	framework.RegisterPanel(combatpanels.CombatPanelLayerStatus, framework.PanelDescriptor{
-		Content: framework.ContentText,
+	framework.RegisterPanel(combatbase.CombatPanelLayerStatus, framework.PanelDescriptor{
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			bm := mode.(*CombatMode)
 			layout := bm.Layout
@@ -202,8 +196,7 @@ func init() {
 	})
 
 	// Register spell selection panel (right side, shown during spell mode)
-	framework.RegisterPanel(combatpanels.CombatPanelSpellSelection, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
+	framework.RegisterPanel(combatbase.CombatPanelSpellSelection, framework.PanelDescriptor{
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			cm := mode.(*CombatMode)
 
@@ -243,8 +236,7 @@ func init() {
 	})
 
 	// Register artifact activation panel (right side, shown during artifact mode)
-	framework.RegisterPanel(combatpanels.CombatPanelArtifactSelection, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
+	framework.RegisterPanel(combatbase.CombatPanelArtifactSelection, framework.PanelDescriptor{
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			cm := mode.(*CombatMode)
 
@@ -287,7 +279,6 @@ func init() {
 
 	// Register inspect formation grid panel (delegates construction to guiinspect)
 	framework.RegisterPanel(guiinspect.InspectPanelType, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			cm := mode.(*CombatMode)
 			guiinspect.BuildPanel(result, cm.PanelBuilders)

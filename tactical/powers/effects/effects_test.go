@@ -13,18 +13,10 @@ func setupTestManager() *common.EntityManager {
 	common.AttributeComponent = manager.World.NewComponent()
 	common.NameComponent = manager.World.NewComponent()
 
-	common.GlobalPositionSystem = common.NewPositionSystem(manager.World)
+	common.GlobalPositionSystem = common.NewPositionSystem()
 	common.InitializeSubsystems(manager)
 
 	return manager
-}
-
-// createTestUnit creates a unit entity with the given attributes.
-func createTestUnit(manager *common.EntityManager, str, dex, mag int) *common.Attributes {
-	attr := common.NewAttributes(str, dex, mag, 0, 0, 0)
-	manager.World.NewEntity().
-		AddComponent(common.AttributeComponent, &attr)
-	return &attr
 }
 
 func TestApplyEffect_BuffIncreasesStrength(t *testing.T) {
@@ -52,7 +44,7 @@ func TestApplyEffect_BuffIncreasesStrength(t *testing.T) {
 	}
 
 	// Verify the effect was stored
-	effectsData := GetActiveEffects(entityID, manager)
+	effectsData := getActiveEffects(entityID, manager)
 	if effectsData == nil || len(effectsData.Effects) != 1 {
 		t.Fatalf("expected 1 active effect, got %v", effectsData)
 	}
@@ -168,7 +160,7 @@ func TestTickEffects_PermanentEffectsSurvive(t *testing.T) {
 
 	effect := ActiveEffect{
 		Name:           "Permanent Armor",
-		Source:         SourceAbility,
+		Source:         SourceItem,
 		Stat:           StatArmor,
 		Modifier:       3,
 		RemainingTurns: -1, // permanent

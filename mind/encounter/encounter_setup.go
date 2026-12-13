@@ -5,13 +5,13 @@ import (
 	"math"
 
 	"game_main/campaign/overworld/core"
+	"game_main/campaign/overworld/garrison"
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/mind/combatlifecycle"
 	"game_main/mind/spawning"
-	"game_main/campaign/overworld/garrison"
 	rstr "game_main/tactical/squads/roster"
 	"game_main/tactical/squads/squadcore"
-	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
 )
@@ -122,9 +122,5 @@ func assembleCombatFactions(
 		return nil, fmt.Errorf("failed to add enemy squads: %w", err)
 	}
 
-	return &SpawnResult{
-		EnemySquadIDs:   enemySquadIDs,
-		PlayerFactionID: playerFactionID,
-		EnemyFactionID:  enemyFactionID,
-	}, nil
+	return &SpawnResult{EnemySquadIDs: enemySquadIDs}, nil
 }

@@ -16,10 +16,6 @@ type RemoveUnitCommand struct {
 	playerID ecs.EntityID
 	squadID  ecs.EntityID
 	unitID   ecs.EntityID
-
-	// Undo state — only need grid position since entity survives
-	previousGridRow int
-	previousGridCol int
 }
 
 func NewRemoveUnitCommand(
@@ -57,14 +53,6 @@ func (c *RemoveUnitCommand) Validate() error {
 }
 
 func (c *RemoveUnitCommand) Execute() error {
-	// Capture grid position for undo
-	gridPos, err := getGridPositionOrError(c.unitID, c.manager)
-	if err != nil {
-		return err
-	}
-	c.previousGridRow = gridPos.AnchorRow
-	c.previousGridCol = gridPos.AnchorCol
-
 	roster, err := getPlayerRosterOrError(c.playerID, c.manager)
 	if err != nil {
 		return err
@@ -73,14 +61,6 @@ func (c *RemoveUnitCommand) Execute() error {
 	return rstr.UnassignUnitFromSquad(roster, c.unitID, c.squadID, c.manager)
 }
 
-func (c *RemoveUnitCommand) Undo() error {
-	roster, err := getPlayerRosterOrError(c.playerID, c.manager)
-	if err != nil {
-		return err
-	}
-	return rstr.AssignUnitToSquad(roster, c.unitID, c.squadID, c.previousGridRow, c.previousGridCol, c.manager)
-}
-
 func (c *RemoveUnitCommand) Description() string {
-	return fmt.Sprintf("Remove unit from squad")
+	return "Remove unit from squad"
 }

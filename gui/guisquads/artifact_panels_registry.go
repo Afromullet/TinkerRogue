@@ -19,7 +19,6 @@ const (
 func init() {
 	// Register squad selector panel (prev/next + counter label)
 	framework.RegisterPanel(ArtifactPanelSquadSelector, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			am := mode.(*ArtifactMode)
 			layout := am.Layout
@@ -27,7 +26,7 @@ func init() {
 			selectorWidth := int(float64(layout.ScreenWidth) * 0.4)
 			selectorHeight := int(float64(layout.ScreenHeight) * specs.CommanderSelectorHeight)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:  selectorWidth,
 				MinHeight: selectorHeight,
 				Layout: widget.NewRowLayout(
@@ -69,7 +68,6 @@ func init() {
 
 	// Register main content panel with inventory + equipment tabs
 	framework.RegisterPanel(ArtifactPanelContent, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			am := mode.(*ArtifactMode)
 			layout := am.Layout
@@ -77,7 +75,7 @@ func init() {
 			listWidth := int(float64(layout.ScreenWidth) * specs.SquadEditorUnitPanelWidth)
 			listHeight := int(float64(layout.ScreenHeight) * specs.SquadEditorUnitPanelHeight)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:  listWidth,
 				MinHeight: listHeight,
 				Layout: widget.NewRowLayout(

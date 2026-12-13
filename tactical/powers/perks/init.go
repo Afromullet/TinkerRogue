@@ -13,8 +13,6 @@ func init() {
 		PerkRoundStateComponent = em.World.NewComponent()
 
 		PerkSlotTag = ecs.BuildTag(PerkSlotComponent)
-
-		em.WorldTags["perkslot"] = PerkSlotTag
 	})
 }
 

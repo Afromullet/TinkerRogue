@@ -72,7 +72,7 @@ func (sem *SquadEditorMode) moveSelectedUnitToCell(row, col int) {
 		col,
 	)
 
-	sem.CommandHistory.Execute(cmd)
+	sem.runCommand(cmd)
 }
 
 // loadSquadFormation loads squad units into the 3x3 grid display

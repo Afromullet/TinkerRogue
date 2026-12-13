@@ -5,8 +5,8 @@ import (
 	"math"
 	"sort"
 
-	"game_main/core/common"
 	"game_main/campaign/overworld/core"
+	"game_main/core/common"
 
 	"github.com/bytearena/ecs"
 )

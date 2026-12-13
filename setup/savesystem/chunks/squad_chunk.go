@@ -34,11 +34,6 @@ type savedSquadChunkData struct {
 type savedSquad struct {
 	EntityID           ecs.EntityID       `json:"entityID"`
 	Name               string             `json:"name"`
-	Formation          int                `json:"formation"`
-	Morale             int                `json:"morale"`
-	SquadLevel         int                `json:"squadLevel"`
-	TurnCount          int                `json:"turnCount"`
-	MaxUnits           int                `json:"maxUnits"`
 	IsDeployed         bool               `json:"isDeployed"`
 	GarrisonedAtNodeID ecs.EntityID       `json:"garrisonedAtNodeID"`
 	Position           savedPosition      `json:"position"`
@@ -122,10 +117,9 @@ type savedStatGrowth struct {
 	Weapon     string `json:"weapon"`
 }
 
-type savedLeader struct {
-	Leadership int `json:"leadership"`
-	Experience int `json:"experience"`
-}
+// savedLeader marks the squad leader. It is an (empty) object rather than a
+// bool so that saves written before LeaderData lost its fields still load.
+type savedLeader struct{}
 
 // --- Save ---
 
@@ -142,11 +136,6 @@ func (c *SquadChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 		ss := savedSquad{
 			EntityID:           entity.GetID(),
 			Name:               squadData.Name,
-			Formation:          int(squadData.Formation),
-			Morale:             squadData.Morale,
-			SquadLevel:         squadData.SquadLevel,
-			TurnCount:          squadData.TurnCount,
-			MaxUnits:           squadData.MaxUnits,
 			IsDeployed:         squadData.IsDeployed,
 			GarrisonedAtNodeID: squadData.GarrisonedAtNodeID,
 		}
@@ -247,10 +236,8 @@ func saveSquadMember(entity *ecs.Entity, entityID ecs.EntityID, em *common.Entit
 		}
 	}
 
-	if leaderData := common.GetComponentType[*squadcore.LeaderData](entity, squadcore.LeaderComponent); leaderData != nil {
-		sm.Leader = &savedLeader{
-			Leadership: leaderData.Leadership, Experience: leaderData.Experience,
-		}
+	if entity.HasComponent(squadcore.LeaderComponent) {
+		sm.Leader = &savedLeader{}
 	}
 
 	return sm
@@ -274,11 +261,6 @@ func (c *SquadChunk) Load(em *common.EntityManager, data json.RawMessage, idMap 
 			AddComponent(squadcore.SquadComponent, &squadcore.SquadData{
 				SquadID:            newSquadID,
 				Name:               ss.Name,
-				Formation:          squadcore.FormationType(ss.Formation),
-				Morale:             ss.Morale,
-				SquadLevel:         ss.SquadLevel,
-				TurnCount:          ss.TurnCount,
-				MaxUnits:           ss.MaxUnits,
 				IsDeployed:         ss.IsDeployed,
 				GarrisonedAtNodeID: ss.GarrisonedAtNodeID, // remapped later
 			})
@@ -372,9 +354,7 @@ func loadSquadMember(em *common.EntityManager, sm savedSquadMember, newSquadID e
 	}
 
 	if sm.Leader != nil {
-		entity.AddComponent(squadcore.LeaderComponent, &squadcore.LeaderData{
-			Leadership: sm.Leader.Leadership, Experience: sm.Leader.Experience,
-		})
+		entity.AddComponent(squadcore.LeaderComponent, &squadcore.LeaderData{})
 	}
 
 	idMap.Register(sm.EntityID, newUnitID)

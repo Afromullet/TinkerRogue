@@ -15,7 +15,7 @@ import (
 type GameModeChoice int
 
 const (
-	ModeNone            GameModeChoice = iota
+	ModeNone GameModeChoice = iota
 	ModeOverworld
 	ModeRoguelike
 	ModeLoadRoguelike

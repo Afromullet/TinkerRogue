@@ -36,7 +36,7 @@ func (gm *GameMap) TileAtIndex(i int) *Tile {
 }
 
 // Tiles returns the map's tile slice. Read-only by convention: callers may
-// mutate individual tiles (Blocked, IsRevealed) but must not grow, shrink, or
+// mutate individual tiles (Blocked, colour matrix) but must not grow, shrink, or
 // replace the slice. The returned slice is identity-stable so renderers can
 // detect map replacement by comparing backing arrays.
 func (gm *GameMap) Tiles() []*Tile {

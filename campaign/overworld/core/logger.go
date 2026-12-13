@@ -7,8 +7,7 @@ import (
 )
 
 // OverworldLogger receives overworld debug and warning messages. Mirrors the
-// nil-safe seam pattern of powercore.PowerLogger so a GUI event sink can be
-// injected later via SetLogger.
+// nil-safe seam pattern of powercore.PowerLogger.
 type OverworldLogger interface {
 	Debugf(format string, args ...any) // trace output, only shown when config.DEBUG_MODE
 	Warnf(format string, args ...any)  // data problems, always shown
@@ -29,9 +28,6 @@ func (consoleLogger) Warnf(format string, args ...any) {
 }
 
 var logger OverworldLogger = consoleLogger{}
-
-// SetLogger replaces the overworld log sink (e.g. to route into a GUI log).
-func SetLogger(l OverworldLogger) { logger = l }
 
 // Debugf routes a trace message through the installed overworld logger. Nil-safe.
 func Debugf(format string, args ...any) {

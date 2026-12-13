@@ -293,7 +293,6 @@ All camera bindings use `TriggerJustReleased` — the camera moves when you rele
 | Key / Input | Action | Description |
 |-------------|--------|-------------|
 | `ESC` | `ActionCancel` | Cancel / close purchase panel |
-| `Ctrl+Z` | `ActionUndo` | Undo last purchase |
 | `Ctrl+Y` | `ActionRedo` | Redo purchase |
 
 ---

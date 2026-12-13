@@ -177,7 +177,6 @@ type DeadshotState struct {
 	Ready bool
 }
 
-
 // ECS component variables
 var (
 	PerkSlotComponent       *ecs.Component

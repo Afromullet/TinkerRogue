@@ -57,7 +57,6 @@ func getOverworldTextArea(panels *framework.PanelRegistry, panelType framework.P
 func init() {
 	// Register debug sub-menu (End Turn, Toggle Influence)
 	framework.RegisterPanel(OverworldPanelDebugMenu, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			om := mode.(*OverworldMode)
 
@@ -81,7 +80,6 @@ func init() {
 
 	// Register node sub-menu (Place Nodes, Garrison, Recruit)
 	framework.RegisterPanel(OverworldPanelNodeMenu, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			om := mode.(*OverworldMode)
 
@@ -105,7 +103,6 @@ func init() {
 
 	// Register tick controls panel (main button bar)
 	framework.RegisterPanel(OverworldPanelTickControls, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			om := mode.(*OverworldMode)
 			layout := om.Layout
@@ -144,7 +141,6 @@ func init() {
 			})
 
 			result.Container = buttonContainer
-			result.Custom["tickControls"] = buttonContainer
 
 			return nil
 		},
@@ -152,12 +148,10 @@ func init() {
 
 	// Register player resources panel (top-left, shows Gold/Iron/Wood/Stone)
 	framework.RegisterPanel(OverworldPanelResources, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			om := mode.(*OverworldMode)
 
 			typedResult := om.PanelBuilders.BuildTypedPanel(builders.TypedPanelConfig{
-				Type:       builders.PanelTypeDetail,
 				SpecName:   "player_resources",
 				DetailText: "Resources: ---",
 			})
@@ -171,12 +165,10 @@ func init() {
 
 	// Register threat info panel (shows selected threat details)
 	framework.RegisterPanel(OverworldPanelThreatInfo, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			om := mode.(*OverworldMode)
 
 			typedResult := om.PanelBuilders.BuildTypedPanel(builders.TypedPanelConfig{
-				Type:       builders.PanelTypeDetail,
 				SpecName:   "threat_info",
 				DetailText: "Select a threat to view details",
 			})
@@ -190,12 +182,10 @@ func init() {
 
 	// Register tick status panel (current tick, tick rate, pause state)
 	framework.RegisterPanel(OverworldPanelTickStatus, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			om := mode.(*OverworldMode)
 
 			typedResult := om.PanelBuilders.BuildTypedPanel(builders.TypedPanelConfig{
-				Type:       builders.PanelTypeDetail,
 				SpecName:   "tick_status",
 				DetailText: "Tick: 0 | Status: Paused",
 			})
@@ -209,12 +199,10 @@ func init() {
 
 	// Register event log panel (tick events, threat evolution, etc.)
 	framework.RegisterPanel(OverworldPanelEventLog, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			om := mode.(*OverworldMode)
 
 			typedResult := om.PanelBuilders.BuildTypedPanel(builders.TypedPanelConfig{
-				Type:       builders.PanelTypeDetail,
 				SpecName:   "event_log",
 				DetailText: "Overworld initialized",
 			})
@@ -228,12 +216,10 @@ func init() {
 
 	// Register threat statistics panel (total threats, average intensity)
 	framework.RegisterPanel(OverworldPanelThreatStats, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			om := mode.(*OverworldMode)
 
 			typedResult := om.PanelBuilders.BuildTypedPanel(builders.TypedPanelConfig{
-				Type:       builders.PanelTypeDetail,
 				SpecName:   "threat_stats",
 				DetailText: "Threats: 0 | Avg Intensity: 0.0",
 			})

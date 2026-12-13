@@ -33,14 +33,11 @@ func ReadGameConfig() error {
 		GameConfig.Combat.BaseCapacity,
 		GameConfig.Combat.MaxCapacity,
 		GameConfig.Combat.BaseMagicResist,
-		GameConfig.Combat.CritDamageBonus,
 		GameConfig.Display.TilePixels,
 		GameConfig.Display.ScaleFactor,
 		GameConfig.Display.RightPadding,
 		GameConfig.Display.ZoomSquares,
 		GameConfig.Display.StaticUIOffset,
-		GameConfig.Display.MapWidth,
-		GameConfig.Display.MapHeight,
 	)
 
 	log.Printf("[templates] gameconfig loaded")

@@ -1,12 +1,12 @@
 package guispells
 
 import (
+	"game_main/core/coords"
 	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/powers/spells"
 	"game_main/templates"
 	"game_main/visual/graphics"
 	"game_main/visual/vfx"
-	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
 )
@@ -78,15 +78,6 @@ func (h *SpellCastingHandler) CancelSpellMode() {
 	h.ClearOverlay()
 	h.deps.BattleState.InSpellMode = false
 	h.deps.BattleState.SelectedSpellID = ""
-}
-
-// GetAvailableSpells returns spells the selected squad can cast (checks mana).
-func (h *SpellCastingHandler) GetAvailableSpells() []*templates.SpellDefinition {
-	squadID := h.deps.BattleState.SelectedSquadID
-	if squadID == 0 {
-		return nil
-	}
-	return spells.GetCastableSpells(squadID, h.deps.ECSManager)
 }
 
 // GetAllSpells returns all spells in the selected squad's spellbook.
@@ -314,14 +305,6 @@ func (h *SpellCastingHandler) executeSpellOnTargets(targetSquadIDs []ecs.EntityI
 	// Clear spell mode
 	h.deps.BattleState.InSpellMode = false
 	h.deps.BattleState.SelectedSpellID = ""
-
-	// Invalidate caches for affected squads
-	for _, squadID := range result.AffectedSquadIDs {
-		h.deps.Queries.MarkSquadDirty(squadID)
-	}
-	for _, squadID := range result.SquadsDestroyed {
-		h.deps.Queries.InvalidateSquad(squadID)
-	}
 }
 
 // triggerSpellVX creates visual effects at the target location.

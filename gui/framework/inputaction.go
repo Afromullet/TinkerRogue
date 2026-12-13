@@ -12,30 +12,22 @@ const (
 	ActionConfirm // Enter - confirm selection, dismiss dialog
 	ActionDismiss // Space - dismiss summary, end turn in some contexts
 
-	// === Undo/Redo ===
-	ActionUndo // Ctrl+Z
-	ActionRedo // Ctrl+Y
-
 	// === Combat ===
-	ActionAttackMode       // A - toggle attack mode
-	ActionMoveMode         // M - toggle move mode
-	ActionSpellPanel       // S - toggle spell panel
-	ActionArtifactPanel    // D - toggle artifact panel
-	ActionInspectMode      // I - toggle inspect mode
-	ActionCycleSquad       // Tab - cycle through squads
-	ActionEndTurn          // Space - end current turn
-	ActionSelectTarget1    // 1 - select enemy target 1
-	ActionSelectTarget2    // 2 - select enemy target 2
-	ActionSelectTarget3    // 3 - select enemy target 3
-	ActionThreatToggle     // H - toggle threat heat map
-	ActionThreatCycleFact  // Shift+H - cycle threat faction
-	ActionHealthBarToggle  // Ctrl+H - toggle health bars
-	ActionLayerToggle      // L - toggle layer visualizer
-	ActionLayerCycleMode   // Shift+L - cycle layer mode
-	ActionUndoMove         // Ctrl+Z in combat context
-	ActionDebugKillAll     // Ctrl+K - kill all enemies (debug)
-	ActionAoERotateLeft    // 1 in AoE targeting
-	ActionAoERotateRight   // 2 in AoE targeting
+	ActionMoveMode        // M - toggle move mode
+	ActionSpellPanel      // S - toggle spell panel
+	ActionArtifactPanel   // D - toggle artifact panel
+	ActionInspectMode     // I - toggle inspect mode
+	ActionCycleSquad      // Tab - cycle through squads
+	ActionEndTurn         // Space - end current turn
+	ActionThreatToggle    // H - toggle threat heat map
+	ActionThreatCycleFact // Shift+H - cycle threat faction
+	ActionHealthBarToggle // Ctrl+H - toggle health bars
+	ActionLayerToggle     // L - toggle layer visualizer
+	ActionLayerCycleMode  // Shift+L - cycle layer mode
+	ActionUndoMove        // Ctrl+Z in combat context
+	ActionDebugKillAll    // Ctrl+K - kill all enemies (debug)
+	ActionAoERotateLeft   // 1 in AoE targeting
+	ActionAoERotateRight  // 2 in AoE targeting
 
 	// === Overworld ===
 	ActionNodePlacement    // N - enter node placement mode
@@ -63,10 +55,10 @@ const (
 	ActionTogglePerks          // K - toggle perks panel
 
 	// === Artifact Mode ===
-	ActionPrevSquad       // Left arrow
-	ActionNextSquad       // Right arrow
-	ActionTabInventory    // I - inventory tab
-	ActionTabEquipment    // E - equipment tab
+	ActionPrevSquad    // Left arrow
+	ActionNextSquad    // Right arrow
+	ActionTabInventory // I - inventory tab
+	ActionTabEquipment // E - equipment tab
 
 	// === Node Placement ===
 	ActionCycleNodeType   // Tab - cycle node types

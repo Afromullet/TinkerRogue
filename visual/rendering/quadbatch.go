@@ -72,8 +72,3 @@ func (qb *QuadBatch) Reset() {
 	qb.vertices = qb.vertices[:0]
 	qb.indices = qb.indices[:0]
 }
-
-// Count returns the number of quads in this batch.
-func (qb *QuadBatch) Count() int {
-	return len(qb.vertices) / 4
-}

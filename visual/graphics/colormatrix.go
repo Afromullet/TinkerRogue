@@ -18,7 +18,6 @@ func NewEmptyMatrix() ColorMatrix {
 // Common predefined color matrices.
 var (
 	GreenColorMatrix = ColorMatrix{G: 1, A: 1}
-	RedColorMatrix   = ColorMatrix{R: 1, A: 1}
 )
 
 // IsTransparent reports whether the matrix has all four channels at zero.
@@ -34,22 +33,10 @@ func CreateRedGradient(opacity float32) ColorMatrix {
 	return ColorMatrix{R: 1, A: opacity}
 }
 
-// CreateBlueGradient creates a blue ColorMatrix with specified opacity
-// Used for expected damage visualization
-func CreateBlueGradient(opacity float32) ColorMatrix {
-	return ColorMatrix{B: 1, A: opacity}
-}
-
 // CreateGreenGradient creates a green ColorMatrix with specified opacity
 // Used for allied unit visualization
 func CreateGreenGradient(opacity float32) ColorMatrix {
 	return ColorMatrix{G: 1, A: opacity}
-}
-
-// CreateMagentaGradient creates a magenta/purple ColorMatrix with specified opacity
-// Used for tiles with both ally and enemy units
-func CreateMagentaGradient(opacity float32) ColorMatrix {
-	return ColorMatrix{R: 1, B: 1, A: opacity}
 }
 
 // CreateYellowGradient creates a yellow ColorMatrix with specified opacity

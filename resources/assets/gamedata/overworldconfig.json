@@ -27,10 +27,6 @@
     "expansionThreatSpawnChance": 20,
     "fortifyThreatSpawnChance": 30
   },
-  "mapDimensions": {
-    "defaultMapWidth": 100,
-    "defaultMapHeight": 80
-  },
   "factionScoring": {
     "expansion": {
       "strongBonus": 5.0,

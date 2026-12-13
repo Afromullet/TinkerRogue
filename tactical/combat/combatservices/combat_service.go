@@ -7,11 +7,9 @@ import (
 	"game_main/tactical/combat/battlelog"
 	"game_main/tactical/combat/combatcore"
 	"game_main/tactical/combat/combatstate"
-	"game_main/tactical/combat/combattypes"
 	"game_main/tactical/powers/artifacts"
 	"game_main/tactical/powers/effects"
 	"game_main/tactical/powers/perks"
-	"game_main/tactical/powers/powercore"
 	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
@@ -19,7 +17,7 @@ import (
 
 // CombatService owns the combat system fields, GUI callbacks, AI/threat
 // injection, and lifecycle methods. Power-pipeline wiring and per-battle
-// artifact/perk state are owned by Powers (*PowerOrchestrator); flee/victory
+// artifact/perk state are owned by Powers (*PowerOrchestrator); victory
 // state lives on exit (*CombatExitController).
 type CombatService struct {
 	EntityManager   *common.EntityManager
@@ -45,13 +43,8 @@ type CombatService struct {
 	// callbacks installed after WirePipeline still fire.
 	guiHooks *GUIHooks
 
-	// Exit state — flee flag + cached victory result + CheckVictoryCondition.
+	// Exit state — cached victory result + CheckVictoryCondition.
 	exit *CombatExitController
-
-	// Shared PowerLogger used by service teardown logging, abilities, gear,
-	// artifacts, and perks. Stored here as a convenience; identical to
-	// cs.Powers.Logger().
-	logger powercore.PowerLogger
 }
 
 // NewCombatService creates a fully wired combat service. Pipeline subscribers
@@ -93,16 +86,6 @@ func NewCombatService(manager *common.EntityManager) *CombatService {
 // Power System Dispatch (Artifacts → Perks)
 // ========================================
 
-// SetOnAttackCompleteGUI sets the GUI callback for attack-complete events.
-func (cs *CombatService) SetOnAttackCompleteGUI(fn func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult)) {
-	cs.guiHooks.OnAttackComplete = fn
-}
-
-// SetOnMoveCompleteGUI sets the GUI callback for move-complete events.
-func (cs *CombatService) SetOnMoveCompleteGUI(fn func(squadID ecs.EntityID)) {
-	cs.guiHooks.OnMoveComplete = fn
-}
-
 // SetOnTurnEndGUI sets the GUI callback for turn-end events.
 func (cs *CombatService) SetOnTurnEndGUI(fn func(round int)) {
 	cs.guiHooks.OnTurnEnd = fn
@@ -140,18 +123,6 @@ func (cs *CombatService) GetAliveSquadsInFaction(factionID ecs.EntityID) []ecs.E
 	return combatstate.GetActiveSquadsForFaction(factionID, cs.EntityManager)
 }
 
-// Exit returns the CombatExitController, which owns flee/victory state and the
-// CheckVictoryCondition computation. Most callers should use the delegating
-// methods below; new code can use cs.Exit() directly.
-func (cs *CombatService) Exit() *CombatExitController { return cs.exit }
-
-// MarkFleeRequested delegates to the exit controller. Kept on CombatService
-// for caller compatibility.
-func (cs *CombatService) MarkFleeRequested() { cs.exit.MarkFleeRequested() }
-
-// IsFleeRequested delegates to the exit controller.
-func (cs *CombatService) IsFleeRequested() bool { return cs.exit.IsFleeRequested() }
-
 // CacheVictoryResult delegates to the exit controller.
 func (cs *CombatService) CacheVictoryResult(result *VictoryCheckResult) {
 	cs.exit.CacheVictoryResult(result)
@@ -176,24 +147,8 @@ func (cs *CombatService) GetThreatEvaluator(factionID ecs.EntityID) ThreatLayerE
 // GetThreatProvider delegates to the AICoordinator.
 func (cs *CombatService) GetThreatProvider() ThreatProvider { return cs.AI.ThreatProvider() }
 
-// SetThreatProvider delegates to the AICoordinator. Prefer cs.AI.Install(...)
-// for new code; this setter is kept for callers that swap providers ad-hoc.
-func (cs *CombatService) SetThreatProvider(tp ThreatProvider) { cs.AI.SetThreatProvider(tp) }
-
-// SetThreatEvaluatorFactory delegates to the AICoordinator.
-func (cs *CombatService) SetThreatEvaluatorFactory(fn func(factionID ecs.EntityID) ThreatLayerEvaluator) {
-	cs.AI.SetThreatEvaluatorFactory(fn)
-}
-
-// UpdateThreatLayers delegates to the AICoordinator.
-func (cs *CombatService) UpdateThreatLayers() { cs.AI.UpdateThreatLayers() }
-
 // GetAIController delegates to the AICoordinator.
 func (cs *CombatService) GetAIController() AITurnController { return cs.AI.Controller() }
-
-// SetAIController delegates to the AICoordinator. Prefer cs.AI.Install(...) for
-// new code.
-func (cs *CombatService) SetAIController(ctrl AITurnController) { cs.AI.SetController(ctrl) }
 
 // ================================
 // Combat Lifecycle Methods
@@ -206,7 +161,7 @@ func (cs *CombatService) SetAIController(ctrl AITurnController) { cs.AI.SetContr
 // faction entities are disposed.
 // Satisfies combatlifecycle.CombatTeardown via structural typing.
 func (cs *CombatService) TeardownCombat(enemySquadIDs []ecs.EntityID) {
-	cs.logger.Log("service", 0, "=== Combat Teardown Starting ===")
+	cs.Powers.Logger().Log("service", 0, "=== Combat Teardown Starting ===")
 
 	// Remove all active effects from player units before leaving combat
 	cs.cleanupEffects()
@@ -246,7 +201,7 @@ func (cs *CombatService) TeardownCombat(enemySquadIDs []ecs.EntityID) {
 	// and resets itself in CombatMode.Exit.
 	cs.AI.Reset()
 
-	cs.logger.Log("service", 0, "=== Combat Teardown Complete ===")
+	cs.Powers.Logger().Log("service", 0, "=== Combat Teardown Complete ===")
 }
 
 // cleanupEffects removes all active effects from player squad units only.
@@ -274,7 +229,7 @@ func (cs *CombatService) cleanupEffects() {
 		}
 	}
 	if cleaned > 0 {
-		cs.logger.Log("service", 0, fmt.Sprintf("Cleaned up effects from %d units", cleaned))
+		cs.Powers.Logger().Log("service", 0, fmt.Sprintf("Cleaned up effects from %d units", cleaned))
 	}
 }
 
@@ -326,7 +281,7 @@ func (cs *CombatService) disposeMatching(tag ecs.Tag, label string, predicate fu
 		}
 		count++
 	}
-	cs.logger.Log("service", 0, fmt.Sprintf("Disposed %d %s", count, label))
+	cs.Powers.Logger().Log("service", 0, fmt.Sprintf("Disposed %d %s", count, label))
 }
 
 // disposeEnemySquads disposes all tracked enemy squads by ID list (rather than
@@ -338,5 +293,5 @@ func (cs *CombatService) disposeEnemySquads(enemySquadIDs []ecs.EntityID) {
 			cs.EntityManager.CleanDisposeEntity(entity, pos)
 		}
 	}
-	cs.logger.Log("service", 0, fmt.Sprintf("Disposed %d enemy squads", len(enemySquadIDs)))
+	cs.Powers.Logger().Log("service", 0, fmt.Sprintf("Disposed %d enemy squads", len(enemySquadIDs)))
 }

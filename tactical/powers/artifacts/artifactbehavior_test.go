@@ -33,7 +33,6 @@ func TestBaseBehavior_NoOps(t *testing.T) {
 	// These should not panic
 	b.OnPostReset(nil, 0, nil)
 	b.OnAttackComplete(nil, 0, 0, nil)
-	b.OnTurnEnd(nil, 0)
 
 	if b.IsPlayerActivated() {
 		t.Error("BaseBehavior should not be player-activated")

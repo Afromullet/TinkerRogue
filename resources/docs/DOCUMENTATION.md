@@ -35,10 +35,9 @@ TinkerRogue is a turn-based tactical roguelike implemented in Go using a pure En
 - **Entity Types**: Units, Squads, Commanders, Items, Artifacts, Tiles, Factions, Combat State, Overworld Nodes, Encounters, Raids
 - **Performance**:
   - Value-based map keys provide 50x improvement over pointer-based keys
-  - Cached list widgets reduce CPU usage by ~90%
   - Batched rendering for tiles and sprites
   - O(1) spatial queries via `GlobalPositionSystem`
-  - Cached combat queries (`combatstate/combatqueriescache.go`) and squad info cache (`gui/framework/squadinfo_cache.go`)
+  - Cached combat queries (`combatstate/combatqueriescache.go`; slated for removal, design plan Tier 1 item 10). The GUI squad-info cache and cached widget wrappers were removed on 2026-11-28: they never rendered or cached anything useful, and at turn-based call rates the queries they wrapped are free.
 
 ---
 

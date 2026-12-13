@@ -129,4 +129,3 @@ func TestAddPoints(t *testing.T) {
 		t.Errorf("expected unchanged after non-positive adds, got arcana=%d skill=%d", data.ArcanaPoints, data.SkillPoints)
 	}
 }
-

@@ -30,19 +30,21 @@ var (
 
 	RenderableComponent *ecs.Component
 	RenderablesTag      ecs.Tag
+
+	// PlayerTag matches the player entity (PlayerComponent + PositionComponent).
+	// Built by setup/gamesetup.InitializeECS.
+	PlayerTag ecs.Tag
 )
 
 // EntityManager wraps the ECS library's manager and provides centralized entity and tag management.
 type EntityManager struct {
-	World     *ecs.Manager
-	WorldTags map[string]ecs.Tag
+	World *ecs.Manager
 }
 
-// NewEntityManager creates an EntityManager with an empty ECS world and tag map.
+// NewEntityManager creates an EntityManager with an empty ECS world.
 func NewEntityManager() *EntityManager {
 	return &EntityManager{
-		World:     ecs.NewManager(),
-		WorldTags: make(map[string]ecs.Tag),
+		World: ecs.NewManager(),
 	}
 }
 
@@ -306,7 +308,7 @@ func RegisterSubsystem(registrar func(*EntityManager)) {
 }
 
 // InitializeSubsystems calls all registered subsystem initialization functions.
-// Call this after creating the EntityManager and setting World/WorldTags.
+// Call this after creating the EntityManager and setting World.
 //
 // This executes subsystem registrations in the order they were registered via init().
 func InitializeSubsystems(em *EntityManager) {

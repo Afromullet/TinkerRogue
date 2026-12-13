@@ -20,16 +20,14 @@ type VictoryCheckResult struct {
 	RoundsCompleted  int
 }
 
-// CombatExitController owns the per-battle exit state — whether the player
-// requested to flee, and the cached victory result populated by the turn flow
-// when combat ends. Separating these from CombatService keeps the service
+// CombatExitController owns the per-battle exit state: the cached victory
+// result populated by the turn flow when combat ends. Separating these from CombatService keeps the service
 // focused on system ownership and lifecycle.
 type CombatExitController struct {
 	entityManager *common.EntityManager
 	turnManager   *combatcore.TurnManager
 	combatCache   *combatstate.CombatQueryCache
 
-	fleeRequested       bool
 	cachedVictoryResult *VictoryCheckResult
 }
 
@@ -45,23 +43,13 @@ func NewCombatExitController(em *common.EntityManager, tm *combatcore.TurnManage
 	}
 }
 
-// MarkFleeRequested records that the player chose to flee.
-func (ec *CombatExitController) MarkFleeRequested() {
-	ec.fleeRequested = true
-}
-
-// IsFleeRequested reports whether the player requested to flee.
-func (ec *CombatExitController) IsFleeRequested() bool {
-	return ec.fleeRequested
-}
-
-// CacheVictoryResult stores the victory/flee outcome so the mode exit can
+// CacheVictoryResult stores the victory outcome so the mode exit can
 // consume it without re-running CheckVictoryCondition.
 func (ec *CombatExitController) CacheVictoryResult(result *VictoryCheckResult) {
 	ec.cachedVictoryResult = result
 }
 
-// GetExitResult returns the cached victory/flee outcome, falling back to a fresh
+// GetExitResult returns the cached victory outcome, falling back to a fresh
 // CheckVictoryCondition if nothing was cached (e.g., abnormal exits).
 func (ec *CombatExitController) GetExitResult() *VictoryCheckResult {
 	if ec.cachedVictoryResult != nil {
@@ -70,10 +58,9 @@ func (ec *CombatExitController) GetExitResult() *VictoryCheckResult {
 	return ec.CheckVictoryCondition()
 }
 
-// ClearExitState resets the flee flag and cached victory result. Called after
-// the mode exit has consumed them, so the next combat starts clean.
+// ClearExitState resets the cached victory result. Called after the mode exit
+// has consumed it, so the next combat starts clean.
 func (ec *CombatExitController) ClearExitState() {
-	ec.fleeRequested = false
 	ec.cachedVictoryResult = nil
 }
 

@@ -3,10 +3,10 @@ package squadcore
 import (
 	"fmt"
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/tactical/squads/unitdefs"
 	"game_main/templates"
 	testfx "game_main/testing"
-	"game_main/core/coords"
 	"testing"
 
 	"github.com/bytearena/ecs"
@@ -82,11 +82,8 @@ func CreateHighCapacitySquad(manager *common.EntityManager, squadName string, ca
 	squadID := squadEntity.GetID()
 
 	squadEntity.AddComponent(SquadComponent, &SquadData{
-		SquadID:   squadID,
-		Name:      squadName,
-		Morale:    100,
-		TurnCount: 0,
-		MaxUnits:  9,
+		SquadID: squadID,
+		Name:    squadName,
 	})
 
 	squadEntity.AddComponent(common.PositionComponent, &coords.LogicalPosition{})

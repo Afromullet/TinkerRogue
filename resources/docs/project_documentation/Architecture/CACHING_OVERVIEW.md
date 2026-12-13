@@ -2,6 +2,8 @@
 
 **Last Updated:** 2026-04-22
 
+> **Stale sections (2026-11-28).** `SquadInfoCache` (section 2.1), `CachedListWrapper` and `CachedTextAreaWrapper` (sections 6.1, 6.2) and `CachedBackground` were deleted: the widget wrappers never rendered (the raw widget was what reached the container) and the squad info cache saved a handful of component lookups per refresh at the cost of a manual-invalidation obligation shared by every mode. `CombatQueryCache` is next (design plan Tier 1 item 10). Design plan rule 1: a cache needs one owner and one invalidation point, and must not be shared through a context struct.
+
 This document provides a comprehensive overview of all caching mechanisms used throughout the TinkerRogue codebase. Caching is critical for performance in this ECS-based roguelike, reducing O(n) queries to O(1) or O(k) lookups where k is the number of matching entities.
 
 ---

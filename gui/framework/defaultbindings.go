@@ -8,26 +8,15 @@ func CommonBindings() *ActionMap {
 		Bind(ebiten.KeyEscape, ActionCancel)
 }
 
-// DefaultUndoRedoBindings returns standard Ctrl+Z / Ctrl+Y bindings.
-func DefaultUndoRedoBindings() *ActionMap {
-	return NewActionMap("undo_redo").
-		BindMod(ebiten.KeyZ, ModCtrl, ActionUndo).
-		BindMod(ebiten.KeyY, ModCtrl, ActionRedo)
-}
-
 // DefaultCombatBindings returns all combat mode key bindings.
 func DefaultCombatBindings() *ActionMap {
 	return NewActionMap("combat").
-		Bind(ebiten.KeyA, ActionAttackMode).
 		Bind(ebiten.KeyM, ActionMoveMode).
 		Bind(ebiten.KeyS, ActionSpellPanel).
 		Bind(ebiten.KeyD, ActionArtifactPanel).
 		Bind(ebiten.KeyI, ActionInspectMode).
 		Bind(ebiten.KeyTab, ActionCycleSquad).
 		Bind(ebiten.KeySpace, ActionEndTurn).
-		Bind(ebiten.Key1, ActionSelectTarget1).
-		Bind(ebiten.Key2, ActionSelectTarget2).
-		Bind(ebiten.Key3, ActionSelectTarget3).
 		Bind(ebiten.KeyH, ActionThreatToggle).
 		BindMod(ebiten.KeyH, ModShift, ActionThreatCycleFact).
 		BindMod(ebiten.KeyH, ModCtrl, ActionHealthBarToggle).
@@ -71,13 +60,6 @@ func DefaultSquadEditorBindings() *ActionMap {
 		Bind(ebiten.KeyK, ActionTogglePerks).
 		BindMouse(ebiten.MouseButtonRight, ActionRemoveUnit).
 		BindMouseMod(ebiten.MouseButtonLeft, ModShift, ActionViewUnit)
-}
-
-// DefaultSquadDeploymentBindings returns squad deployment mode key bindings.
-func DefaultSquadDeploymentBindings() *ActionMap {
-	return NewActionMap("squad_deployment").
-		Bind(ebiten.KeyEscape, ActionCancel).
-		BindMouse(ebiten.MouseButtonLeft, ActionMouseClick)
 }
 
 // DefaultProgressionBindings returns progression library mode key bindings.
@@ -141,10 +123,7 @@ func DefaultRaidSummaryBindings() *ActionMap {
 
 // DefaultUnitPurchaseBindings returns unit purchase mode key bindings.
 func DefaultUnitPurchaseBindings() *ActionMap {
-	return MergeActionMaps("unit_purchase",
-		CommonBindings(),
-		DefaultUndoRedoBindings(),
-	)
+	return MergeActionMaps("unit_purchase", CommonBindings())
 }
 
 // DefaultCombatAnimationBindings returns combat animation mode key bindings.

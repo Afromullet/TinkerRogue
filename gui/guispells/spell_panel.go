@@ -2,7 +2,6 @@ package guispells
 
 import (
 	"fmt"
-	"game_main/gui/framework"
 	"game_main/gui/widgets"
 	"game_main/templates"
 
@@ -12,7 +11,6 @@ import (
 // SpellPanelDeps holds injected dependencies for the spell panel controller.
 type SpellPanelDeps struct {
 	Handler      *SpellCastingHandler
-	BattleState  *framework.TacticalState
 	ShowSubmenu  func() // injected from CombatMode's subMenus.Show("spell")
 	CloseSubmenu func() // injected from CombatMode's subMenus.CloseAll()
 }
@@ -38,7 +36,7 @@ func NewSpellPanelController(deps *SpellPanelDeps) *SpellPanelController {
 }
 
 // SetWidgets stores widget references after panel construction.
-func (sp *SpellPanelController) SetWidgets(list *widgets.CachedListWrapper, detail *widgets.CachedTextAreaWrapper, mana *widget.Text, cast *widget.Button) {
+func (sp *SpellPanelController) SetWidgets(list *widget.List, detail *widget.TextArea, mana *widget.Text, cast *widget.Button) {
 	sp.List = list
 	sp.Detail = detail
 	sp.StatusLabel = mana

@@ -52,7 +52,6 @@ func FindPlayerNodesNearFaction(manager *common.EntityManager, factionTerritoryT
 	}
 
 	found := make([]ecs.EntityID, 0)
-	seen := make(map[ecs.EntityID]bool)
 
 	for _, result := range core.OverworldNodeView.Get() {
 		entity := result.Entity
@@ -67,15 +66,11 @@ func FindPlayerNodesNearFaction(manager *common.EntityManager, factionTerritoryT
 		}
 
 		nodeID := entity.GetID()
-		if seen[nodeID] {
-			continue
-		}
 
 		// Check if any cardinal neighbor is a faction tile
 		for _, adj := range core.GetCardinalNeighbors(*pos) {
 			if factionTileSet[adj] {
 				found = append(found, nodeID)
-				seen[nodeID] = true
 				break
 			}
 		}

@@ -16,7 +16,6 @@ const (
 
 func init() {
 	framework.RegisterPanel(UnitViewPanelDetail, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			uvm := mode.(*UnitViewMode)
 			layout := uvm.Layout
@@ -24,7 +23,7 @@ func init() {
 			panelWidth := int(float64(layout.ScreenWidth) * specs.PanelWidthWide)
 			panelHeight := int(float64(layout.ScreenHeight) * specs.PanelHeightTall)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:  panelWidth,
 				MinHeight: panelHeight,
 				Layout: widget.NewRowLayout(

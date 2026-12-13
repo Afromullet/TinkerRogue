@@ -7,7 +7,6 @@ import (
 	"game_main/campaign/overworld/ids"
 	"game_main/core/common"
 	"game_main/core/coords"
-	"game_main/templates"
 
 	"github.com/bytearena/ecs"
 )
@@ -57,15 +56,12 @@ func CreateNode(manager *common.EntityManager, params CreateNodeParams) (ecs.Ent
 
 	// Add influence component
 	radius := nodeDef.BaseRadius
-	magnitude := templates.InfluenceConfigTemplate.DefaultPlayerNodeMagnitude
 	if nodeDef.Category == core.NodeCategoryThreat {
 		radius += params.InitialIntensity
-		magnitude = core.CalculateBaseMagnitude(params.InitialIntensity)
 	}
 
 	entity.AddComponent(core.InfluenceComponent, &core.InfluenceData{
-		Radius:        radius,
-		BaseMagnitude: magnitude,
+		Radius: radius,
 	})
 
 	return entity.GetID(), nil

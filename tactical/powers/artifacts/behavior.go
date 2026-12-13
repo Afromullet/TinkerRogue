@@ -56,7 +56,6 @@ type ArtifactBehavior interface {
 	ChargeType() ChargeType
 	OnPostReset(ctx *BehaviorContext, factionID ecs.EntityID, squadIDs []ecs.EntityID)
 	OnAttackComplete(ctx *BehaviorContext, attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult)
-	OnTurnEnd(ctx *BehaviorContext, round int)
 	IsPlayerActivated() bool
 	Activate(ctx *BehaviorContext, targetSquadID ecs.EntityID) error
 }
@@ -70,8 +69,7 @@ func (BaseBehavior) ChargeType() ChargeType                                     
 func (BaseBehavior) OnPostReset(*BehaviorContext, ecs.EntityID, []ecs.EntityID) {}
 func (BaseBehavior) OnAttackComplete(*BehaviorContext, ecs.EntityID, ecs.EntityID, *combattypes.CombatResult) {
 }
-func (BaseBehavior) OnTurnEnd(*BehaviorContext, int) {}
-func (BaseBehavior) IsPlayerActivated() bool         { return false }
+func (BaseBehavior) IsPlayerActivated() bool { return false }
 func (BaseBehavior) Activate(*BehaviorContext, ecs.EntityID) error {
 	return fmt.Errorf("not player-activated")
 }

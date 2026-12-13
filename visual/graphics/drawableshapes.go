@@ -5,16 +5,6 @@ import (
 	"game_main/core/coords"
 )
 
-// ShapeSize determines the scale of shape dimensions.
-// Only SmallShape is currently used by any call site; the type is preserved
-// for future expansion (Medium/Large quality tiers were removed pending a
-// concrete need).
-type ShapeSize int
-
-const (
-	SmallShape ShapeSize = iota
-)
-
 // ============================================================================
 // SHAPE DIRECTION SYSTEM (preserved from original)
 // ============================================================================
@@ -30,7 +20,6 @@ const (
 	LineDiagonalDownRight
 	LineDiagonalUpLeft
 	LineDiagonalDownLeft
-	NoDirection // Returned by BaseShape.GetDirection when Direction is nil.
 )
 
 // allDirections is an iteration order for rotation helpers. Internal to this
@@ -86,38 +75,38 @@ type ShapeConfig struct {
 // Returns a default 1x1 square if config is nil.
 func CreateShapeFromConfig(cfg *ShapeConfig) *BaseShape {
 	if cfg == nil {
-		return NewSquare(0, 0, SmallShape)
+		return newSquare(0, 0)
 	}
 
 	var s *BaseShape
 	switch cfg.Type {
 	case "Circle":
-		s = NewCircle(0, 0, SmallShape)
+		s = newCircle(0, 0)
 		if cfg.Size > 0 {
-			s.UpdateSize(cfg.Size)
+			s.updateSize(cfg.Size)
 		}
 	case "Square":
-		s = NewSquare(0, 0, SmallShape)
+		s = newSquare(0, 0)
 		if cfg.Size > 0 {
-			s.UpdateSize(cfg.Size)
+			s.updateSize(cfg.Size)
 		}
 	case "Rectangle":
-		s = NewRectangle(0, 0, SmallShape)
+		s = newRectangle(0, 0)
 		if cfg.Width > 0 && cfg.Height > 0 {
-			s.UpdateDimensions(cfg.Width, cfg.Height)
+			s.updateDimensions(cfg.Width, cfg.Height)
 		}
 	case "Line":
-		s = NewLine(0, 0, LineDown, SmallShape)
+		s = newLine(0, 0, LineDown)
 		if cfg.Length > 0 {
-			s.UpdateSize(cfg.Length)
+			s.updateSize(cfg.Length)
 		}
 	case "Cone":
-		s = NewCone(0, 0, LineDown, SmallShape)
+		s = newCone(0, 0, LineDown)
 		if cfg.Length > 0 {
-			s.UpdateSize(cfg.Length)
+			s.updateSize(cfg.Length)
 		}
 	default:
-		return NewSquare(0, 0, SmallShape)
+		return newSquare(0, 0)
 	}
 	return s
 }
@@ -135,13 +124,12 @@ const (
 )
 
 type BaseShape struct {
-	Position     coords.PixelPosition
-	Type         BasicShapeType
-	Size         int             // Primary dimension (radius, length, or width)
-	Width        int             // For rectangles only
-	Height       int             // For rectangles only
-	Direction    *ShapeDirection // nil for non-directional shapes
-	SizeCategory ShapeSize
+	Position  coords.PixelPosition
+	Type      BasicShapeType
+	Size      int             // Primary dimension (radius, length, or width)
+	Width     int             // For rectangles only
+	Height    int             // For rectangles only
+	Direction *ShapeDirection // nil for non-directional shapes
 }
 
 // ============================================================================
@@ -166,76 +154,64 @@ func (s *BaseShape) UpdatePosition(pixelX, pixelY int) {
 	s.Position = coords.PixelPosition{X: pixelX, Y: pixelY}
 }
 
-func (s *BaseShape) GetDirection() ShapeDirection {
-	if s.Direction != nil {
-		return *s.Direction
-	}
-	return NoDirection
-}
-
 // ============================================================================
-// FACTORY FUNCTIONS WITH INTEGRATED QUALITY
+// FACTORY FUNCTIONS
 // ============================================================================
 
-func NewCircle(pixelX, pixelY int, size ShapeSize) *BaseShape {
+func newCircle(pixelX, pixelY int) *BaseShape {
 	radius := common.RandomInt(3) // 0-2
 
 	return &BaseShape{
-		Position:     coords.PixelPosition{X: pixelX, Y: pixelY},
-		Type:         Circular,
-		Size:         radius,
-		SizeCategory: size,
+		Position: coords.PixelPosition{X: pixelX, Y: pixelY},
+		Type:     Circular,
+		Size:     radius,
 	}
 }
 
-func NewSquare(pixelX, pixelY int, shapeSize ShapeSize) *BaseShape {
+func newSquare(pixelX, pixelY int) *BaseShape {
 	size := common.RandomInt(2) + 1 // 1-2
 
 	return &BaseShape{
-		Position:     coords.PixelPosition{X: pixelX, Y: pixelY},
-		Type:         Rectangular,
-		Size:         size,
-		Width:        size, // Square: width = height = size
-		Height:       size,
-		SizeCategory: shapeSize,
+		Position: coords.PixelPosition{X: pixelX, Y: pixelY},
+		Type:     Rectangular,
+		Size:     size,
+		Width:    size, // Square: width = height = size
+		Height:   size,
 	}
 }
 
-func NewRectangle(pixelX, pixelY int, size ShapeSize) *BaseShape {
+func newRectangle(pixelX, pixelY int) *BaseShape {
 	width := common.RandomInt(5)  // 0-4
 	height := common.RandomInt(3) // 0-2
 
 	return &BaseShape{
-		Position:     coords.PixelPosition{X: pixelX, Y: pixelY},
-		Type:         Rectangular,
-		Size:         width, // Primary dimension
-		Width:        width,
-		Height:       height,
-		SizeCategory: size,
+		Position: coords.PixelPosition{X: pixelX, Y: pixelY},
+		Type:     Rectangular,
+		Size:     width, // Primary dimension
+		Width:    width,
+		Height:   height,
 	}
 }
 
-func NewLine(pixelX, pixelY int, direction ShapeDirection, size ShapeSize) *BaseShape {
+func newLine(pixelX, pixelY int, direction ShapeDirection) *BaseShape {
 	length := common.RandomInt(3) + 1 // 1-3
 
 	return &BaseShape{
-		Position:     coords.PixelPosition{X: pixelX, Y: pixelY},
-		Type:         Linear,
-		Size:         length,
-		Direction:    &direction,
-		SizeCategory: size,
+		Position:  coords.PixelPosition{X: pixelX, Y: pixelY},
+		Type:      Linear,
+		Size:      length,
+		Direction: &direction,
 	}
 }
 
-func NewCone(pixelX, pixelY int, direction ShapeDirection, size ShapeSize) *BaseShape {
+func newCone(pixelX, pixelY int, direction ShapeDirection) *BaseShape {
 	length := common.RandomInt(3) + 1 // 1-3
 
 	return &BaseShape{
-		Position:     coords.PixelPosition{X: pixelX, Y: pixelY},
-		Type:         Linear,
-		Size:         length,
-		Direction:    &direction,
-		SizeCategory: size,
+		Position:  coords.PixelPosition{X: pixelX, Y: pixelY},
+		Type:      Linear,
+		Size:      length,
+		Direction: &direction,
 	}
 }
 
@@ -243,7 +219,7 @@ func NewCone(pixelX, pixelY int, direction ShapeDirection, size ShapeSize) *Base
 // UPDATE METHODS (Replace ShapeUpdater pattern)
 // ============================================================================
 
-func (s *BaseShape) UpdateSize(newSize int) {
+func (s *BaseShape) updateSize(newSize int) {
 	s.Size = newSize
 	if s.Type == Rectangular && s.Width == s.Height {
 		// Square case - update both dimensions
@@ -252,17 +228,11 @@ func (s *BaseShape) UpdateSize(newSize int) {
 	}
 }
 
-func (s *BaseShape) UpdateDimensions(width, height int) {
+func (s *BaseShape) updateDimensions(width, height int) {
 	if s.Type == Rectangular {
 		s.Width = width
 		s.Height = height
 		s.Size = width // Primary dimension
-	}
-}
-
-func (s *BaseShape) Rotate() {
-	if s.Direction != nil {
-		*s.Direction = RotateRight(*s.Direction)
 	}
 }
 
@@ -308,7 +278,7 @@ func (s *BaseShape) calculateLine(centerX, centerY int) []int {
 	}
 
 	// Calculate line based on direction
-	deltaX, deltaY := DirectionToCoords(*s.Direction)
+	deltaX, deltaY := directionToCoords(*s.Direction)
 	for i := 0; i < length; i++ {
 		x := centerX + i*deltaX
 		y := centerY + i*deltaY
@@ -319,7 +289,7 @@ func (s *BaseShape) calculateLine(centerX, centerY int) []int {
 }
 
 // Helper function for direction to coordinates
-func DirectionToCoords(direction ShapeDirection) (int, int) {
+func directionToCoords(direction ShapeDirection) (int, int) {
 	switch direction {
 	case LineUp:
 		return 0, -1

@@ -39,7 +39,7 @@ func NewArtifactPanelController(deps *ArtifactPanelDeps) *ArtifactPanelControlle
 }
 
 // SetWidgets stores widget references after panel construction.
-func (ap *ArtifactPanelController) SetWidgets(list *widgets.CachedListWrapper, detail *widgets.CachedTextAreaWrapper, activate *widget.Button) {
+func (ap *ArtifactPanelController) SetWidgets(list *widget.List, detail *widget.TextArea, activate *widget.Button) {
 	ap.List = list
 	ap.Detail = detail
 	ap.ActionButton = activate

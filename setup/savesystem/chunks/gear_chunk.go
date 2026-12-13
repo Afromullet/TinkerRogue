@@ -55,9 +55,8 @@ func (c *GearChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 	chunkData := savedGearChunkData{}
 
 	// Find artifact inventory on the player entity
-	playerTag, ok := em.WorldTags["players"]
-	if ok {
-		results := em.World.Query(playerTag)
+	{
+		results := em.World.Query(common.PlayerTag)
 		if len(results) > 0 {
 			entity := results[0].Entity
 			if inv := common.GetComponentType[*artifacts.ArtifactInventoryData](entity, artifacts.ArtifactInventoryComponent); inv != nil {

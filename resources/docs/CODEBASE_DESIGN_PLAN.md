@@ -6,7 +6,34 @@ This document is the plan and its evidence in one file. Sections 1 to 7 are the 
 
 It replaces two earlier documents, both deleted on 2026-11-28: the full design review (4,368 lines; its synthesis sections 1 to 9 are superseded by Sections 1 to 7 here, and its evidence sections 10 to 20 are Appendix C unchanged), and an action plan (2026-11-08) that transcribed the review into about 170 equal-weight checkboxes with the instruction "work top to bottom"; its items are all here, re-ordered into tiers.
 
-**State of the tree when this was written.** HEAD is `8ab5495`. The only changes since the reviewed commit are documents, so every finding in the review still describes the current code. `go build ./...`, `go vet ./...` and `go test ./...` pass. Spot-checked on HEAD: `campaign/overworld/victory` is imported by nothing; `SquadDeploymentMode` is registered and never transitioned to; `HandleFlee` has no callers; 57 `Queries.ECSManager` reach-throughs in `gui/`; 56 references to `CombatQueryCache`; six gamedata files are still loaded by hand outside `templates`; the combat simulator has its own `RunBattle` loop and target picker; the turn sequence lives in `gui/guicombat/combat_turn_flow.go`; 91 files are not gofmt-clean; `staticcheck.conf` does not exist.
+**State of the tree (rechecked 2026-12-13).** HEAD is `5af54da`; Tier 1 items 1 and 2 are finished but sit uncommitted in the working tree (300 files, 17 deleted; see Section 0). On that tree `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass, `staticcheck ./...` reports nothing, `gofmt -l` prints nothing, and `deadcode -test ./...` reports only `campaign/overworld/victory` and `threat.CountHighIntensityThreats` (kept for Tier 1 item 14). Gone since the review: `SquadDeploymentMode`, `HandleFlee` and the flee path, `CommandHistory`, the GUI render caches and `SquadInfoCache`, `WorldTags`, the garrison tile generator, the fog-of-war and stairs leftovers. Still true, so the findings behind Tier 1 items 3 to 17 still describe the code: `campaign/overworld/victory` is imported by nothing; `Queries.ECSManager` reach-throughs remain in `gui/`; `CombatQueryCache` is still threaded through combat; six gamedata files are still loaded by hand outside `templates`; the combat simulator has its own `RunBattle` loop and `selectBestTarget`; the turn sequence lives in `gui/guicombat/combat_turn_flow.go`; `TacticalState.PostCombatReturnMode` still exists. Appendix C was written against `d99ffdd`: its line numbers, line counts and dead-code lists predate the item 2 deletions.
+
+---
+
+## 0. Progress log and open questions
+
+Work started 2026-11-28. Checkboxes in Section 3 are ticked as items finish; this log records what each session did and what it needs from you.
+
+### Questions for you
+
+Answer by editing the decision log in Section 2 (or just tell the next session). Nothing below blocks other work.
+
+All five questions from session 1 were answered in the interview of 2026-11-28 (see the decision log in Section 2). Summary of the answers and what followed:
+
+1. **D2** delete: `generator.go`, `terrain.go`, the room-size table, `FloorNode` size fields, the `roomSizes` config block and its validator are gone, along with `TopologicalSort`, `DagDepth` and `IsTooCloseChebyshev`, which only the generator used. `world/garrisongen` is now the floor DAG only (`dag.go`) plus `roomtypes`.
+2. **D3** delete: `HandleFlee`, the flee flag and accessors on the exit controller and service, `ExitFlee`, the overworld resolver's flee branch. `DetermineExitReason` takes only the victory flag.
+3. **D4** delete: `gui/framework/commandhistory.go`, `BaseMode.CommandHistory`, `ModeConfig.Commands/OnRefresh`, `ActionUndo`/`ActionRedo` and their bindings, the purchase mode's Undo/Redo buttons, the editor dialogs' Ctrl+Z text, and the `Undo` methods and undo-only captured state of the six editor/purchase commands. Commands now run through `squadcommands.Run` (validate + execute, no history). Combat move undo is untouched; `gui/framework` no longer imports `squadcommands`.
+4. **Commits:** one commit for everything. The repo-wide gofmt pass has therefore been run in the same working tree; `CLAUDE.md` no longer carries the warning.
+5. **Deprecations:** stay Tier 2; `staticcheck.conf` keeps the SA1019 exclusion.
+
+No questions are open.
+
+Defaults acted on without asking, because the review and the plan agreed: D5 (deployment mode deleted), D6 (attack mode removed), D10 (squad `Formation`/`Morale`/`SquadLevel`/`TurnCount`/`MaxUnits`, leader `Leadership`/`Experience`, `FormationType` and the formation parameter deleted; old saves still load because the extra JSON keys are ignored), D13 (fog-of-war and stairs leftovers deleted). Revert with `git checkout` if any of those was wrong.
+
+### Session log
+
+- **2026-11-28, session 1.** Tier 1 item 1 done except the gofmt pass (question 4). Tier 1 item 2 done except the three decision-gated deletions (questions 1 to 3). Net change in the working tree: 251 files, +1,184 / −5,723 lines, 14 files deleted, 2 added (`staticcheck.conf`, `setup/gamesetup/debug_artifacts.go`). Verification on the final tree: `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass; `staticcheck ./...` reports zero findings; `deadcode -test ./...` reports only `campaign/overworld/victory` (D1, rewired in item 14) and `world/garrisongen.NewGarrisonRaidGenerator` (D2). Documentation updated: `CLAUDE.md`, `.claude/agents/gui-architect.md`, `DOCUMENTATION.md`, `PROJECT_LAYOUT.md`, `PACKAGE_DEPENDENCIES.md`, stale-section banners on `GUI_DOCUMENTATION.md` and `CACHING_OVERVIEW.md`, `COMBAT_PIPELINES.md`. Save compatibility: every removed persistent field is simply an ignored JSON key on load; `RaidStatus` numbering and `savedLeader` were kept so old saves still load. Note for test runs on this Mac: `go test ./...` without `-p 1` intermittently crashes in Ebitengine's GLFW init when several test binaries start at once; serial runs are clean. Next: answer questions 1 to 5, commit, run the gofmt pass, then Tier 1 item 3 (confirm the traced bugs in a running game) and item 4.
+- **2026-11-28, session 2 (interview).** Decisions D2, D3, D4 answered and executed; commit policy and deprecation timing settled. Tier 1 items 1 and 2 are now complete. Final tree: 300 files changed against `8ab5495`, +1,360 / −7,355 lines, 17 files deleted. `go build ./...`, `go vet ./...`, `go test -p 1 ./...` pass; `staticcheck ./...` zero findings; `deadcode -test ./...` reports only `campaign/overworld/victory` and `threat.CountHighIntensityThreats` (both D1, rewired in Tier 1 item 14); `gofmt -l` prints nothing. Next: Tier 1 item 3 (confirm the traced bugs in a running game), then item 4.
 
 ---
 
@@ -39,9 +66,9 @@ Product decisions that determine whether code is deleted or finished. Defaults a
 | # | Question | Default used by this plan | Status |
 |---:|---|---|---|
 | D1 | Can the overworld be won or lost? | **Yes.** `resources/docs/notes/todo.md` says "Re-enable victory conditions in tickmanager.go. They are disabled for testing." The package is finished code that was switched off, not an abandoned feature. Wire it back in and fix its four latent bugs (§16). | Settled by evidence; confirm |
-| D2 | Are raids fought on generated floor maps? | **No.** Nothing in the notes or todo plans it; the raid design centers on room archetypes. Delete the tile generator, `terrain.go` and room-size data (about 985 lines). | Default; confirm |
-| D3 | Is fleeing a feature? | Your call. Both branches are S: add the trigger (the exit path exists), or remove `HandleFlee`, `ExitFlee` handling and raid retreat-on-flee. | Open |
-| D4 | Should the squad editor have undo? | **No** unless you miss it. The command wrappers exist only for this; delete them and the Ctrl+Z text. Either way, clear history on exit. | Default; confirm |
+| D2 | Are raids fought on generated floor maps? | **No.** Nothing in the notes or todo plans it; the raid design centers on room archetypes. Delete the tile generator, `terrain.go` and room-size data (about 985 lines). | **Decided: delete (2026-11-28).** Done. |
+| D3 | Is fleeing a feature? | **No.** Combat ends only in victory or defeat. (Leaving a raid from the floor map, `RaidRunner.Retreat`, is a different feature and stays.) | **Decided: delete (2026-11-28).** Done. |
+| D4 | Should the squad editor have undo? | **No.** Editor and unit-purchase undo deleted with `CommandHistory` and the Ctrl+Z text; this also removes bug R2. Combat move undo (`ActionUndoMove`, `MoveSquadCommand.Undo`) is a reachable, bound feature outside this question and stays; `SquadCommand` lost `Undo`, and the one undoable command implements `UndoableCommand`. | **Decided: delete (2026-11-28).** Done. |
 | D5 | Keep the squad deployment mode? | **Delete.** Never reachable; about 530 lines. | Default (review agrees) |
 | D6 | Is "attack mode" a real combat state? | **Remove** the flag, button and 1/2/3 target hotkeys. | Default (review agrees) |
 | D7 | Can healing save a unit that took lethal damage in the same exchange? | **No.** Resolve all damage of an attack, determine deaths once, then heal survivors only. One rule, easiest to explain in the UI, and it makes "did this unit die" a single computed fact (Tier 1 item 7). Today the code does both. | Default; confirm |
@@ -58,7 +85,11 @@ Product decisions that determine whether code is deleted or finished. Defaults a
 | D18 | Who are overworld events for? | Decide when the overworld GUI is next touched. Player: the GUI panel reads `EventLog`. Debug only: delete `EventLog`, keep the recorder. | Open |
 | D19 | Rewards to the squads that fought or the whole roster? | **The squads that fought.** Capture the deployed list at combat start. | Default (review agrees) |
 
-**Decision log.** Record each answer here as `D# — <answer> — <date>`.
+**Decision log.**
+- D2 — delete the garrison tile generator — 2026-11-28
+- D3 — delete the flee path — 2026-11-28
+- D4 — delete editor and purchase undo; keep combat move undo — 2026-11-28
+- Process — one commit for everything this session; deprecated Ebitengine APIs stay Tier 2 — 2026-11-28
 
 ---
 
@@ -68,38 +99,38 @@ Work in this order. Each item is one or a few changes and leaves the game playab
 
 ### 1. Tooling and guide, before anything is deleted (S)
 
-- Install `staticcheck` and `golang.org/x/tools/cmd/deadcode`; add `staticcheck.conf`. `CLAUDE.md` already tells you to run `staticcheck` and references the config file, but neither exists.
-- Correct `CLAUDE.md` (§3.13): documentation paths (`docs/project_documentation/…` is really `resources/docs/project_documentation/…`, and `ECS_BEST_PRACTICES.md` is under `Process/`); the three reference implementations that do not exist (`squads/`, `gear/Inventory.go`, `systems/positionsystem.go`); `GetEntitiesAtPosition` (the method is `GetAllEntityIDsAt`); the two rules the code does not follow ("templates loads all gamedata", "`LoadGameData` is the single `log.Fatalf` point"); and the pointer to `tech_debt_worth_doing.md`, which commit `8ab5495` deleted.
-- Do the one-off repo-wide `gofmt` pass as its own commit now, so every later diff is clean.
-- Update the `gui-architect` agent definition to match the code, or mark its two unenforced principles ("GUIQueries-only state access", "PanelRegistry + Descriptor construction") as aspirational (§3.13).
+- [x] Install `staticcheck` and `golang.org/x/tools/cmd/deadcode`; add `staticcheck.conf`. *Done 2026-11-28: both installed; `staticcheck.conf` excludes SA1019 for now (see Section 0, question 5)* `CLAUDE.md` already tells you to run `staticcheck` and references the config file, but neither exists.
+- [x] Correct `CLAUDE.md` (§3.13) *Done 2026-11-28.*: documentation paths (`docs/project_documentation/…` is really `resources/docs/project_documentation/…`, and `ECS_BEST_PRACTICES.md` is under `Process/`); the three reference implementations that do not exist (`squads/`, `gear/Inventory.go`, `systems/positionsystem.go`); `GetEntitiesAtPosition` (the method is `GetAllEntityIDsAt`); the two rules the code does not follow ("templates loads all gamedata", "`LoadGameData` is the single `log.Fatalf` point"); and the pointer to `tech_debt_worth_doing.md`, which commit `8ab5495` deleted.
+- [x] Do the one-off repo-wide `gofmt` pass as its own commit now, so every later diff is clean. *Done 2026-11-28: run across the repo after you chose a single commit for this session's work; the tree is gofmt-clean*
+- [x] Update the `gui-architect` agent definition *Done 2026-11-28.* to match the code, or mark its two unenforced principles ("GUIQueries-only state access", "PanelRegistry + Descriptor construction") as aspirational (§3.13).
 
 **Why first:** `deadcode` produces the deletion list for item 2 mechanically, and a formatted tree makes every later review readable.
 
 ### 2. Delete (M)
 
 Needs no decision:
-- The three GUI render caches (`CachedBackground`, `CachedListWrapper`, `CachedTextAreaWrapper`) and the background pre-cache calls (§17, G5).
-- The root `test_init.go` scratch file, a second `package main` compiled by `go build ./...` (§10).
-- The unused reorder-squads command, `reorder_squads_command.go` (§12).
-- The nine dead methods on `CombatService` and `AICoordinator` (§13).
-- The `WorldTags` string registry, after replacing its six reads (§10).
-- The 26 unused layout constants in `gui/specs` (§17).
-- The two orphaned gamedata files (`consumabledata.json`, `creaturemodifiers.json`) and the dead config keys (§11).
-- Write-only fields and unused functions from each package's "Dead code" list (§10 to §20).
-- Encounter history and the data that exists only to feed it; this also closes the one-entity-per-combat leak (§15, L11).
-- The dead declarative panel path, `StandardPanels`, `BuildTypedPanel` and the `BuildPanel` option layer; 0 of 48 panels use them (§17).
-- `SquadInfoCache`, shared by all modes and invalidated only by combat; narrow `GUIQueries` to view models (§17, §3.7).
-- The two `testing/bootstrap` functions imported by shipping code move into `gamesetup`; the package goes (§3.12).
+- [x] The three GUI render caches *Done 2026-11-28: the two widget wrappers and the background cache deleted; callers hold raw ebitenui widgets* (`CachedBackground`, `CachedListWrapper`, `CachedTextAreaWrapper`) and the background pre-cache calls (§17, G5).
+- [x] The root `test_init.go` scratch file *Done 2026-11-28.*, a second `package main` compiled by `go build ./...` (§10).
+- [x] The unused reorder-squads command *Done 2026-11-28.*, `reorder_squads_command.go` (§12).
+- [x] The nine dead methods on `CombatService` and `AICoordinator` *Done 2026-11-28: plus `UpdateThreatLayers`, `SetOnAttackCompleteGUI`, `SetOnMoveCompleteGUI`, which lost their last callers in the same pass* (§13).
+- [x] The `WorldTags` string registry *Done 2026-11-28: replaced the six reads with a typed `common.PlayerTag` and `raid.RaidStateTag`*, after replacing its six reads (§10).
+- [x] The 26 unused layout constants *Done 2026-11-28: plus `CenterWindow`, `GridLayoutArea`, `TileSize`* in `gui/specs` (§17).
+- [x] The two orphaned gamedata files *Done 2026-11-28: also `PlayerLimitsConfig.MaxSquads`, `MapDimensions`, `NumChambers`, `FactionMinSpacing`, `CritDamageBonus`/`DefaultMapWidth`/`DefaultMapHeight`/`AssetItemsDir` in `core/config`* (`consumabledata.json`, `creaturemodifiers.json`) and the dead config keys (§11).
+- [x] Write-only fields and unused functions from each package's "Dead code" list (§10 to §20). *Done 2026-11-28: all lists worked through. Kept with a reason: test-only helpers (`AddUnitToSquad`, `InitializeSquadData`, `IsSquadOverCapacity`, `GetOccupiedCells`, `GetAvailableUnits`, `CleanupRoundState`, `RemoveArtifactFromInventory`, `PendingEffectQueue.Has/Count`, savesystem `RemapStrict`), `GetAttackingUnits` (one GUI caller; G8, Tier 2), `BindHeld`/`TriggerHeld`/`ModAlt` (deliberate API), `RoomsAndCorridorsGenerator` (debug menu), `ShapeConfig.Radius` (set by the spell handler), `CombatTransitioner` (removing it creates an import cycle). `deadcode -test ./...` now reports only the D1 and D2 packages*
+- [x] Encounter history and the data that exists only to feed it; this also closes the one-entity-per-combat leak (§15, L11). *Done 2026-11-28: history, `CompletedEncounter`, `onHistory`, the sprite hide/restore path, `OverworldEncounterData.Name/IsDefeated`, `EncounterOutcome` reduced to `IsPlayerVictory`, `CombatSetup` loses `ThreatID/ThreatName/PlayerFactionID/EnemyFactionID`; `ExitCombat` disposes the encounter entity (L11 fixed). L10 (rollback on failed start) is still open, Tier 2*
+- [x] The dead declarative panel path *Done 2026-11-28: partially: `ContentEmpty/Text/Custom`, `SpecName/Position/Width/Height` and the unreachable branches are gone and `StandardPanels` is pruned to 2 entries, but `BuildTypedPanel` and those 2 specs stay because 8 live panels (the ones next to the six missing G1 panels) still use them; finish with the G1 fix*, `StandardPanels`, `BuildTypedPanel` and the `BuildPanel` option layer; 0 of 48 panels use them (§17).
+- [x] `SquadInfoCache`, shared by all modes *Done 2026-11-28: deleted with its `MarkSquadDirty` API; `GUIQueries` computes squad info on demand. The `ECSManager` reach-throughs remain (Tier 2)* and invalidated only by combat; narrow `GUIQueries` to view models (§17, §3.7).
+- [x] The two `testing/bootstrap` functions imported by shipping code move into `gamesetup`; the package goes (§3.12). *Done 2026-11-28: now `setup/gamesetup/debug_artifacts.go`, unexported; `setup → testing` import gone*
 
 Per Section 2:
-- Garrison tile generator, `terrain.go` and room-size data (D2, §11).
-- Flee path across GUI, lifecycle and raid, if D3 is no (D3, L6).
-- Squad editor undo wiring and the Ctrl+Z text, if D4 is no (D4, G7).
-- Squad deployment mode, its service, bindings and layout constants (D5, C26).
-- Attack mode flag, button and target hotkeys (D6).
-- Unread squad and leader fields, and the formation parameter (D10).
-- Fog-of-war and stairs leftovers (D13, W1).
-- Keep `campaign/overworld/victory` (D1); it is rewired in item 14. Inert faction mechanics (D11) wait for Tier 2.
+- [x] Garrison tile generator, `terrain.go` and room-size data (D2, §11). *Done 2026-11-28: generator, terrain, room-size table, config block and validator deleted; the floor DAG and `FloorScaling` config stay*
+- [x] Flee path across GUI, lifecycle and raid, if D3 is no (D3, L6). *Done 2026-11-28: deleted end to end; raid retreat from the floor map is unrelated and stays*
+- [x] Squad editor undo wiring and the Ctrl+Z text, if D4 is no (D4, G7). *Done 2026-11-28: editor and purchase undo deleted; combat move undo kept; `SquadCommand` split into `SquadCommand` + `UndoableCommand`*
+- [x] Squad deployment mode, its service, bindings and layout constants (D5, C26). *Done 2026-11-28.*
+- [x] Attack mode flag, button and target hotkeys (D6). *Done 2026-11-28.*
+- [x] Unread squad and leader fields, and the formation parameter (D10). *Done 2026-11-28: old saves still load (unknown JSON keys are ignored; `savedLeader` kept as an empty object)*
+- [x] Fog-of-war and stairs leftovers (D13, W1). *Done 2026-11-28: `Tile.IsRevealed`, `revealAll`, `STAIRS_DOWN`, `PlaceStairs`, `stairsFile`, `TileImageSet.StairsDown` and the map chunk field; `DrawMap` lost its parameter*
+- [x] Keep `campaign/overworld/victory` (D1); it is rewired in item 14. Inert faction mechanics (D11) wait for Tier 2. *Done 2026-11-28: kept as planned; it is the only reason `deadcode` still reports anything besides D2*
 
 Afterwards: update `DOCUMENTATION.md`, which advertises the deleted caches as performance features, and `PROJECT_LAYOUT.md`. Run `deadcode ./...` again and keep it at zero.
 
@@ -107,15 +138,19 @@ Afterwards: update `DOCUMENTATION.md`, which advertises the deleted caches as pe
 
 ### 3. Confirm the traced bugs in a running game (S)
 
+- [ ] Done.
+
 The review traced these in code only; nothing was executed. Confirm them against the tree after deletion:
-- Win an overworld fight and check whether the threat's intensity changes (L7).
-- Attack an NPC-garrisoned node twice (L8).
-- Open the overworld and node placement screens and check for the six missing panels (G1).
-- Open Unit Purchase and check whether the detail text is visible and scrolls (G5).
-- Lose a raid battle, and separately win one that lasts more than one turn; note where the game lands (L1, L5).
-- Save and load with equipped perks and unassigned roster units (S1, S2, S5).
+- [ ] Win an overworld fight and check whether the threat's intensity changes (L7).
+- [ ] Attack an NPC-garrisoned node twice (L8).
+- [ ] Open the overworld and node placement screens and check for the six missing panels (G1).
+- [ ] Open Unit Purchase and check whether the detail text is visible and scrolls (G5).
+- [ ] Lose a raid battle, and separately win one that lasts more than one turn; note where the game lands (L1, L5).
+- [ ] Save and load with equipped perks and unassigned roster units (S1, S2, S5).
 
 ### 4. Movement speed and attack range have one home (S)
+
+- [ ] Done.
 
 Effects write the `common.Attributes` copy and combat reads the `squadcore` component, so eleven gamedata effects do nothing on squad units. Pick the owner (§10, §12 name it) and derive the other. Removes C4.
 
@@ -123,9 +158,9 @@ Effects write the `common.Attributes` copy and combat reads the `squadcore` comp
 
 ### 5. The combat turn sequence is a headless operation, and combat exit is explicit (L)
 
-- First change (S, independently valuable): combat exit is an explicit `finishCombat` call, not a side effect of `CombatMode.Exit`, which keeps only visual cleanup (L4). The post-combat destination is derived from the active encounter's combat type, not stored in `TacticalState.PostCombatReturnMode` where `Reset()` clears it on every End Turn (L5). (§3.1, §19)
-- Second change: the turn sequence (end turn, victory check, AI turn, next turn) is one headless operation on `combatservices.CombatService` that returns what happened; `CombatTurnFlow` in the GUI calls it and decides only what to animate (§3.1). The AI returns the attacks it executed; the playback queue leaves `mind/ai` (§15). The AI discovers factions itself instead of depending on the visualization manager registering them (C25, §15).
-- Third change: the combat simulator's `RunBattle` calls the driver and the real AI instead of its own loop and `selectBestTarget`; make at least one simulator scenario a `go test` in `tools/combat_analysis`, so a change to the turn sequence fails a test.
+- [ ] First change (S, independently valuable): combat exit is an explicit `finishCombat` call, not a side effect of `CombatMode.Exit`, which keeps only visual cleanup (L4). The post-combat destination is derived from the active encounter's combat type, not stored in `TacticalState.PostCombatReturnMode` where `Reset()` clears it on every End Turn (L5). (§3.1, §19)
+- [ ] Second change: the turn sequence (end turn, victory check, AI turn, next turn) is one headless operation on `combatservices.CombatService` that returns what happened; `CombatTurnFlow` in the GUI calls it and decides only what to animate (§3.1). The AI returns the attacks it executed; the playback queue leaves `mind/ai` (§15). The AI discovers factions itself instead of depending on the visualization manager registering them (C25, §15).
+- [ ] Third change: the combat simulator's `RunBattle` calls the driver and the real AI instead of its own loop and `selectBestTarget`; make at least one simulator scenario a `go test` in `tools/combat_analysis`, so a change to the turn sequence fails a test.
 
 **What it unblocks:** every rule moved into the simulation later (items 7, 11, 12) is immediately exercised headlessly; AI spell and artifact use (in your todo) has a place to be driven and tested; balance runs measure the real game.
 
@@ -133,33 +168,39 @@ Effects write the `common.Attributes` copy and combat reads the `squadcore` comp
 
 ### 6. Raid progression is owned by `RaidRunner` (M)
 
+- [ ] Done.
+
 Resume, start, room selection, floor advance, defeat and the final floor's stairs become verbs on `RaidRunner`; `gui/guiraid` calls them and stops carrying its own copy of the progression rules, which today contradict the runner's (§16, §19). Specifically: raid defeat is processed (the resolver currently sets `RaidDefeat` before the callback whose guard then skips it, L1); the final floor's stairs end the raid (L2); the post-combat callback is registered per raid so a second raid in one session is processed (L3); the summary panel reads the outcome instead of always saying "Room Cleared" (G11).
 
 **Why here:** it is the same shape as item 5 applied to the campaign layer, it needs the explicit combat-exit hook item 5 provides, and raids are one of the two ways to play the game.
 
 ### 7. Combat resolution has one path and one notion of death (M)
 
-- Pending-HP model inside `processAttack`: all hits accumulate, deaths are determined once, and `AttackEvent.WasKilled`, `DamageRecord.UnitsKilled`, `WouldSquadSurvive` and disposal agree. After D7. Removes C2, C3, C10, C11 (§13).
-- Spell damage goes through the same apply, resolve, dispose and notify step as attacks, instead of writing HP directly (C20, §14).
-- Perk per-turn state resets at turn start, not at round end where it is wiped right after TurnStart hooks set it (C1, C23, §14).
-- Perk modifier hooks are read-only; "next attack" bonuses are consumed per squad attack, not by the first unit's first hit (C9, §14).
+- [ ] Pending-HP model inside `processAttack`: all hits accumulate, deaths are determined once, and `AttackEvent.WasKilled`, `DamageRecord.UnitsKilled`, `WouldSquadSurvive` and disposal agree. After D7. Removes C2, C3, C10, C11 (§13).
+- [ ] Spell damage goes through the same apply, resolve, dispose and notify step as attacks, instead of writing HP directly (C20, §14).
+- [ ] Perk per-turn state resets at turn start, not at round end where it is wiped right after TurnStart hooks set it (C1, C23, §14).
+- [ ] Perk modifier hooks are read-only; "next attack" bonuses are consumed per squad attack, not by the first unit's first hit (C9, §14).
 
 **Why here:** this is the heart of the game, the record-then-apply structure in `ExecuteAttackAction` is already sound, and the simulator from item 5 now verifies it.
 
 ### 8. The roster stores only ownership (M)
 
+- [ ] Done.
+
 `UnitRoster` becomes a list of owned unit IDs; counts, the per-squad map and the private index are queries against the ECS. Rosters are pruned when units and squads die (R1). `AddUnitCommand` places the unit the player picked, not the first unit of a type (R3). Undoing a purchase cannot dispose a unit that is in a squad, because "is this unit in a squad" becomes a query rather than a cached flag (R2). The save gaps for unassigned roster units (S1) and the unusable roster after load (S5) disappear with the derived data instead of being patched. (§12, §18)
 
 ### 9. One way to build a unit and a squad; `templates` becomes pure data (M)
 
-- One unit builder in `squadcore` with an optional sprite step, so headless callers (the simulator, tests) build real units without decoding PNGs (§3.9, §12).
-- `UnitTemplate` loses its placement fields and its duplicate attribute block, which is why the leader `Leadership = 20` override is dropped today (C12, §12).
-- One squad generator for encounters, garrisons and starting squads, replacing the three copies of "build a random squad" and the five copies in `initial_squads.go` (§15, §10). Its slot table is footprint-aware: generated squads keep all their units, and multi-cell units cannot overlap or leave the 3×3 grid from any path (C13, C14).
-- The entity factory moves out of `templates`, which becomes a data leaf (§4, §11).
+- [ ] One unit builder in `squadcore` with an optional sprite step, so headless callers (the simulator, tests) build real units without decoding PNGs (§3.9, §12).
+- [ ] `UnitTemplate` loses its placement fields and its duplicate attribute block, which is why the leader `Leadership = 20` override is dropped today (C12, §12).
+- [ ] One squad generator for encounters, garrisons and starting squads, replacing the three copies of "build a random squad" and the five copies in `initial_squads.go` (§15, §10). Its slot table is footprint-aware: generated squads keep all their units, and multi-cell units cannot overlap or leave the 3×3 grid from any path (C13, C14).
+- [ ] The entity factory moves out of `templates`, which becomes a data leaf (§4, §11).
 
 **What it unblocks:** new unit kinds are a data change; the simulator's private squad factory can be deleted.
 
 ### 10. Action state lives on the squad entity (M)
+
+- [ ] Done.
 
 Action state becomes a component on the squad entity instead of a separate entity reached through a threaded cache. Delete `CombatQueryCache` (56 references, one leaked ECS view per combat), `CombatFactionManager`, and the AI's split evaluator cache (`AIController.Reset` uses `clear` instead of replacing the map the factory closure holds). "Has moved" and "movement remaining" become one fact. Add mutators for `ActionStateData` so artifacts, AI, undo and the GUI stop writing its fields directly. Removes C22, C25. (§13, §15)
 
@@ -167,64 +208,66 @@ If `squadcommands` is opened here, move `MoveSquadCommand` to combat and dissolv
 
 ### 11. Rules move into the system entry points (M)
 
-- `ExecuteSpellCast` validates the acted state, the target side and the action cost, and marks the action; the GUI's checks become feedback only (§18). Buff spells (War Cry, Arcane Shield) can target friendly squads (C5).
-- AoE geometry leaves `visual/graphics` for the spells package (§20): shapes are clipped to the map so they cannot wrap across edges, and the negative-index panic path in `ApplyColorMatrix` goes (C6); rectangle sizes match the data and Cone follows D12 (C7); rotation applies to the tiles the effect plays on, and rotation has a key (C24).
-- `ActivateArtifact` has one validated entry point that builds its own context, logger, target and charge checks (§14).
-- `EquipPerk` checks unlock, and role per D9 (§14).
-- `MoveSquad` enforces zone of control, not only `GetValidMovementTiles` (C17, §13).
-- `CreatePlayerNode` validates placement (§19).
+- [ ] `ExecuteSpellCast` validates the acted state, the target side and the action cost, and marks the action; the GUI's checks become feedback only (§18). Buff spells (War Cry, Arcane Shield) can target friendly squads (C5).
+- [ ] AoE geometry leaves `visual/graphics` for the spells package (§20): shapes are clipped to the map so they cannot wrap across edges, and the negative-index panic path in `ApplyColorMatrix` goes (C6); rectangle sizes match the data and Cone follows D12 (C7); rotation applies to the tiles the effect plays on, and rotation has a key (C24).
+- [ ] `ActivateArtifact` has one validated entry point that builds its own context, logger, target and charge checks (§14).
+- [ ] `EquipPerk` checks unlock, and role per D9 (§14).
+- [ ] `MoveSquad` enforces zone of control, not only `GetValidMovementTiles` (C17, §13).
+- [ ] `CreatePlayerNode` validates placement (§19).
 
 **What it unblocks:** AI casting and artifact use call the same functions and cannot cheat; `visual/graphics` can then be dissolved (Tier 2).
 
 ### 12. Powers state is derived, not stored (M)
 
-- The squad spellbook is a query (leader type intersected with commander unlocks), so newly unlocked spells reach existing squads and squads created later get spells (C18, §14).
-- Artifact equip state has one owner; charges and deferred effects are ECS components on the artifact entity, keyed per copy per D15, so artifacts on a destroyed squad are not stuck (C19, §14).
-- Effects store the applied delta and reverse it exactly instead of inverse arithmetic with clamping; cleanup runs on every combat exit, which item 5 made explicit, not only on faction membership (C15, §14).
+- [ ] The squad spellbook is a query (leader type intersected with commander unlocks), so newly unlocked spells reach existing squads and squads created later get spells (C18, §14).
+- [ ] Artifact equip state has one owner; charges and deferred effects are ECS components on the artifact entity, keyed per copy per D15, so artifacts on a destroyed squad are not stuck (C19, §14).
+- [ ] Effects store the applied delta and reverse it exactly instead of inverse arithmetic with clamping; cleanup runs on every combat exit, which item 5 made explicit, not only on faction membership (C15, §14).
 
 ### 13. One boot-time data load with one failure policy (M)
 
-- One ordered `LoadGameData() error`; boot is the one fatal point, which is what `CLAUDE.md` already claims (§3.4).
-- All 24 gamedata files go through `templates.Loader[T]`; the six hand-loaded files (perk data, perk balance, artifact balance, combat balance, raid config, raid archetypes) move into the loader table, with domain packages keeping their types (§11).
-- Validators for monsters, spells, artifacts, unit spells, stat names and raid archetypes, plus one cross-file reference check (§11). The reference check catches the raid deployment profile name `"balanced"` vs `"Balanced"` (W9).
-- Lists kept in sync by comment (squad types, faction types) are defined once (§11).
-- No code defaults behind validated values in `mind/behavior`, `mind/evaluation`, `mind/spawning`, `campaign/raid`, `world/worldgen`, `world/garrisongen` (§15, §16).
-- `mapgenconfig.json` becomes the single source of map generation config, removing `setup/gamesetup/mapgenconfig.go` (§11).
-- The `core/config` mirror of `templates.GameConfig` and its 17-argument setter become one assignment (§10).
-- `combatbalanceconfig.json` fails loudly, and the combat simulator loads it, so simulated counterattacks stop dealing 1 damage (C21, §13).
+- [ ] One ordered `LoadGameData() error`; boot is the one fatal point, which is what `CLAUDE.md` already claims (§3.4).
+- [ ] All 24 gamedata files go through `templates.Loader[T]`; the six hand-loaded files (perk data, perk balance, artifact balance, combat balance, raid config, raid archetypes) move into the loader table, with domain packages keeping their types (§11).
+- [ ] Validators for monsters, spells, artifacts, unit spells, stat names and raid archetypes, plus one cross-file reference check (§11). The reference check catches the raid deployment profile name `"balanced"` vs `"Balanced"` (W9).
+- [ ] Lists kept in sync by comment (squad types, faction types) are defined once (§11).
+- [ ] No code defaults behind validated values in `mind/behavior`, `mind/evaluation`, `mind/spawning`, `campaign/raid`, `world/worldgen`, `world/garrisongen` (§15, §16).
+- [ ] `mapgenconfig.json` becomes the single source of map generation config, removing `setup/gamesetup/mapgenconfig.go` (§11).
+- [ ] The `core/config` mirror of `templates.GameConfig` and its 17-argument setter become one assignment (§10).
+- [ ] `combatbalanceconfig.json` fails loudly, and the combat simulator loads it, so simulated counterattacks stop dealing 1 damage (C21, §13).
 
 **What it unblocks:** you are actively adding gamedata (raid archetypes per your todo). After this, a new file is a type, a validator and one table row, and a broken file stops the game at boot rather than at the moment it is used.
 
 ### 14. Overworld combat results reach the overworld (M)
 
-- Casualties are counted by snapshot-and-diff, as raid already does, so victory weakens or destroys the threat; today `CountDeadUnits` is always 0 because dead units are disposed mid-combat (L7, §15).
-- Garrison membership has one owner, the squad's component; the node-side `GarrisonData.SquadIDs` list goes (§16). A garrisoned node can be fought more than once (L8); player squads are not stranded as "garrisoned" after their node is captured (L13); auto-deploy does not pull garrisoned squads into a field battle (L14).
-- Influence radius follows intensity when a threat is weakened; the nil dereference in `finalizeNetModifiers` goes; `GetFortificationStrengthGain` respects difficulty (W5, W6, §16).
-- Per D1: re-enable `victory` in the tick, fix its four latent bugs, and set `IsGameOver` (L9, §16).
+- [ ] Casualties are counted by snapshot-and-diff, as raid already does, so victory weakens or destroys the threat; today `CountDeadUnits` is always 0 because dead units are disposed mid-combat (L7, §15).
+- [ ] Garrison membership has one owner, the squad's component; the node-side `GarrisonData.SquadIDs` list goes (§16). A garrisoned node can be fought more than once (L8); player squads are not stranded as "garrisoned" after their node is captured (L13); auto-deploy does not pull garrisoned squads into a field battle (L14).
+- [ ] Influence radius follows intensity when a threat is weakened; the nil dereference in `finalizeNetModifiers` goes; `GetFortificationStrengthGain` respects difficulty (W5, W6, §16).
+- [ ] Per D1: re-enable `victory` in the tick, fix its four latent bugs, and set `IsGameOver` (L9, §16).
 
 ### 15. Input gating, mode constants, one combat input mode (S to M)
 
-- Central gating in `gui/framework`: mode hotkeys do not fire while typing in a modal text dialog (G2); clicks on UI panels do not also reach map handlers (G3).
-- Mode names become typed constants; the eleven names appear as about 85 string literals across `gui`, `setup`, `campaign` and `mind`, with behavior branching on them (§3.10, §17). One transition helper that logs a missing mode; context switching calls `Exit`.
-- The five combat input flags become one `CombatInputMode` value (§17).
+- [ ] Central gating in `gui/framework`: mode hotkeys do not fire while typing in a modal text dialog (G2); clicks on UI panels do not also reach map handlers (G3).
+- [ ] Mode names become typed constants; the eleven names appear as about 85 string literals across `gui`, `setup`, `campaign` and `mind`, with behavior branching on them (§3.10, §17). One transition helper that logs a missing mode; context switching calls `Exit`.
+- [ ] The five combat input flags become one `CombatInputMode` value (§17).
 
 This is the cheapest infrastructure change that removes a whole bug class.
 
 ### 16. RNG policy (S)
+
+- [ ] Done.
 
 Per D14: seed once at boot, log the seed, store it in the save. Generators stop reseeding the global RNG and stop seeding noise from the wall clock; map generation and VFX get private streams so visual effects stop advancing the simulation RNG every drawn frame (W7, §10, §20). Anything read out of a Go map is sorted before it is displayed or indexed: placement UI order, default node type, perk list order, encounter choice, squad role tie-breaks, raid squad creation order, AoE target order (W8, §16, §14). The simulator from item 5 becomes reproducible run to run.
 
 ### 17. Save system hardening (M to L)
 
 After items 8 to 12 have settled the component shapes (§10, §3.5):
-- Plain-data components are marshalled directly, without hand-written `saved*` mirror structs.
-- `Load` builds entities through the same factories the game uses (item 9).
-- References that must resolve fail the load instead of silently becoming ID 0.
-- Chunks restore data only; images are attached in one place.
-- Derived data (walkability, images) leaves the map save (§11).
-- A load that fails after `ResetWorld` does not leave a half-built world (L12).
-- Decide whether the overworld is saved; stop offering save where it cannot work (L9).
-- The remaining save gaps close in the same change: equipped perks (S2), raid garrison data attached to orphan entities on load (S3), `RaidStateData.PlayerEntityID` (S4).
+- [ ] Plain-data components are marshalled directly, without hand-written `saved*` mirror structs.
+- [ ] `Load` builds entities through the same factories the game uses (item 9).
+- [ ] References that must resolve fail the load instead of silently becoming ID 0.
+- [ ] Chunks restore data only; images are attached in one place.
+- [ ] Derived data (walkability, images) leaves the map save (§11).
+- [ ] A load that fails after `ResetWorld` does not leave a half-built world (L12).
+- [ ] Decide whether the overworld is saved; stop offering save where it cannot work (L9).
+- [ ] The remaining save gaps close in the same change: equipped perks (S2), raid garrison data attached to orphan entities on load (S3), `RaidStateData.PlayerEntityID` (S4).
 
 **Quick patches first:** if you are playing with saves now, S2, S3 and S4 are each S-sized patches to the existing chunks. Do them any time; this item then removes the mirror structs they live in.
 
@@ -282,6 +325,7 @@ Each of these is correct and worth doing, but not worth a session of its own. Fo
 - One definition of "alive" in the GUI instead of `CanAct`, `CurrentHealth > 0` and `IsSquadDestroyed` (§17).
 - Game-flow state leaves `TacticalState` and `OverworldState`; game mode is explicit, not inferred from registered screens (§17, §10).
 - GUI resources load with one error-returning call at boot instead of swallowing errors (§17).
+- Migrate the deprecated Ebitengine APIs (`text` → `text/v2` in `guinodeplacement` and `guiraid`, `ColorM` → `ColorScale` in `visual/vfx`, `DeviceScaleFactor`/`SetWindowResizable` in `game_main`) and `strings.Title`; then remove the `-SA1019` exclusion from `staticcheck.conf`.
 - Fold `input` into `guiexploration`; move `DetailPanelComponent` to `guicombat`; pass `hasSave` into the start menu. Optional: combat sub-panels under `guicombat`, `gui/widgets` dissolved (§3.12, §4).
 
 **Config (`core/coords`, `core/config`)**
@@ -307,6 +351,7 @@ Defects with no design consequence. Independent of everything above; fix in any 
 | — | The XP button in unit view becomes debug-only; its clock-seeded RNG goes | §18 |
 | C8 | Guardian Protocol | Also listed in Tier 2 combat |
 | W2, W3, W4 | Cavern start position, connectivity, fallback positions | Also listed in Tier 2 world |
+| R2, G7 | Purchase undo disposing a placed unit; unreachable editor undo | Closed by D4: the undo paths no longer exist |
 | S2, S3, S4 | Equipped perks, raid garrison data, raid player ID not saved | S each; superseded by Tier 1 item 17 |
 | W9 | `"balanced"` vs `"Balanced"` in `campaign/raid/deployment.go` | One-line fix; superseded by Tier 1 item 13 |
 | From `notes/todo.md` | XP awards divided by 10; spells and artifacts castable on the enemy turn | Not in the review; the second is a symptom Tier 1 item 11 fixes |

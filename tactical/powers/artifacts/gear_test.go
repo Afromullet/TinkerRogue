@@ -79,10 +79,8 @@ func createTestSquadWithUnits(manager *common.EntityManager, name string, unitCo
 	squadID := squadEntity.GetID()
 
 	squadEntity.AddComponent(squadcore.SquadComponent, &squadcore.SquadData{
-		SquadID:   squadID,
-		Name:      name,
-		Formation: squadcore.FormationBalanced,
-		MaxUnits:  9,
+		SquadID: squadID,
+		Name:    name,
 	})
 
 	for i := 0; i < unitCount; i++ {
@@ -496,24 +494,6 @@ func TestActivateSaboteursHourglass(t *testing.T) {
 // ========================================
 // NEW BEHAVIOR TESTS
 // ========================================
-
-// setupCombatContext creates a standard combat test context with one faction and one squad.
-func setupCombatContext(manager *common.EntityManager, squadName string, unitCount int, pos coords.LogicalPosition) (
-	cache *combatstate.CombatQueryCache,
-	factionID ecs.EntityID,
-	squadID ecs.EntityID,
-	charges *ArtifactChargeTracker,
-	ctx *BehaviorContext,
-) {
-	cache = combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID = fm.CreateCombatFaction("Player", true)
-	squadID = createTestSquadWithUnits(manager, squadName, unitCount)
-	fm.AddSquadToFaction(factionID, squadID, pos)
-	charges = NewArtifactChargeTracker()
-	ctx = NewBehaviorContext(powercore.NewPowerContext(manager, cache, 0, nil), charges)
-	return
-}
 
 func TestDeadlockShackles_SkipsActivation(t *testing.T) {
 	manager := setupTestManager()

@@ -34,8 +34,8 @@ func ResetMapRenderers() {
 	cachedTiles = nil
 }
 
-// DrawMap renders the entire game map to the screen
-func DrawMap(screen *ebiten.Image, gameMap *worldmapcore.GameMap, revealAll bool) {
+// DrawMap renders the entire game map to the screen.
+func DrawMap(screen *ebiten.Image, gameMap *worldmapcore.GameMap) {
 	if tilesChanged(gameMap.Tiles()) {
 		ResetMapRenderers()
 	}
@@ -43,7 +43,6 @@ func DrawMap(screen *ebiten.Image, gameMap *worldmapcore.GameMap, revealAll bool
 		cachedFullRenderer = NewTileRenderer(gameMap.Tiles())
 	}
 	cachedFullRenderer.Render(RenderOptions{
-		RevealAll:       revealAll,
 		CenterOn:        nil, // Full map
 		Screen:          screen,
 		TileColorsDirty: gameMap.ConsumeTileColorsDirty(),
@@ -51,22 +50,18 @@ func DrawMap(screen *ebiten.Image, gameMap *worldmapcore.GameMap, revealAll bool
 }
 
 // DrawMapCentered renders map centered on a position with viewport
-// Returns bounds information for UI layout (edges for positioning)
 func DrawMapCentered(screen *ebiten.Image, gameMap *worldmapcore.GameMap,
-	centerPos *coords.LogicalPosition, viewportSize int,
-	revealAll bool) RenderedBounds {
+	centerPos *coords.LogicalPosition, viewportSize int) {
 	if tilesChanged(gameMap.Tiles()) {
 		ResetMapRenderers()
 	}
 	if cachedViewportRenderer == nil {
 		cachedViewportRenderer = NewTileRenderer(gameMap.Tiles())
 	}
-	bounds := cachedViewportRenderer.Render(RenderOptions{
-		RevealAll:       revealAll,
+	cachedViewportRenderer.Render(RenderOptions{
 		CenterOn:        centerPos,
 		ViewportSize:    viewportSize,
 		Screen:          screen,
 		TileColorsDirty: gameMap.ConsumeTileColorsDirty(),
 	})
-	return bounds
 }

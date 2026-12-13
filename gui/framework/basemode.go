@@ -19,16 +19,15 @@ import (
 //   - Context: Access to ECS, PlayerData, ModeCoordinator
 //   - Queries: Unified ECS query service for squad/unit lookups
 type BaseMode struct {
-	ui             *ebitenui.UI
-	Context        *UIContext              // Exported for mode access
-	Layout         *specs.LayoutConfig     // Exported for mode access
-	ModeManager    *UIModeManager          // Exported for mode access
-	RootContainer  *widget.Container       // Exported for mode access
-	PanelBuilders  *builders.PanelBuilders // Exported for mode access
-	Queries        *GUIQueries             // Unified ECS query service - exported for mode access
-	StatusLabel    *widget.Text            // Optional status label for display and logging - set by modes that need it
-	CommandHistory *CommandHistory         // Optional command history for undo/redo support
-	Panels         *PanelRegistry          // Built panels with type-safe access
+	ui            *ebitenui.UI
+	Context       *UIContext              // Exported for mode access
+	Layout        *specs.LayoutConfig     // Exported for mode access
+	ModeManager   *UIModeManager          // Exported for mode access
+	RootContainer *widget.Container       // Exported for mode access
+	PanelBuilders *builders.PanelBuilders // Exported for mode access
+	Queries       *GUIQueries             // Unified ECS query service - exported for mode access
+	StatusLabel   *widget.Text            // Optional status label for display and logging - set by modes that need it
+	Panels        *PanelRegistry          // Built panels with type-safe access
 
 	modeName   string
 	returnMode string // Mode to return to on ESC/close
@@ -64,7 +63,7 @@ func (bm *BaseMode) SetSelf(mode UIMode) {
 //   - ctx: UIContext with ECS manager, player data, etc.
 func (bm *BaseMode) InitializeBase(ctx *UIContext) {
 	bm.Context = ctx
-	bm.Layout = specs.NewLayoutConfig(ctx.ScreenWidth, ctx.ScreenHeight, ctx.TileSize)
+	bm.Layout = specs.NewLayoutConfig(ctx.ScreenWidth, ctx.ScreenHeight)
 	bm.PanelBuilders = builders.NewPanelBuilders(bm.Layout)
 
 	// Use unified ECS query service from context
@@ -87,19 +86,6 @@ func (bm *BaseMode) SetStatus(message string) {
 	if bm.StatusLabel != nil {
 		bm.StatusLabel.Label = message
 	}
-}
-
-// InitializeCommandHistory creates and initializes CommandHistory for this mode.
-// The onRefresh callback is called after successful undo/redo operations.
-// Automatically uses BaseMode.SetStatus for status updates.
-//
-// Example usage in mode's Initialize():
-//
-//	bm.InitializeCommandHistory(func() {
-//		bm.refreshCurrentSquad()
-//	})
-func (bm *BaseMode) InitializeCommandHistory(onRefresh func()) {
-	bm.CommandHistory = NewCommandHistory(bm.SetStatus, onRefresh)
 }
 
 // HandleCommonInput processes standard input that's common across all modes.
@@ -165,7 +151,7 @@ func (bm *BaseMode) Exit(toMode UIMode) error {
 //	cm.BuildPanels(CombatPanelTurnOrder, CombatPanelFactionInfo, CombatPanelSquadList)
 func (bm *BaseMode) BuildPanels(panelTypes ...PanelType) error {
 	for _, ptype := range panelTypes {
-		result, err := BuildRegisteredPanel(ptype, bm.self, bm.PanelBuilders, bm.Layout)
+		result, err := BuildRegisteredPanel(ptype, bm.self)
 		if err != nil {
 			return fmt.Errorf("failed to build panel %s: %w", ptype, err)
 		}

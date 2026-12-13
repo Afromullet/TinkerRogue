@@ -2,8 +2,6 @@ package framework
 
 import (
 	"fmt"
-	"game_main/gui/builders"
-	"game_main/gui/specs"
 
 	"github.com/ebitenui/ebitenui/widget"
 )
@@ -12,32 +10,9 @@ import (
 // Each mode package defines its own PanelType constants.
 type PanelType string
 
-// PanelContentType specifies what widget goes inside the panel
-type PanelContentType int
-
-const (
-	ContentEmpty  PanelContentType = iota // Just container
-	ContentText                           // Text label
-	ContentCustom                         // Custom widget tree via callback
-)
-
-// PanelDescriptor defines how to build a panel
+// PanelDescriptor defines how to build a panel. OnCreate builds the container
+// and its widgets and records them on the PanelResult.
 type PanelDescriptor struct {
-	// SpecName references a StandardPanels entry for layout
-	SpecName string
-
-	// Content specifies what widget type goes inside
-	Content PanelContentType
-
-	// Position override (if not using spec)
-	Position func(*specs.LayoutConfig) builders.PanelOption
-
-	// Size override (if not using spec)
-	Width  float64 // As fraction of screen width (0.0-1.0)
-	Height float64 // As fraction of screen height (0.0-1.0)
-
-	// OnCreate is called after panel is built to customize it
-	// The PanelResult contains the panel and any created widgets
 	OnCreate func(*PanelResult, UIMode) error
 }
 
@@ -49,10 +24,10 @@ type PanelResult struct {
 	// Type identifies this panel
 	Type PanelType
 
-	// Widget references (populated based on ContentType)
+	// TextLabel is the panel's primary text widget, when it has one
 	TextLabel *widget.Text
 
-	// Custom widgets (for ContentCustom)
+	// Custom widgets, keyed by name
 	Custom map[string]interface{}
 }
 
@@ -67,61 +42,22 @@ func RegisterPanel(ptype PanelType, desc PanelDescriptor) {
 
 // BuildRegisteredPanel creates a panel from the registry.
 // Returns a PanelResult with the container and widget references.
-func BuildRegisteredPanel(ptype PanelType, mode UIMode, pb *builders.PanelBuilders, layout *specs.LayoutConfig) (*PanelResult, error) {
+func BuildRegisteredPanel(ptype PanelType, mode UIMode) (*PanelResult, error) {
 	desc, ok := panelRegistry[ptype]
 	if !ok {
 		return nil, fmt.Errorf("unknown panel type: %s", ptype)
+	}
+	if desc.OnCreate == nil {
+		return nil, fmt.Errorf("panel %s has no OnCreate", ptype)
 	}
 
 	result := &PanelResult{
 		Type:   ptype,
 		Custom: make(map[string]interface{}),
 	}
-
-	// Build container from spec or custom position/size
-	// Skip if OnCreate will handle container creation
-	if desc.OnCreate == nil {
-		if desc.SpecName != "" {
-			if spec, exists := builders.StandardPanels[desc.SpecName]; exists {
-				result.Container = pb.BuildPanel(
-					spec.Position,
-					builders.Size(spec.Width, spec.Height),
-					builders.Padding(spec.Padding),
-					spec.Layout,
-				)
-			} else {
-				return nil, fmt.Errorf("unknown spec: %s", desc.SpecName)
-			}
-		} else if desc.Position != nil {
-			// Use custom position/size
-			width := desc.Width
-			if width == 0 {
-				width = 0.2
-			}
-			height := desc.Height
-			if height == 0 {
-				height = 0.1
-			}
-
-			result.Container = pb.BuildPanel(
-				desc.Position(layout),
-				builders.Size(width, height),
-			)
-		}
+	if err := desc.OnCreate(result, mode); err != nil {
+		return nil, fmt.Errorf("panel %s OnCreate failed: %w", ptype, err)
 	}
-
-	// Run custom setup first if defined (handles container and content)
-	if desc.OnCreate != nil {
-		if err := desc.OnCreate(result, mode); err != nil {
-			return nil, fmt.Errorf("panel %s OnCreate failed: %w", ptype, err)
-		}
-	} else if desc.Content == ContentText {
-		result.TextLabel = builders.CreateSmallLabel("")
-		if result.Container != nil {
-			result.Container.AddChild(result.TextLabel)
-		}
-	}
-
 	return result, nil
 }
 

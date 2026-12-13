@@ -42,13 +42,10 @@ type savedRaidState struct {
 }
 
 type savedFloorState struct {
-	EntityID         ecs.EntityID   `json:"entityID"`
-	FloorNumber      int            `json:"floorNumber"`
-	RoomsCleared     int            `json:"roomsCleared"`
-	RoomsTotal       int            `json:"roomsTotal"`
-	GarrisonSquadIDs []ecs.EntityID `json:"garrisonSquadIDs"`
-	ReserveSquadIDs  []ecs.EntityID `json:"reserveSquadIDs"`
-	IsComplete       bool           `json:"isComplete"`
+	EntityID        ecs.EntityID   `json:"entityID"`
+	FloorNumber     int            `json:"floorNumber"`
+	ReserveSquadIDs []ecs.EntityID `json:"reserveSquadIDs"`
+	IsComplete      bool           `json:"isComplete"`
 }
 
 type savedRoomData struct {
@@ -77,7 +74,6 @@ type savedGarrisonSquad struct {
 	FloorNumber   int          `json:"floorNumber"`
 	RoomNodeID    int          `json:"roomNodeID"`
 	IsReserve     bool         `json:"isReserve"`
-	IsDestroyed   bool         `json:"isDestroyed"`
 }
 
 type savedDeployment struct {
@@ -116,13 +112,10 @@ func (c *RaidChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 		entity := result.Entity
 		if data := common.GetComponentType[*raid.FloorStateData](entity, raid.FloorStateComponent); data != nil {
 			chunkData.Floors = append(chunkData.Floors, savedFloorState{
-				EntityID:         entity.GetID(),
-				FloorNumber:      data.FloorNumber,
-				RoomsCleared:     data.RoomsCleared,
-				RoomsTotal:       data.RoomsTotal,
-				GarrisonSquadIDs: copyEntityIDs(data.GarrisonSquadIDs),
-				ReserveSquadIDs:  copyEntityIDs(data.ReserveSquadIDs),
-				IsComplete:       data.IsComplete,
+				EntityID:        entity.GetID(),
+				FloorNumber:     data.FloorNumber,
+				ReserveSquadIDs: copyEntityIDs(data.ReserveSquadIDs),
+				IsComplete:      data.IsComplete,
 			})
 		}
 	}
@@ -169,7 +162,6 @@ func (c *RaidChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 				FloorNumber:   data.FloorNumber,
 				RoomNodeID:    data.RoomNodeID,
 				IsReserve:     data.IsReserve,
-				IsDestroyed:   data.IsDestroyed,
 			})
 		}
 	}
@@ -215,12 +207,9 @@ func (c *RaidChunk) Load(em *common.EntityManager, data json.RawMessage, idMap *
 	for _, sf := range chunkData.Floors {
 		entity := em.World.NewEntity()
 		entity.AddComponent(raid.FloorStateComponent, &raid.FloorStateData{
-			FloorNumber:      sf.FloorNumber,
-			RoomsCleared:     sf.RoomsCleared,
-			RoomsTotal:       sf.RoomsTotal,
-			GarrisonSquadIDs: sf.GarrisonSquadIDs, // remapped later
-			ReserveSquadIDs:  sf.ReserveSquadIDs,  // remapped later
-			IsComplete:       sf.IsComplete,
+			FloorNumber:     sf.FloorNumber,
+			ReserveSquadIDs: sf.ReserveSquadIDs, // remapped later
+			IsComplete:      sf.IsComplete,
 		})
 		idMap.Register(sf.EntityID, entity.GetID())
 	}
@@ -261,7 +250,6 @@ func (c *RaidChunk) Load(em *common.EntityManager, data json.RawMessage, idMap *
 			FloorNumber:   sg.FloorNumber,
 			RoomNodeID:    sg.RoomNodeID,
 			IsReserve:     sg.IsReserve,
-			IsDestroyed:   sg.IsDestroyed,
 		})
 		idMap.Register(sg.EntityID, entity.GetID())
 	}
@@ -296,7 +284,6 @@ func (c *RaidChunk) RemapIDs(em *common.EntityManager, idMap *savesystem.EntityI
 	for _, result := range em.World.Query(raid.FloorStateTag) {
 		data := common.GetComponentType[*raid.FloorStateData](result.Entity, raid.FloorStateComponent)
 		if data != nil {
-			data.GarrisonSquadIDs = idMap.RemapSlice(data.GarrisonSquadIDs)
 			data.ReserveSquadIDs = idMap.RemapSlice(data.ReserveSquadIDs)
 		}
 	}

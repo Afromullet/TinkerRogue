@@ -17,9 +17,7 @@ import (
 // closures nil-check at call time so callbacks can be set later via
 // CombatService.SetOn*GUI.
 type GUIHooks struct {
-	OnAttackComplete func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult)
-	OnMoveComplete   func(squadID ecs.EntityID)
-	OnTurnEnd        func(round int)
+	OnTurnEnd func(round int)
 }
 
 // PowerOrchestrator owns the per-battle artifact/perk dispatchers, the shared
@@ -58,9 +56,6 @@ func NewPowerOrchestrator(manager *common.EntityManager, cache *combatstate.Comb
 func (o *PowerOrchestrator) InstallLogger(logger powercore.PowerLogger) {
 	o.logger = logger
 	o.artifactDispatcher.SetLogger(logger)
-	combatstate.SetGearLogger(func(source string, squadID ecs.EntityID, message string) {
-		logger.Log(source, squadID, message)
-	})
 
 	perkDispatcher := &perks.SquadPerkDispatcher{}
 	perkDispatcher.SetLogger(logger)
@@ -98,11 +93,6 @@ func (o *PowerOrchestrator) WirePipeline(
 			o.perkDispatcher.DispatchAttackTracking(attackerID, defenderID, em)
 		}
 	})
-	o.pipeline.OnAttackComplete(func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult) {
-		if hooks != nil && hooks.OnAttackComplete != nil {
-			hooks.OnAttackComplete(attackerID, defenderID, result)
-		}
-	})
 
 	o.pipeline.OnTurnEnd(o.artifactDispatcher.DispatchOnTurnEnd)
 	o.pipeline.OnTurnEnd(func(round int) {
@@ -119,11 +109,6 @@ func (o *PowerOrchestrator) WirePipeline(
 	o.pipeline.OnMoveComplete(func(squadID ecs.EntityID) {
 		if o.perkDispatcher != nil {
 			o.perkDispatcher.DispatchMoveTracking(squadID, em)
-		}
-	})
-	o.pipeline.OnMoveComplete(func(squadID ecs.EntityID) {
-		if hooks != nil && hooks.OnMoveComplete != nil {
-			hooks.OnMoveComplete(squadID)
 		}
 	})
 

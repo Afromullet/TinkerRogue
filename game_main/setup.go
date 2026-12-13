@@ -8,7 +8,6 @@ import (
 	"game_main/core/config"
 	"game_main/core/coords"
 	"game_main/gui/framework"
-	"game_main/gui/widgetresources"
 	"game_main/input"
 	"game_main/mind/encounter"
 	"game_main/setup/gamesetup"
@@ -44,7 +43,6 @@ func SetupSharedSystems(g *Game) {
 // setupUICore initializes the shared UI infrastructure (coordinator, encounter service)
 // without registering any modes. Called by both SetupOverworldMode and SetupRoguelikeMode.
 func setupUICore(g *Game) (*framework.GameModeCoordinator, *encounter.EncounterService) {
-	widgetresources.PreCacheScrollContainerBackgrounds()
 
 	uiContext := &framework.UIContext{
 		ECSManager:   &g.em,
@@ -55,8 +53,6 @@ func setupUICore(g *Game) (*framework.GameModeCoordinator, *encounter.EncounterS
 		TileSize:     coords.ScreenInfo.TileSize,
 		Queries:      framework.NewGUIQueries(&g.em),
 	}
-
-	widgetresources.PreCacheScrollContainerSizes(uiContext.ScreenWidth, uiContext.ScreenHeight)
 
 	uiContext.SaveGameCallback = func() error {
 		return SaveRoguelikeGame(g)
@@ -76,7 +72,7 @@ func setupUICore(g *Game) (*framework.GameModeCoordinator, *encounter.EncounterS
 // SetupInputCoordinator initializes the input handling system.
 // Must be called after UI is created.
 func SetupInputCoordinator(g *Game) {
-	g.cameraController = input.NewCameraController(&g.em, &g.playerData, &g.gameMap, g.gameModeCoordinator)
+	g.cameraController = input.NewCameraController(&g.playerData, &g.gameMap)
 }
 
 // ---------------------------------------------------------------------------
@@ -90,7 +86,7 @@ func SetupOverworldMode(g *Game) {
 	boot.CreateWorld(&g.gameMap, "overworld")
 	g.renderingCache = rendering.NewRenderingCache(&g.em)
 	boot.CreatePlayer(&g.em, &g.playerData, &g.gameMap)
-	boot.SetupDebugContent(&g.em, &g.gameMap, &g.playerData)
+	boot.SetupDebugContent(&g.em, &g.playerData)
 	boot.InitializeGameplay(&g.em, &g.playerData, &g.gameMap)
 
 	coordinator, encounterService := setupUICore(g)
@@ -117,7 +113,7 @@ func SetupRoguelikeMode(g *Game) {
 	boot.CreateWorld(&g.gameMap, "cavern")
 	g.renderingCache = rendering.NewRenderingCache(&g.em)
 	boot.CreatePlayer(&g.em, &g.playerData, &g.gameMap)
-	boot.SetupDebugContent(&g.em, &g.gameMap, &g.playerData)
+	boot.SetupDebugContent(&g.em, &g.playerData)
 
 	// Walkable grid only — no overworld systems (ticks, factions, nodes)
 	gamesetup.InitWalkableGridFromMap(&g.gameMap)
@@ -218,7 +214,7 @@ func SetupRoguelikeFromSave(g *Game) error {
 	// If a raid was in progress when saved, restore the runner's entity ID
 	// so IsActive() returns true and autoStartRaid() doesn't duplicate entities.
 	if raidState := raid.GetRaidState(&g.em); raidState != nil {
-		for _, result := range g.em.World.Query(g.em.WorldTags["raidstate"]) {
+		for _, result := range g.em.World.Query(raid.RaidStateTag) {
 			raidRunner.RestoreFromSave(result.Entity.GetID())
 			break
 		}

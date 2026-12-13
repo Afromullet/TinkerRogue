@@ -10,9 +10,6 @@ import (
 var (
 	ManaComponent      *ecs.Component
 	SpellBookComponent *ecs.Component
-
-	ManaTag      ecs.Tag
-	SpellBookTag ecs.Tag
 )
 
 // ManaData tracks a squad's mana pool.

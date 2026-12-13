@@ -13,9 +13,6 @@ type ChangeLeaderCommand struct {
 	manager     *common.EntityManager
 	squadID     ecs.EntityID
 	newLeaderID ecs.EntityID
-
-	// Undo state
-	oldLeaderID ecs.EntityID
 }
 
 func NewChangeLeaderCommand(
@@ -51,12 +48,9 @@ func (c *ChangeLeaderCommand) Validate() error {
 }
 
 func (c *ChangeLeaderCommand) Execute() error {
-	// Find current leader
-	c.oldLeaderID = squadcore.GetLeaderID(c.squadID, c.manager)
-
-	// Remove leader component from old leader (if exists)
-	if c.oldLeaderID != 0 {
-		oldLeaderEntity := c.manager.FindEntityByID(c.oldLeaderID)
+	// Remove leader component from the current leader (if any)
+	if oldLeaderID := squadcore.GetLeaderID(c.squadID, c.manager); oldLeaderID != 0 {
+		oldLeaderEntity := c.manager.FindEntityByID(oldLeaderID)
 		if oldLeaderEntity != nil {
 			squadcore.RemoveLeaderComponents(oldLeaderEntity)
 		}
@@ -71,30 +65,6 @@ func (c *ChangeLeaderCommand) Execute() error {
 	squadcore.AddLeaderComponents(newLeaderEntity)
 
 	// Update squad renderable to show the new leader's sprite
-	squadEntity := squadcore.GetSquadEntity(c.squadID, c.manager)
-	if squadEntity != nil {
-		squadcore.SetSquadRenderableFromLeader(c.squadID, squadEntity, c.manager)
-	}
-
-	return nil
-}
-
-func (c *ChangeLeaderCommand) Undo() error {
-	// Remove leader component from new leader
-	newLeaderEntity := c.manager.FindEntityByID(c.newLeaderID)
-	if newLeaderEntity != nil {
-		squadcore.RemoveLeaderComponents(newLeaderEntity)
-	}
-
-	// Restore old leader (if there was one)
-	if c.oldLeaderID != 0 {
-		oldLeaderEntity := c.manager.FindEntityByID(c.oldLeaderID)
-		if oldLeaderEntity != nil {
-			squadcore.AddLeaderComponents(oldLeaderEntity)
-		}
-	}
-
-	// Update squad renderable to reflect restored leader
 	squadEntity := squadcore.GetSquadEntity(c.squadID, c.manager)
 	if squadEntity != nil {
 		squadcore.SetSquadRenderableFromLeader(c.squadID, squadEntity, c.manager)

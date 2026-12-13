@@ -38,10 +38,6 @@ func (g *RoomsAndCorridorsGenerator) Name() string {
 	return "rooms_corridors"
 }
 
-func (g *RoomsAndCorridorsGenerator) Description() string {
-	return "Classic roguelike: rectangular rooms connected by L-shaped corridors"
-}
-
 func (g *RoomsAndCorridorsGenerator) Generate(ctx worldmapcore.GenContext, images worldmapcore.TileImageSet) worldmapcore.GenerationResult {
 	if g.config.Seed != 0 {
 		common.SetRNGSeed(uint64(g.config.Seed), uint64(g.config.Seed))

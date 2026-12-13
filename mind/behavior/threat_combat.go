@@ -2,9 +2,9 @@ package behavior
 
 import (
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/squads/squadcore"
-	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
 )
@@ -117,7 +117,7 @@ func (ctl *CombatThreatLayer) computeRangedThreat(
 }
 
 // =========================================
-// Melee Query API (backward compatible)
+// Melee Query API
 // =========================================
 
 // GetMeleeThreatAt returns melee threat value at a position
@@ -126,7 +126,7 @@ func (ctl *CombatThreatLayer) GetMeleeThreatAt(pos coords.LogicalPosition) float
 }
 
 // =========================================
-// Ranged Query API (backward compatible)
+// Ranged Query API
 // =========================================
 
 // GetRangedPressureAt returns ranged pressure at a position

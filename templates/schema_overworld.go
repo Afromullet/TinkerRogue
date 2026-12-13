@@ -21,7 +21,6 @@ type JSONOverworldConfig struct {
 	ThreatGrowth          ThreatGrowthConfig             `json:"threatGrowth"`
 	FactionAI             FactionAIConfig                `json:"factionAI"`
 	SpawnProbabilities    SpawnProbabilitiesConfig       `json:"spawnProbabilities"`
-	MapDimensions         MapDimensionsConfig            `json:"mapDimensions"`
 	FactionScoring        FactionScoringConfig           `json:"factionScoring"`
 	StrengthThresholds    StrengthThresholdsConfig       `json:"strengthThresholds"`
 	VictoryConditions     VictoryConditionsConfig        `json:"victoryConditions"`
@@ -49,12 +48,6 @@ type FactionAIConfig struct {
 type SpawnProbabilitiesConfig struct {
 	ExpansionThreatSpawnChance int `json:"expansionThreatSpawnChance"`
 	FortifyThreatSpawnChance   int `json:"fortifyThreatSpawnChance"`
-}
-
-// MapDimensionsConfig defines default map dimensions.
-type MapDimensionsConfig struct {
-	DefaultMapWidth  int `json:"defaultMapWidth"`
-	DefaultMapHeight int `json:"defaultMapHeight"`
 }
 
 // FactionScoringConfig defines faction intent scoring parameters.
@@ -129,12 +122,10 @@ type FactionScoringControlConfig struct {
 
 // JSONInfluenceConfig is the root container for influence interaction configuration.
 type JSONInfluenceConfig struct {
-	BaseMagnitudeMultiplier    float64                    `json:"baseMagnitudeMultiplier"`
-	DefaultPlayerNodeMagnitude float64                    `json:"defaultPlayerNodeMagnitude"`
-	DefaultPlayerNodeRadius    int                        `json:"defaultPlayerNodeRadius"`
-	Synergy                    InfluenceSynergyConfig     `json:"synergy"`
-	Competition                InfluenceCompetitionConfig `json:"competition"`
-	Suppression                InfluenceSuppressionConfig `json:"suppression"`
+	DefaultPlayerNodeRadius int                        `json:"defaultPlayerNodeRadius"`
+	Synergy                 InfluenceSynergyConfig     `json:"synergy"`
+	Competition             InfluenceCompetitionConfig `json:"competition"`
+	Suppression             InfluenceSuppressionConfig `json:"suppression"`
 }
 
 // InfluenceSynergyConfig defines same-faction threat synergy parameters.

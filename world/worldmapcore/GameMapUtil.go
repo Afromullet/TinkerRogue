@@ -13,7 +13,6 @@ import (
 type TileImageSet struct {
 	WallImages  []*ebiten.Image
 	FloorImages []*ebiten.Image
-	StairsDown  *ebiten.Image
 	BiomeImages map[Biome]*BiomeTileSet
 	POIImages   map[string]*ebiten.Image
 }
@@ -25,7 +24,7 @@ type BiomeTileSet struct {
 }
 
 // LoadTileImages loads all tile images from disk and returns a TileImageSet.
-// Panics if the default floor, wall, or stairs assets are missing — the game
+// Panics if the default floor or wall assets are missing — the game
 // is unrunnable without these. Biome-specific and POI directories are
 // optional; missing entries fall back to the defaults at draw time.
 func LoadTileImages() TileImageSet {
@@ -67,13 +66,6 @@ func LoadTileImages() TileImageSet {
 	if len(images.WallImages) == 0 {
 		panic("worldmapcore: no wall tiles loaded from " + wallDir)
 	}
-
-	// Load stairs
-	s, _, _ := ebitenutil.NewImageFromFile(stairsPath())
-	if s == nil {
-		panic("worldmapcore: failed to load stairs image from " + stairsPath())
-	}
-	images.StairsDown = s
 
 	// Load biome-specific images (optional — fall back to defaults at draw time)
 	for _, biome := range allBiomes {
@@ -137,8 +129,6 @@ func SelectTileImage(images TileImageSet, tileType TileType, biome Biome, poiTyp
 	}
 
 	switch tileType {
-	case STAIRS_DOWN:
-		return images.StairsDown
 	case FLOOR:
 		return selectBiomeFloorImage(images, biome)
 	default: // WALL

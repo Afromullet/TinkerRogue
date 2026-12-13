@@ -1,8 +1,6 @@
 package framework
 
 import (
-	"fmt"
-
 	"game_main/gui/builders"
 )
 
@@ -27,9 +25,7 @@ type ModeConfig struct {
 	ModeName   string
 	ReturnMode string // Mode to return to on ESC (empty if no return mode)
 
-	StatusLabel bool   // Whether to create a status label
-	Commands    bool   // Whether to enable command history
-	OnRefresh   func() // Callback for command history refresh (required if Commands=true)
+	StatusLabel bool // Whether to create a status label
 }
 
 // ModeBuilder constructs UI modes using declarative configuration.
@@ -72,14 +68,6 @@ func (mb *ModeBuilder) Build(ctx *UIContext) error {
 	if mb.config.StatusLabel {
 		mb.baseMode.StatusLabel = builders.CreateSmallLabel("")
 		mb.baseMode.RootContainer.AddChild(mb.baseMode.StatusLabel)
-	}
-
-	// Initialize command history if configured
-	if mb.config.Commands {
-		if mb.config.OnRefresh == nil {
-			return fmt.Errorf("Commands=true requires OnRefresh callback")
-		}
-		mb.baseMode.InitializeCommandHistory(mb.config.OnRefresh)
 	}
 
 	return nil

@@ -23,7 +23,6 @@ type JSONRoomsCorridorsConfig struct {
 // JSONCavernConfig holds cavern generator parameters.
 type JSONCavernConfig struct {
 	FillDensity       float64 `json:"fillDensity"`
-	NumChambers       int     `json:"numChambers"`
 	MinChamberRadius  int     `json:"minChamberRadius"`
 	MaxChamberRadius  int     `json:"maxChamberRadius"`
 	NoiseScale        float64 `json:"noiseScale"`
@@ -41,37 +40,27 @@ type JSONCavernConfig struct {
 
 // JSONOverworldGenConfig holds strategic overworld generator parameters.
 type JSONOverworldGenConfig struct {
-	ElevationOctaves  int     `json:"elevationOctaves"`
-	ElevationScale    float64 `json:"elevationScale"`
-	MoistureOctaves   int     `json:"moistureOctaves"`
-	MoistureScale     float64 `json:"moistureScale"`
-	Persistence       float64 `json:"persistence"`
-	Lacunarity        float64 `json:"lacunarity"`
-	WaterThresh       float64 `json:"waterThresh"`
-	MountainThresh    float64 `json:"mountainThresh"`
+	ElevationOctaves int     `json:"elevationOctaves"`
+	ElevationScale   float64 `json:"elevationScale"`
+	MoistureOctaves  int     `json:"moistureOctaves"`
+	MoistureScale    float64 `json:"moistureScale"`
+	Persistence      float64 `json:"persistence"`
+	Lacunarity       float64 `json:"lacunarity"`
+	WaterThresh      float64 `json:"waterThresh"`
+	MountainThresh   float64 `json:"mountainThresh"`
 	ForestMoisture   float64 `json:"forestMoisture"`
-	SwampMoisture     float64 `json:"swampMoisture"`
-	TownCount         int     `json:"townCount"`
-	TempleCount       int     `json:"templeCount"`
-	GuildHallCount    int     `json:"guildHallCount"`
-	WatchtowerCount   int     `json:"watchtowerCount"`
-	POIMinDistance    int     `json:"poiMinDistance"`
-	FactionCount      int     `json:"factionCount"`
-	FactionMinSpacing int     `json:"factionMinSpacing"`
+	SwampMoisture    float64 `json:"swampMoisture"`
+	TownCount        int     `json:"townCount"`
+	TempleCount      int     `json:"templeCount"`
+	GuildHallCount   int     `json:"guildHallCount"`
+	WatchtowerCount  int     `json:"watchtowerCount"`
+	POIMinDistance   int     `json:"poiMinDistance"`
+	FactionCount     int     `json:"factionCount"`
 }
 
-// JSONGarrisonRaidConfig holds garrison raid generator parameters.
+// JSONGarrisonRaidConfig holds the raid floor-graph (DAG) parameters.
 type JSONGarrisonRaidConfig struct {
-	RoomSizes    map[string]JSONRoomSize `json:"roomSizes"`
-	FloorScaling []JSONFloorScaling      `json:"floorScaling"`
-}
-
-// JSONRoomSize holds min/max width and height for a garrison room type.
-type JSONRoomSize struct {
-	MinW int `json:"minW"`
-	MaxW int `json:"maxW"`
-	MinH int `json:"minH"`
-	MaxH int `json:"maxH"`
+	FloorScaling []JSONFloorScaling `json:"floorScaling"`
 }
 
 // JSONFloorScaling holds per-floor generation parameters for garrison raids.
@@ -83,4 +72,3 @@ type JSONFloorScaling struct {
 	MaxTotal     int      `json:"maxTotal"`
 	AllowedTypes []string `json:"allowedTypes"`
 }
-

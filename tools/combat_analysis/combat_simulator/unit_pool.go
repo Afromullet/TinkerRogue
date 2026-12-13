@@ -41,24 +41,3 @@ func (p *UnitPool) Get(name string) unitdefs.UnitTemplate {
 	}
 	return t
 }
-
-// FilterByRole returns all templates with the given role.
-func (p *UnitPool) FilterByRole(role unitdefs.UnitRole) []unitdefs.UnitTemplate {
-	return append([]unitdefs.UnitTemplate(nil), p.ByRole[role]...)
-}
-
-// FilterByAttackType returns all templates with the given attack type.
-func (p *UnitPool) FilterByAttackType(at unitdefs.AttackType) []unitdefs.UnitTemplate {
-	return append([]unitdefs.UnitTemplate(nil), p.ByAttack[at]...)
-}
-
-// FilterByMinRange returns all templates with AttackRange >= r.
-func (p *UnitPool) FilterByMinRange(r int) []unitdefs.UnitTemplate {
-	var out []unitdefs.UnitTemplate
-	for _, u := range p.All {
-		if u.AttackRange >= r {
-			out = append(out, u)
-		}
-	}
-	return out
-}

@@ -1,8 +1,9 @@
-﻿package combatcore
+package combatcore
 
 import (
 	"testing"
 )
+
 // BENCHMARK TESTS
 // ========================================
 

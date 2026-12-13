@@ -1,4 +1,4 @@
-﻿package combatcore
+package combatcore
 
 import (
 	"game_main/core/common"
@@ -51,7 +51,7 @@ func executeTestAttack(attackerSquadID, defenderSquadID ecs.EntityID, manager *c
 	}
 
 	combatmath.ApplyRecordedDamage(result, manager)
-	battlelog.FinalizeCombatLog(result, combatLog, defenderSquadID, attackerSquadID, manager)
+	battlelog.FinalizeCombatLog(result, combatLog)
 	result.Log = combatLog
 	return result
 }
@@ -78,13 +78,8 @@ func createTestSquad(manager *common.EntityManager, name string) ecs.EntityID {
 	squadID := squad.GetID()
 
 	squadData := &squadcore.SquadData{
-		SquadID:    squadID,
-		Formation:  squadcore.FormationBalanced,
-		Name:       name,
-		Morale:     100,
-		SquadLevel: 1,
-		TurnCount:  0,
-		MaxUnits:   9,
+		SquadID: squadID,
+		Name:    name,
 	}
 
 	squad.AddComponent(squadcore.SquadComponent, squadData)

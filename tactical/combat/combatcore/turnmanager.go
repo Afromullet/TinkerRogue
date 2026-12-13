@@ -52,7 +52,6 @@ func (tm *TurnManager) InitializeCombat(factionIDs []ecs.EntityID) error {
 		CurrentRound:     1,
 		TurnOrder:        turnOrder,
 		CurrentTurnIndex: 0,
-		CombatActive:     true,
 	})
 
 	// Cache the turn state entity ID to avoid O(n) queries
@@ -86,7 +85,6 @@ func (tm *TurnManager) ResetSquadActions(factionID ecs.EntityID) error {
 
 		actionState.HasMoved = false
 		actionState.HasActed = false
-		actionState.BonusAttackActive = false
 
 		// Initialize MovementRemaining from squad speed
 		squadSpeed := tm.movementSystem.GetSquadMovementSpeed(squadID)
@@ -168,18 +166,4 @@ func (tm *TurnManager) GetCurrentRound() int {
 		return 0
 	}
 	return turnState.CurrentRound
-}
-
-func (tm *TurnManager) EndCombat() error {
-	turnState := tm.getTurnState()
-	if turnState == nil {
-		return fmt.Errorf("no active combat to end")
-	}
-
-	turnState.CombatActive = false
-
-	// Invalidate cache when combat ends
-	tm.turnStateEntityID = 0
-
-	return nil
 }

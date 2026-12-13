@@ -14,17 +14,15 @@ import (
 // After setting up the core manager and tags, call common.InitializeSubsystems()
 // to trigger all subsystem registrations.
 func InitializeECS(ecsmanager *common.EntityManager) {
-	tags := make(map[string]ecs.Tag)
 	manager := ecs.NewManager()
 
 	// Register core components
 	registerCoreComponents(manager)
 
 	// Build tags for core systems
-	buildCoreTags(tags)
+	buildCoreTags()
 
 	// Assign to entity manager (must be done before initializing subsystems)
-	ecsmanager.WorldTags = tags
 	ecsmanager.World = manager
 
 	// Initialize all registered subsystems (gear, squads, combat, etc.)
@@ -45,12 +43,13 @@ func registerCoreComponents(manager *ecs.Manager) {
 
 // buildCoreTags creates tags for querying core entity types.
 // Subsystem-specific tags (gear, squads, combat, rendering) are built by the subsystems themselves.
-func buildCoreTags(tags map[string]ecs.Tag) {
+func buildCoreTags() {
 	// Initialize utility tag for "all entities" queries (empty component set)
 	common.AllEntitiesTag = ecs.BuildTag()
-	tags["all"] = common.AllEntitiesTag
 
 	// Renderable tag (needs PositionComponent + RenderableComponent)
 	common.RenderablesTag = ecs.BuildTag(common.RenderableComponent, common.PositionComponent)
-	tags["renderables"] = common.RenderablesTag
+
+	// Player tag (the single player entity)
+	common.PlayerTag = ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
 }

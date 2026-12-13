@@ -7,7 +7,6 @@ import (
 	"game_main/gui/builders"
 	"game_main/gui/framework"
 	"game_main/gui/specs"
-	"game_main/gui/widgets"
 
 	"github.com/ebitenui/ebitenui/widget"
 )
@@ -26,13 +25,11 @@ type libraryPanelPicker func(pm *ProgressionMode) *libraryPanelController
 
 func init() {
 	framework.RegisterPanel(ProgressionPanelHeader, framework.PanelDescriptor{
-		Content:  framework.ContentCustom,
 		OnCreate: buildHeaderPanel,
 	})
 
 	// Perks panel: anchored left, controller selected via pm.controller.perkPanel.
 	framework.RegisterPanel(ProgressionPanelPerks, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: buildLibraryPanel(
 			perkLibrarySource,
 			func(layout *specs.LayoutConfig, c *widget.Container) {
@@ -46,7 +43,6 @@ func init() {
 
 	// Spells panel: anchored right, controller selected via pm.controller.spellPanel.
 	framework.RegisterPanel(ProgressionPanelSpells, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: buildLibraryPanel(
 			spellLibrarySource,
 			func(layout *specs.LayoutConfig, c *widget.Container) {
@@ -66,7 +62,7 @@ func buildHeaderPanel(result *framework.PanelResult, mode framework.UIMode) erro
 	panelWidth := int(float64(layout.ScreenWidth) * specs.ProgressionHeaderWidth)
 	panelHeight := int(float64(layout.ScreenHeight) * specs.ProgressionHeaderHeight)
 
-	result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+	result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 		MinWidth:  panelWidth,
 		MinHeight: panelHeight,
 		Layout: widget.NewRowLayout(
@@ -120,7 +116,7 @@ func buildLibraryPanel(
 		panelWidth := int(float64(layout.ScreenWidth) * specs.ProgressionLibraryPanelWidth)
 		panelHeight := int(float64(layout.ScreenHeight) * specs.ProgressionLibraryPanelHeight)
 
-		result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+		result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 			MinWidth:  panelWidth,
 			MinHeight: panelHeight,
 			Layout: widget.NewRowLayout(
@@ -144,7 +140,6 @@ func buildLibraryPanel(
 				pickPanel(pm).onUnlockedSelected(e.(*libraryEntry))
 			},
 		})
-		unlocked := widgets.NewCachedListWrapper(unlockedBase)
 		result.Container.AddChild(unlockedBase)
 
 		result.Container.AddChild(builders.CreateSmallLabel("Locked:"))
@@ -157,10 +152,9 @@ func buildLibraryPanel(
 				pickPanel(pm).onLockedSelected(e.(*libraryEntry))
 			},
 		})
-		locked := widgets.NewCachedListWrapper(lockedBase)
 		result.Container.AddChild(lockedBase)
 
-		detail := builders.CreateCachedTextArea(builders.TextAreaConfig{
+		detail := builders.CreateTextAreaWithConfig(builders.TextAreaConfig{
 			MinWidth:  panelWidth - 20,
 			MinHeight: 100,
 			FontColor: color.White,
@@ -175,8 +169,8 @@ func buildLibraryPanel(
 		unlockBtn.GetWidget().Disabled = true
 		result.Container.AddChild(unlockBtn)
 
-		result.Custom["unlockedList"] = unlocked
-		result.Custom["lockedList"] = locked
+		result.Custom["unlockedList"] = unlockedBase
+		result.Custom["lockedList"] = lockedBase
 		result.Custom["detail"] = detail
 		result.Custom["unlockBtn"] = unlockBtn
 		return nil

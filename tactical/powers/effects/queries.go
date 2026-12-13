@@ -6,14 +6,13 @@ import (
 	"github.com/bytearena/ecs"
 )
 
-// GetActiveEffects returns the ActiveEffectsData for an entity, or nil if none.
-func GetActiveEffects(entityID ecs.EntityID, manager *common.EntityManager) *ActiveEffectsData {
+// getActiveEffects returns the ActiveEffectsData for an entity, or nil if none.
+func getActiveEffects(entityID ecs.EntityID, manager *common.EntityManager) *ActiveEffectsData {
 	return common.GetComponentTypeByID[*ActiveEffectsData](manager, entityID, ActiveEffectsComponent)
 }
 
 // HasActiveEffects returns true if the entity has any active effects.
 func HasActiveEffects(entityID ecs.EntityID, manager *common.EntityManager) bool {
-	data := GetActiveEffects(entityID, manager)
+	data := getActiveEffects(entityID, manager)
 	return data != nil && len(data.Effects) > 0
 }
-

@@ -2,22 +2,19 @@ package input
 
 import (
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/gui/framework"
 	"game_main/visual/graphics"
-	"game_main/core/coords"
 	"game_main/world/worldmapcore"
 )
 
 type CameraController struct {
-	ecsManager *common.EntityManager
 	playerData *common.PlayerData
 	gameMap    *worldmapcore.GameMap
 }
 
-func NewCameraController(ecsManager *common.EntityManager, playerData *common.PlayerData,
-	gameMap *worldmapcore.GameMap, coordinator *framework.GameModeCoordinator) *CameraController {
+func NewCameraController(playerData *common.PlayerData, gameMap *worldmapcore.GameMap) *CameraController {
 	return &CameraController{
-		ecsManager: ecsManager,
 		playerData: playerData,
 		gameMap:    gameMap,
 	}
@@ -31,50 +28,42 @@ func (mc *CameraController) HandleInput(inputState *framework.InputState) bool {
 	// Movement controls (via action map or raw just-released)
 	if inputState.ActionActive(framework.ActionCameraMoveUp) {
 		mc.movePlayer(0, -1)
-		mc.playerData.InputStates.HasKeyInput = true
 		inputHandled = true
 	}
 
 	if inputState.ActionActive(framework.ActionCameraMoveDown) {
 		mc.movePlayer(0, 1)
-		mc.playerData.InputStates.HasKeyInput = true
 		inputHandled = true
 	}
 
 	if inputState.ActionActive(framework.ActionCameraMoveLeft) {
 		mc.movePlayer(-1, 0)
-		mc.playerData.InputStates.HasKeyInput = true
 		inputHandled = true
 	}
 
 	if inputState.ActionActive(framework.ActionCameraMoveRight) {
 		mc.movePlayer(1, 0)
-		mc.playerData.InputStates.HasKeyInput = true
 		inputHandled = true
 	}
 
 	// Diagonal movement
 	if inputState.ActionActive(framework.ActionCameraMoveUpLeft) {
 		mc.movePlayer(-1, -1)
-		mc.playerData.InputStates.HasKeyInput = true
 		inputHandled = true
 	}
 
 	if inputState.ActionActive(framework.ActionCameraMoveUpRight) {
 		mc.movePlayer(1, -1)
-		mc.playerData.InputStates.HasKeyInput = true
 		inputHandled = true
 	}
 
 	if inputState.ActionActive(framework.ActionCameraMoveDownLeft) {
 		mc.movePlayer(-1, 1)
-		mc.playerData.InputStates.HasKeyInput = true
 		inputHandled = true
 	}
 
 	if inputState.ActionActive(framework.ActionCameraMoveDownRight) {
 		mc.movePlayer(1, 1)
-		mc.playerData.InputStates.HasKeyInput = true
 		inputHandled = true
 	}
 
@@ -124,9 +113,6 @@ func (mc *CameraController) movePlayer(xOffset, yOffset int) {
 
 		nextTile.Blocked = true
 		oldTile.Blocked = false
-	} else {
-		// Melee combat removed - squad system will handle combat
-		// Creature detection still available via common.GetCreatureAtPosition()
 	}
 }
 

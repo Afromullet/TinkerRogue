@@ -43,7 +43,7 @@ func newTestMap(t *testing.T, w, h int) *GameMap {
 		for x := 0; x < w; x++ {
 			logicalPos := coords.LogicalPosition{X: x, Y: y}
 			idx := coords.CoordManager.LogicalToIndex(logicalPos)
-			tileValues[idx] = NewTile(x*16, y*16, logicalPos, true, nil, WALL, false)
+			tileValues[idx] = NewTile(x*16, y*16, logicalPos, true, nil, WALL)
 			tiles[idx] = &tileValues[idx]
 		}
 	}
@@ -63,15 +63,4 @@ func carveFloor(gm *GameMap, x, y int) {
 	gm.tiles[idx].Blocked = false
 	gm.tiles[idx].TileType = FLOOR
 	gm.validPositions = append(gm.validPositions, pos)
-}
-
-// tileTypeCount counts tiles of the given type across the whole map.
-func tileTypeCount(gm *GameMap, tt TileType) int {
-	count := 0
-	for _, tile := range gm.tiles {
-		if tile.TileType == tt {
-			count++
-		}
-	}
-	return count
 }

@@ -76,11 +76,6 @@ func RegisterChunk(chunk SaveChunk) {
 	registeredChunks = append(registeredChunks, chunk)
 }
 
-// GetRegisteredChunks returns all registered chunks (for testing).
-func GetRegisteredChunks() []SaveChunk {
-	return registeredChunks
-}
-
 // GetChunk returns a registered chunk by its ID, or nil if not found.
 // Useful for configuring chunks that need external state (e.g., MapChunk needs GameMap pointer).
 func GetChunk(chunkID string) SaveChunk {
@@ -289,13 +284,4 @@ func HasSaveFile() bool {
 	savePath := filepath.Join(SaveDirectory, SaveFileName)
 	_, err := os.Stat(savePath)
 	return err == nil
-}
-
-// DeleteSaveFile removes the save file (e.g., on permadeath).
-func DeleteSaveFile() error {
-	savePath := filepath.Join(SaveDirectory, SaveFileName)
-	if err := os.Remove(savePath); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to delete save file: %w", err)
-	}
-	return nil
 }

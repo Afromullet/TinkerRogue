@@ -69,11 +69,6 @@ func (cam *CombatAnimationMode) computeDefenderColorLists(
 	defenderToAttackers := make(map[ecs.EntityID][]ecs.EntityID)
 
 	for _, attackerID := range attackingUnits {
-		targetRowData := cam.Queries.GetTargetRowData(attackerID)
-		if targetRowData == nil {
-			continue
-		}
-
 		targets := combatmath.SelectTargetUnits(attackerID, defenderSquadID, cam.Queries.ECSManager)
 
 		for _, defenderID := range targets {

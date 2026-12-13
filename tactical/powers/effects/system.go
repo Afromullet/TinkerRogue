@@ -43,9 +43,8 @@ func ApplyEffect(entityID ecs.EntityID, effect ActiveEffect, manager *common.Ent
 		effect.Name, entityID, effect.Modifier, effect.Stat, effect.RemainingTurns)
 }
 
-// ApplyEffectToUnits applies an effect to a list of unit entity IDs.
-// Callers provide the unit IDs (e.g., from squads.GetUnitIDsInSquad).
-func ApplyEffectToUnits(unitIDs []ecs.EntityID, effect ActiveEffect, manager *common.EntityManager) {
+// applyEffectToUnits applies an effect to a list of unit entity IDs.
+func applyEffectToUnits(unitIDs []ecs.EntityID, effect ActiveEffect, manager *common.EntityManager) {
 	for _, unitID := range unitIDs {
 		ApplyEffect(unitID, effect, manager)
 	}
@@ -81,7 +80,7 @@ func ApplyStatModifiers(
 			Modifier:       mod.Modifier,
 			RemainingTurns: duration,
 		}
-		ApplyEffectToUnits(unitIDs, effect, manager)
+		applyEffectToUnits(unitIDs, effect, manager)
 		applied++
 	}
 	return applied

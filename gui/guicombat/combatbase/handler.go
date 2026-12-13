@@ -37,13 +37,6 @@ func (cah *CombatActionHandler) ExitInspectMode() {
 	cah.deps.BattleState.InInspectMode = false
 }
 
-func (cah *CombatActionHandler) ToggleAttackMode() {
-	if cah.deps.BattleState.SelectedSquadID == 0 {
-		return
-	}
-	cah.deps.BattleState.InAttackMode = !cah.deps.BattleState.InAttackMode
-}
-
 func (cah *CombatActionHandler) ToggleMoveMode() {
 	if cah.deps.BattleState.SelectedSquadID == 0 {
 		return
@@ -63,25 +56,8 @@ func (cah *CombatActionHandler) ToggleMoveMode() {
 }
 
 func (cah *CombatActionHandler) SelectTarget(targetSquadID ecs.EntityID) {
-	if !cah.deps.BattleState.InAttackMode {
-		return
-	}
 	cah.deps.BattleState.SelectedTargetID = targetSquadID
 	cah.ExecuteAttack()
-}
-
-func (cah *CombatActionHandler) SelectEnemyTarget(index int) {
-	currentFactionID := cah.deps.CombatService.TurnManager.GetCurrentFaction()
-	if currentFactionID == 0 {
-		return
-	}
-
-	enemySquads := cah.deps.Queries.GetEnemySquads(currentFactionID)
-	if index < 0 || index >= len(enemySquads) {
-		return
-	}
-
-	cah.SelectTarget(enemySquads[index])
 }
 
 func (cah *CombatActionHandler) ExecuteAttack() {
@@ -93,8 +69,6 @@ func (cah *CombatActionHandler) ExecuteAttack() {
 	}
 
 	result := cah.deps.CombatService.CombatActSystem.ExecuteAttackAction(selectedSquad, selectedTarget)
-
-	cah.deps.BattleState.InAttackMode = false
 
 	if !result.Status.Success {
 		return
@@ -141,28 +115,11 @@ func (cah *CombatActionHandler) UndoLastMove() {
 	if !cah.CanUndoMove() {
 		return
 	}
-	result := cah.commandExecutor.Undo()
-	if result.Success {
-		cah.deps.Queries.MarkAllSquadsDirty()
-	}
-}
-
-func (cah *CombatActionHandler) RedoLastMove() {
-	if !cah.CanRedoMove() {
-		return
-	}
-	result := cah.commandExecutor.Redo()
-	if result.Success {
-		cah.deps.Queries.MarkAllSquadsDirty()
-	}
+	cah.commandExecutor.Undo()
 }
 
 func (cah *CombatActionHandler) CanUndoMove() bool {
 	return cah.commandExecutor.CanUndo() && !cah.isSelectedSquadActed()
-}
-
-func (cah *CombatActionHandler) CanRedoMove() bool {
-	return cah.commandExecutor.CanRedo() && !cah.isSelectedSquadActed()
 }
 
 func (cah *CombatActionHandler) isSelectedSquadActed() bool {
@@ -208,9 +165,5 @@ func (cah *CombatActionHandler) DebugKillSquad(squadID ecs.EntityID) {
 		cah.deps.BattleState.SelectedSquadID = 0
 	}
 
-	if err := combatdisposal.RemoveSquadFromMap(squadID, cah.deps.Queries.ECSManager); err != nil {
-		return
-	}
-
-	cah.deps.Queries.InvalidateSquad(squadID)
+	_ = combatdisposal.RemoveSquadFromMap(squadID, cah.deps.Queries.ECSManager)
 }

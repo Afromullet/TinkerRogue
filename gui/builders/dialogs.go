@@ -11,19 +11,8 @@ import (
 
 // Dialog System
 //
-// This file provides three specialized dialog functions:
-// - CreateConfirmationDialog: Yes/No confirmation dialogs
-// - CreateTextInputDialog: Text input dialogs with OK/Cancel
-// - CreateMessageDialog: Simple message dialogs with OK
-//
-// dialogBaseConfig contains common configuration for all dialog types.
-// This struct extracts the duplicated fields from DialogConfig, TextInputDialogConfig, and MessageDialogConfig.
-type dialogBaseConfig struct {
-	Title     string
-	Message   string
-	MinWidth  int
-	MinHeight int
-}
+// Confirmation, text-input and selection dialogs sharing one container,
+// header and window helper.
 
 // createDialogContainer creates the common dialog container with background and layout.
 func createDialogContainer() *widget.Container {
@@ -206,8 +195,7 @@ func CreateTextInputDialog(config TextInputDialogConfig) *widget.Window {
 	addDialogHeader(contentContainer, config.Title, config.Message, false)
 
 	// Text input (unique to this dialog type)
-	var textInput *widget.TextInput
-	textInput = CreateTextInputWithConfig(TextInputConfig{
+	textInput := CreateTextInputWithConfig(TextInputConfig{
 		MinWidth:    400,
 		MinHeight:   50,
 		Placeholder: config.Placeholder,
@@ -262,54 +250,6 @@ func CreateTextInputDialog(config TextInputDialogConfig) *widget.Window {
 	return window
 }
 
-// MessageDialogConfig provides configuration for simple message dialogs
-type MessageDialogConfig struct {
-	Title     string
-	Message   string
-	OnClose   func()
-	MinWidth  int
-	MinHeight int
-}
-
-// CreateMessageDialog creates a simple message dialog with OK button.
-func CreateMessageDialog(config MessageDialogConfig) *widget.Window {
-	// Apply defaults
-	if config.MinWidth == 0 {
-		config.MinWidth = 400
-	}
-	if config.MinHeight == 0 {
-		config.MinHeight = 200
-	}
-
-	// Create container using common helper
-	contentContainer := createDialogContainer()
-
-	// Add title and message using common helper (with text wrapping)
-	addDialogHeader(contentContainer, config.Title, config.Message, true)
-
-	// Reference to window for closing
-	var window *widget.Window
-
-	// OK button (unique to this dialog type - no button container needed)
-	okBtn := CreateButtonWithConfig(ButtonConfig{
-		Text: "OK",
-		OnClick: func() {
-			if config.OnClose != nil {
-				config.OnClose()
-			}
-			if window != nil {
-				window.Close()
-			}
-		},
-	})
-	contentContainer.AddChild(okBtn)
-
-	// Create window using common helper
-	window = createDialogWindow(contentContainer, config.MinWidth, config.MinHeight)
-
-	return window
-}
-
 // SelectionDialogConfig provides configuration for selection dialogs with a list
 type SelectionDialogConfig struct {
 	Title            string
@@ -338,8 +278,7 @@ func CreateSelectionDialog(config SelectionDialogConfig) *widget.Window {
 	addDialogHeader(contentContainer, config.Title, config.Message, false)
 
 	// Create selection list (unique to this dialog type)
-	var selectionList *widget.List
-	selectionList = CreateSimpleStringList(SimpleStringListConfig{
+	selectionList := CreateSimpleStringList(SimpleStringListConfig{
 		Entries:       config.SelectionEntries,
 		ScreenWidth:   config.MinWidth,
 		ScreenHeight:  config.MinHeight - 200, // Leave room for title, message, buttons

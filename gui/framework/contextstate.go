@@ -1,8 +1,8 @@
 package framework
 
 import (
-	"game_main/templates"
 	"game_main/core/coords"
+	"game_main/templates"
 
 	"github.com/bytearena/ecs"
 )
@@ -21,23 +21,19 @@ type TacticalState struct {
 
 	// UI Overlay Flags (controls what visual overlay is showing)
 	// These are PURELY visual - game logic should NOT check these flags
-	InAttackMode   bool // Whether attack overlay is showing
 	InMoveMode     bool // Whether movement overlay is showing
 	ShowHealthBars bool // Whether health bars are displayed above squads
 
 	// Spell Casting State
-	InSpellMode     bool             // Whether spell mode is active
+	InSpellMode     bool              // Whether spell mode is active
 	SelectedSpellID templates.SpellID // Which spell is being targeted
 
 	// Artifact Activation State
-	InArtifactMode          bool   // Whether artifact mode is active
+	InArtifactMode           bool   // Whether artifact mode is active
 	SelectedArtifactBehavior string // Which artifact behavior is being targeted
 
 	// Inspect Mode State
 	InInspectMode bool // Whether inspect mode is active (click squads to view formation)
-
-	// Encounter Tracking
-	TriggeredEncounterID ecs.EntityID // Encounter that triggered this combat (0 if none)
 
 	// Post-Combat Routing
 	PostCombatReturnMode string // Mode to return to after combat ends ("" = exploration default)
@@ -51,7 +47,6 @@ func NewTacticalState() *TacticalState {
 		SelectedTargetID: ecs.EntityID(0),
 
 		// UI Mode Flags
-		InAttackMode:   false,
 		InMoveMode:     false,
 		ShowHealthBars: false,
 
@@ -60,14 +55,11 @@ func NewTacticalState() *TacticalState {
 		SelectedSpellID: "",
 
 		// Artifact Activation State
-		InArtifactMode:          false,
+		InArtifactMode:           false,
 		SelectedArtifactBehavior: "",
 
 		// Inspect Mode State
 		InInspectMode: false,
-
-		// Encounter Tracking
-		TriggeredEncounterID: ecs.EntityID(0),
 	}
 }
 
@@ -78,7 +70,6 @@ func (ts *TacticalState) Reset() {
 	ts.SelectedTargetID = ecs.EntityID(0)
 
 	// Clear UI mode flags
-	ts.InAttackMode = false
 	ts.InMoveMode = false
 	ts.ShowHealthBars = false
 
@@ -93,9 +84,6 @@ func (ts *TacticalState) Reset() {
 	// Clear inspect mode state
 	ts.InInspectMode = false
 
-	// Clear encounter tracking
-	ts.TriggeredEncounterID = ecs.EntityID(0)
-
 	// Clear post-combat return mode ("" = exploration default)
 	ts.PostCombatReturnMode = ""
 }
@@ -107,8 +95,6 @@ func (ts *TacticalState) Reset() {
 // - UI state: Camera position, selections, display toggles
 // - Game state: Tick data, threats, travel (stored in ECS)
 type OverworldState struct {
-	CameraX        int
-	CameraY        int
 	SelectedNodeID ecs.EntityID // Currently selected node (threat or friendly)
 
 	ShowInfluence bool // Toggle influence visualization
@@ -122,8 +108,6 @@ type OverworldState struct {
 // NewOverworldState creates a default overworld state
 func NewOverworldState() *OverworldState {
 	return &OverworldState{
-		CameraX:             0,
-		CameraY:             0,
 		SelectedNodeID:      0,
 		ShowInfluence:       false,
 		SelectedCommanderID: 0,

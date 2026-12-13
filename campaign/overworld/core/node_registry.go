@@ -53,7 +53,7 @@ type EncounterDefinition struct {
 // NodeRegistry provides lookups for node and encounter definitions.
 // This is the new unified registry that supports multiple node types.
 type NodeRegistry struct {
-	nodesByID        map[ids.NodeTypeID]*NodeDefinition  // "necromancer" -> def
+	nodesByID        map[ids.NodeTypeID]*NodeDefinition // "necromancer" -> def
 	encountersByID   map[ids.EncounterID]*EncounterDefinition
 	defaultNode      *NodeDefinition
 	defaultEncounter *EncounterDefinition

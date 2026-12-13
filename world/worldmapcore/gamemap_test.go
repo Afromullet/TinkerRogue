@@ -1,7 +1,6 @@
 package worldmapcore
 
 import (
-	"game_main/core/common"
 	"game_main/core/coords"
 	"game_main/visual/graphics"
 	"testing"
@@ -152,70 +151,6 @@ func TestStartingPosition_FinalFallback(t *testing.T) {
 	want := coords.LogicalPosition{X: 10, Y: 7}
 	if got != want {
 		t.Errorf("StartingPosition() = %+v, want blocked center %+v", got, want)
-	}
-}
-
-func TestPlaceStairs_RoomBranch(t *testing.T) {
-	common.SetRNGSeed(1, 2)
-	gm := newTestMap(t, 20, 15)
-	gm.rooms = []Rect{
-		NewRect(1, 1, 5, 5), // starting room — stairs must NOT be here
-		NewRect(8, 8, 5, 5),
-		NewRect(1, 8, 5, 5),
-	}
-
-	gm.PlaceStairs(TileImageSet{})
-
-	if got := tileTypeCount(gm, STAIRS_DOWN); got != 1 {
-		t.Fatalf("STAIRS_DOWN tile count = %d, want 1", got)
-	}
-
-	// The stairs must be at the center of a non-starting room (index >= 1).
-	eligible := map[coords.LogicalPosition]bool{}
-	for _, room := range gm.rooms[1:] {
-		x, y := room.Center()
-		eligible[coords.LogicalPosition{X: x, Y: y}] = true
-	}
-	found := false
-	for _, tile := range gm.tiles {
-		if tile.TileType == STAIRS_DOWN && eligible[tile.TileCords] {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("stairs not placed at any non-starting room center %v", eligible)
-	}
-}
-
-func TestPlaceStairs_ValidPositionsBranch(t *testing.T) {
-	common.SetRNGSeed(3, 4)
-	gm := newTestMap(t, 20, 15)
-	carveFloor(gm, 2, 2)
-	carveFloor(gm, 3, 3)
-	carveFloor(gm, 4, 4)
-
-	gm.PlaceStairs(TileImageSet{})
-
-	if got := tileTypeCount(gm, STAIRS_DOWN); got != 1 {
-		t.Fatalf("STAIRS_DOWN tile count = %d, want 1", got)
-	}
-	carved := map[coords.LogicalPosition]bool{
-		{X: 2, Y: 2}: true, {X: 3, Y: 3}: true, {X: 4, Y: 4}: true,
-	}
-	for _, tile := range gm.tiles {
-		if tile.TileType == STAIRS_DOWN && !carved[tile.TileCords] {
-			t.Errorf("stairs at %+v, want one of the carved positions", tile.TileCords)
-		}
-	}
-}
-
-func TestPlaceStairs_EmptyNoop(t *testing.T) {
-	gm := newTestMap(t, 20, 15)
-
-	gm.PlaceStairs(TileImageSet{}) // must not panic
-
-	if got := tileTypeCount(gm, STAIRS_DOWN); got != 0 {
-		t.Errorf("STAIRS_DOWN tile count = %d, want 0 on empty map", got)
 	}
 }
 

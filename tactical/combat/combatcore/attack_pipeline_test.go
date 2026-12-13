@@ -1,4 +1,4 @@
-﻿package combatcore
+package combatcore
 
 import (
 	"game_main/core/common"
@@ -6,6 +6,7 @@ import (
 	"game_main/tactical/squads/unitdefs"
 	"testing"
 )
+
 // ========================================
 // ExecuteSquadAttack TESTS
 // ========================================
@@ -176,7 +177,6 @@ func TestExecuteSquadAttack_UnitsKilledTracking(t *testing.T) {
 	}
 }
 
-
 func TestExecuteSquadAttack_MultiCellUnit_HitOnce(t *testing.T) {
 	manager := setupCombatTestManager(t)
 
@@ -323,4 +323,3 @@ func TestExecuteSquadAttack_MultiCellUnit_CellBased_HitOnce(t *testing.T) {
 	t.Logf("Multi-cell unit correctly hit once (cell-based) for %d damage (base: %d, resistance: %d, expected: %d)",
 		unitDamage, baseDamage, resistance, expectedSingleHitDamage)
 }
-

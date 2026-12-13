@@ -2,8 +2,8 @@ package core
 
 import (
 	"fmt"
-	"game_main/core/config"
 	"game_main/campaign/overworld/overworldlog"
+	"game_main/core/config"
 
 	"github.com/bytearena/ecs"
 )
@@ -21,7 +21,6 @@ type OverworldEvent struct {
 type EventLog struct {
 	Events  []OverworldEvent
 	MaxSize int // Maximum events to keep
-	Unread  int // Count of unread events
 }
 
 // NewEventLog creates an event log
@@ -29,7 +28,6 @@ func NewEventLog(maxSize int) *EventLog {
 	return &EventLog{
 		Events:  make([]OverworldEvent, 0, maxSize),
 		MaxSize: maxSize,
-		Unread:  0,
 	}
 }
 
@@ -37,7 +35,6 @@ func NewEventLog(maxSize int) *EventLog {
 // This method is used internally by the event system.
 func (el *EventLog) AddEvent(event OverworldEvent) {
 	el.Events = append(el.Events, event)
-	el.Unread++
 
 	// Auto-record to recorder if enabled (accessed via context)
 	ctx := GetContext()

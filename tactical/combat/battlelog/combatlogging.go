@@ -83,9 +83,8 @@ func SnapshotAllUnits(squadID ecs.EntityID, manager *common.EntityManager) []com
 	return snapshotUnits(squadID, -1, false, manager)
 }
 
-func FinalizeCombatLog(result *combattypes.CombatResult, log *combattypes.CombatLog, defenderSquadID, attackerSquadID ecs.EntityID, manager *common.EntityManager) {
+func FinalizeCombatLog(result *combattypes.CombatResult, log *combattypes.CombatLog) {
 	result.Damage.TotalDamage = combatmath.SumDamageMap(result.Damage.DamageByUnit)
 	log.TotalDamage = result.Damage.TotalDamage
 	log.UnitsKilled = len(result.Damage.UnitsKilled)
-	log.DefenderStatus = combatmath.CalculateSquadStatus(defenderSquadID, manager)
 }

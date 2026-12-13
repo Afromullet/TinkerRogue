@@ -53,7 +53,6 @@ func ActivateReserves(manager *common.EntityManager, floorNumber int) {
 			gData.IsReserve = false
 			gData.RoomNodeID = room.NodeID
 			room.GarrisonSquadIDs = append(room.GarrisonSquadIDs, reserveID)
-			floorState.GarrisonSquadIDs = append(floorState.GarrisonSquadIDs, reserveID)
 			activated++
 
 		} else {

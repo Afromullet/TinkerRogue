@@ -71,7 +71,7 @@ func (r *OverworldRenderer) renderOverworldMap(screen *ebiten.Image) {
 	}
 
 	// Render full map with all tiles revealed (strategic view)
-	maprender.DrawMap(screen, r.gameMap, true)
+	maprender.DrawMap(screen, r.gameMap)
 }
 
 // renderNodes draws all overworld nodes using the unified OverworldNodeComponent.
@@ -87,8 +87,8 @@ func (r *OverworldRenderer) renderNodes(screen *ebiten.Image) {
 			continue
 		}
 
-		screenX := (pos.X - r.state.CameraX) * r.tileSize
-		screenY := (pos.Y - r.state.CameraY) * r.tileSize
+		screenX := pos.X * r.tileSize
+		screenY := pos.Y * r.tileSize
 		centerX := float32(screenX) + float32(r.tileSize)/2
 		centerY := float32(screenY) + float32(r.tileSize)/2
 
@@ -133,8 +133,8 @@ func (r *OverworldRenderer) renderInfluenceZones(screen *ebiten.Image) {
 			continue
 		}
 
-		screenX := (pos.X - r.state.CameraX) * r.tileSize
-		screenY := (pos.Y - r.state.CameraY) * r.tileSize
+		screenX := pos.X * r.tileSize
+		screenY := pos.Y * r.tileSize
 		centerX := float32(screenX) + float32(r.tileSize)/2
 		centerY := float32(screenY) + float32(r.tileSize)/2
 		influenceRadius := float32(influenceData.Radius * r.tileSize)
@@ -194,8 +194,8 @@ func (r *OverworldRenderer) renderCommanders(screen *ebiten.Image) {
 			continue
 		}
 
-		screenX := float64((pos.X - r.state.CameraX) * r.tileSize)
-		screenY := float64((pos.Y - r.state.CameraY) * r.tileSize)
+		screenX := float64(pos.X * r.tileSize)
+		screenY := float64(pos.Y * r.tileSize)
 
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Translate(screenX, screenY)
@@ -221,8 +221,8 @@ func (r *OverworldRenderer) renderCommanders(screen *ebiten.Image) {
 func (r *OverworldRenderer) renderValidMovementTiles(screen *ebiten.Image) {
 	moveColor := color.RGBA{R: 0, G: 150, B: 255, A: 80}
 	for _, pos := range r.state.ValidMoveTiles {
-		screenX := float32((pos.X - r.state.CameraX) * r.tileSize)
-		screenY := float32((pos.Y - r.state.CameraY) * r.tileSize)
+		screenX := float32(pos.X * r.tileSize)
+		screenY := float32(pos.Y * r.tileSize)
 		vector.DrawFilledRect(screen, screenX, screenY, float32(r.tileSize), float32(r.tileSize), moveColor, true)
 	}
 }
@@ -245,8 +245,8 @@ func (r *OverworldRenderer) renderSelectionHighlight(screen *ebiten.Image) {
 		return
 	}
 
-	screenX := (pos.X - r.state.CameraX) * r.tileSize
-	screenY := (pos.Y - r.state.CameraY) * r.tileSize
+	screenX := pos.X * r.tileSize
+	screenY := pos.Y * r.tileSize
 	centerX := float32(screenX) + float32(r.tileSize)/2
 	centerY := float32(screenY) + float32(r.tileSize)/2
 
@@ -275,8 +275,8 @@ func (r *OverworldRenderer) getOwnerBorderColor(ownerID ids.OwnerID) color.RGBA 
 
 // ScreenToLogical converts screen coordinates to logical tile position (accounting for camera).
 func (r *OverworldRenderer) ScreenToLogical(screenX, screenY int) coords.LogicalPosition {
-	logicalX := (screenX / r.tileSize) + r.state.CameraX
-	logicalY := (screenY / r.tileSize) + r.state.CameraY
+	logicalX := screenX / r.tileSize
+	logicalY := screenY / r.tileSize
 	return coords.LogicalPosition{X: logicalX, Y: logicalY}
 }
 

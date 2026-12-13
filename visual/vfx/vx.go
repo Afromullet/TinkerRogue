@@ -13,7 +13,6 @@ type VisualEffect interface {
 	SetVXCommon(x, y int, img *ebiten.Image)
 	IsCompleted() bool
 	VXImg() *ebiten.Image
-	ResetVX()
 	Copy() VisualEffect
 }
 
@@ -30,7 +29,6 @@ type AnimationState struct {
 // Animator interface defines how effect properties change over time
 type Animator interface {
 	Update(effect *BaseEffect, elapsed float64) AnimationState
-	Reset()
 }
 
 // Renderer interface defines how to draw the effect
@@ -40,14 +38,13 @@ type Renderer interface {
 
 // BaseEffect handles lifecycle, timing, and position (used by all effects)
 type BaseEffect struct {
-	startX, startY   float64
-	startTime        time.Time
-	duration         int
-	originalDuration int
-	completed        bool
-	img              *ebiten.Image
-	animator         Animator
-	renderer         Renderer
+	startX, startY float64
+	startTime      time.Time
+	duration       int
+	completed      bool
+	img            *ebiten.Image
+	animator       Animator
+	renderer       Renderer
 }
 
 func (e *BaseEffect) UpdateVisualEffect() {
@@ -90,15 +87,6 @@ func (e *BaseEffect) SetVXCommon(x, y int, img *ebiten.Image) {
 
 func (e *BaseEffect) VXImg() *ebiten.Image {
 	return e.img
-}
-
-func (e *BaseEffect) ResetVX() {
-	e.startTime = time.Now()
-	e.completed = false
-	e.duration = e.originalDuration
-	if e.animator != nil {
-		e.animator.Reset()
-	}
 }
 
 // Copy creates a shallow copy of the BaseEffect that shares the underlying

@@ -32,31 +32,24 @@ func (cih *CombatInputHandler) handleDebugKillClick(mouseX, mouseY int) {
 func (cih *CombatInputHandler) killAllEnemySquads() {
 	encounterID := cih.deps.Encounter.GetCurrentEncounterID()
 	if encounterID == 0 {
-		println("[DEBUG] No current encounter, cannot kill enemies")
 		return
 	}
 
 	playerFactionID := cih.deps.Queries.GetPlayerFactionForEncounter(encounterID)
 	if playerFactionID == 0 {
-		println("[DEBUG] No player faction found, cannot kill enemies")
 		return
 	}
 
 	enemySquads := cih.deps.Queries.GetEnemySquadsForEncounter(playerFactionID, encounterID)
-	println("[DEBUG] Ctrl+K pressed - Found", len(enemySquads), "enemy squads in encounter", encounterID, "to kill")
 
 	if len(enemySquads) == 0 {
 		return
 	}
 
-	totalKilled := 0
 	for _, squadID := range enemySquads {
-		killed := cih.killAllUnitsInSquad(squadID)
-		totalKilled += killed
-		println("[DEBUG] Killed", killed, "units in squad", squadID)
+		cih.killAllUnitsInSquad(squadID)
 	}
 
-	println("[DEBUG] Total units killed:", totalKilled)
 }
 
 func (cih *CombatInputHandler) killAllUnitsInSquad(squadID ecs.EntityID) int {
@@ -71,10 +64,8 @@ func (cih *CombatInputHandler) killAllUnitsInSquad(squadID ecs.EntityID) int {
 
 		attr := common.GetComponentType[*common.Attributes](unitEntity, common.AttributeComponent)
 		if attr != nil {
-			oldHealth := attr.CurrentHealth
 			attr.CurrentHealth = 0
 			killed++
-			println("[DEBUG]   Unit", unitID, "health:", oldHealth, "-> 0")
 		}
 	}
 

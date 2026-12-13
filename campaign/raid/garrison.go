@@ -83,20 +83,16 @@ func generateFloor(manager *common.EntityManager, floorNumber int) {
 
 	// Create room data entities from DAG
 	buildFloorGraph(manager, dag, floorNumber)
-	roomCount := len(dag.Nodes)
 
 	// Assign archetypes to rooms
 	assignments := AssignArchetypesToFloor(dag, floorNumber)
 
 	// Instantiate garrison squads and link to rooms
-	var garrisonSquadIDs []ecs.EntityID
 	var reserveSquadIDs []ecs.EntityID
 
 	for nodeID, archetypeName := range assignments {
 		squadID := InstantiateGarrisonSquad(manager, GetArchetype(archetypeName), floorNumber, nodeID, false)
 		if squadID != 0 {
-			garrisonSquadIDs = append(garrisonSquadIDs, squadID)
-
 			// Link squad to room
 			roomData := GetRoomData(manager, nodeID, floorNumber)
 			if roomData != nil {
@@ -123,12 +119,9 @@ func generateFloor(manager *common.EntityManager, floorNumber int) {
 	// Create floor state entity
 	floorEntity := manager.World.NewEntity()
 	floorEntity.AddComponent(FloorStateComponent, &FloorStateData{
-		FloorNumber:      floorNumber,
-		RoomsCleared:     0,
-		RoomsTotal:       roomCount,
-		GarrisonSquadIDs: garrisonSquadIDs,
-		ReserveSquadIDs:  reserveSquadIDs,
-		IsComplete:       false,
+		FloorNumber:     floorNumber,
+		ReserveSquadIDs: reserveSquadIDs,
+		IsComplete:      false,
 	})
 
 }
@@ -173,7 +166,7 @@ func InstantiateGarrisonSquad(manager *common.EntityManager, archetype *SquadArc
 	dummyPos := coords.LogicalPosition{X: 0, Y: 0}
 	displayName := fmt.Sprintf("%s (F%d)", archetype.DisplayName, floorNumber)
 
-	squadID := squadcore.CreateSquadFromTemplate(manager, displayName, squadcore.FormationBalanced, dummyPos, unitTemplates)
+	squadID := squadcore.CreateSquadFromTemplate(manager, displayName, dummyPos, unitTemplates)
 
 	// Add garrison squad component
 	squadEntity := manager.FindEntityByID(squadID)
@@ -183,7 +176,6 @@ func InstantiateGarrisonSquad(manager *common.EntityManager, archetype *SquadArc
 			FloorNumber:   floorNumber,
 			RoomNodeID:    roomNodeID,
 			IsReserve:     isReserve,
-			IsDestroyed:   false,
 		})
 	}
 

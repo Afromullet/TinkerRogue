@@ -28,10 +28,6 @@ func initCommanderTags(manager *common.EntityManager) {
 	CommanderTag = ecs.BuildTag(CommanderComponent)
 	CommanderActionTag = ecs.BuildTag(CommanderActionStateComponent)
 	OverworldTurnTag = ecs.BuildTag(OverworldTurnStateComponent)
-
-	manager.WorldTags["commander"] = CommanderTag
-	manager.WorldTags["commanderaction"] = CommanderActionTag
-	manager.WorldTags["overworldturn"] = OverworldTurnTag
 }
 
 // SeedStarters appends the starter perk and spell lists from

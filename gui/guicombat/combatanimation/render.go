@@ -38,11 +38,6 @@ func (cam *CombatAnimationMode) drawGridBackground(screen *ebiten.Image, baseX, 
 	screen.DrawImage(cam.cachedGridImage, op)
 }
 
-func (cam *CombatAnimationMode) drawSquadNames(screen *ebiten.Image) {
-	_ = squadcore.GetSquadName(cam.attackerSquadID, cam.Queries.ECSManager)
-	_ = squadcore.GetSquadName(cam.defenderSquadID, cam.Queries.ECSManager)
-}
-
 func (cam *CombatAnimationMode) renderSquadWithUnitColors(
 	screen *ebiten.Image, squadID ecs.EntityID,
 	baseX, baseY, cellSize int, facingLeft bool, isAttacker bool,

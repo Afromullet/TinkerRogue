@@ -106,8 +106,6 @@ func (sem *SquadEditorMode) Initialize(ctx *framework.UIContext) error {
 		ModeName:    "squad_editor",
 		ReturnMode:  returnMode,
 		StatusLabel: true,
-		Commands:    true,
-		OnRefresh:   sem.refreshAfterCommand,
 	}).Build(ctx)
 
 	if err != nil {
@@ -400,12 +398,12 @@ func (sem *SquadEditorMode) loadCommanders() {
 
 // showPreviousCommander cycles to the previous commander
 func (sem *SquadEditorMode) showPreviousCommander() {
-	sem.commanderSelector.ShowPrevious(sem.Context.ECSManager, sem.onCommanderSwitched)
+	sem.commanderSelector.Cycle(-1, sem.Context.ECSManager, sem.onCommanderSwitched)
 }
 
 // showNextCommander cycles to the next commander
 func (sem *SquadEditorMode) showNextCommander() {
-	sem.commanderSelector.ShowNext(sem.Context.ECSManager, sem.onCommanderSwitched)
+	sem.commanderSelector.Cycle(1, sem.Context.ECSManager, sem.onCommanderSwitched)
 }
 
 // onCommanderSwitched updates OverworldState and refreshes all mode data

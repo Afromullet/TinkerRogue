@@ -3,9 +3,9 @@ package squadcore
 import (
 	"fmt"
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/tactical/squads/unitdefs"
 	"game_main/templates"
-	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
 )
@@ -16,10 +16,7 @@ import (
 
 // AddLeaderComponents adds the LeaderComponent to a unit entity.
 func AddLeaderComponents(entity *ecs.Entity) {
-	entity.AddComponent(LeaderComponent, &LeaderData{
-		Leadership: 10,
-		Experience: 0,
-	})
+	entity.AddComponent(LeaderComponent, &LeaderData{})
 }
 
 // RemoveLeaderComponents removes the LeaderComponent from a unit entity.
@@ -118,9 +115,6 @@ func CreateEmptySquad(squadmanager *common.EntityManager,
 	squadEntity.AddComponent(SquadComponent, &SquadData{
 		SquadID:    squadID,
 		Name:       squadName,
-		Morale:     100,
-		TurnCount:  0,
-		MaxUnits:   SquadMaxUnits,
 		IsDeployed: false, // New squads start in reserves (not on map)
 	})
 
@@ -164,23 +158,6 @@ func AddUnitToSquad(
 	attachUnitToSquadAtGrid(squadID, unitEntity, gridRow, gridCol, squadmanager)
 
 	return unitEntity.GetID(), nil
-}
-
-func RemoveUnitFromSquad(unitEntityID ecs.EntityID, squadmanager *common.EntityManager) error {
-	if !squadmanager.HasComponent(unitEntityID, SquadMemberComponent) {
-		return fmt.Errorf("unit is not in a squad")
-	}
-
-	// Find the unit entity and dispose it
-	unitEntity := squadmanager.FindEntityByID(unitEntityID)
-	if unitEntity != nil {
-		// Get position component if it exists (units typically don't have world positions)
-		pos := common.GetComponentType[*coords.LogicalPosition](unitEntity, common.PositionComponent)
-		// Use CleanDisposeEntity for consistent cleanup
-		squadmanager.CleanDisposeEntity(unitEntity, pos)
-	}
-
-	return nil
 }
 
 // PlaceUnitInSquad places an existing entity into a squad at the specified grid position.
@@ -294,7 +271,6 @@ func MoveUnitInSquad(unitEntityID ecs.EntityID, newRow, newCol int, ecsmanager *
 func CreateSquadFromTemplate(
 	ecsmanager *common.EntityManager,
 	squadName string,
-	formation FormationType,
 	worldPos coords.LogicalPosition,
 	unitTemplates []unitdefs.UnitTemplate,
 ) ecs.EntityID {
@@ -304,10 +280,6 @@ func CreateSquadFromTemplate(
 	squadEntity.AddComponent(SquadComponent, &SquadData{
 		SquadID:    squadID,
 		Name:       squadName,
-		Formation:  formation,
-		Morale:     100,
-		TurnCount:  0,
-		MaxUnits:   SquadMaxUnits,
 		IsDeployed: false,
 	})
 	squadEntity.AddComponent(common.PositionComponent, &worldPos)

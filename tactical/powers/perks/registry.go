@@ -89,31 +89,6 @@ func GetAllPerkIDs() []PerkID {
 	return ids
 }
 
-// GetPerksByTier returns all perks of a given tier.
-func GetPerksByTier(tier PerkTier) []*PerkDefinition {
-	var perks []*PerkDefinition
-	for _, perk := range PerkRegistry {
-		if perk.Tier == tier {
-			perks = append(perks, perk)
-		}
-	}
-	return perks
-}
-
-// GetPerksByRole returns all perks available to a given role string.
-func GetPerksByRole(role string) []*PerkDefinition {
-	var perks []*PerkDefinition
-	for _, perk := range PerkRegistry {
-		for _, r := range perk.Roles {
-			if r == role {
-				perks = append(perks, perk)
-				break
-			}
-		}
-	}
-	return perks
-}
-
 // perkDataFile is the JSON wrapper for perk definitions.
 type perkDataFile struct {
 	Perks []PerkDefinition `json:"perks"`

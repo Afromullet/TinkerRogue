@@ -144,8 +144,6 @@ func buildUnitSummary(unitID ecs.EntityID, unitSnapshot combattypes.UnitSnapshot
 			summary.Misses++
 		case combattypes.HitTypeDodge:
 			summary.Dodges++
-		case combattypes.HitTypeHeal:
-			// Heals go through HealEvents, not AttackEvents — skip
 		}
 	}
 
@@ -221,12 +219,12 @@ func uniqueCells(events []combattypes.AttackEvent) []GridPosition {
 	return cells
 }
 
-// getTargetMode returns the primary attack mode (most common).
+// getTargetMode returns the target mode of the first attack event. All events
+// of one engagement share the attacker's mode, so the first one is representative.
 func getTargetMode(events []combattypes.AttackEvent) string {
 	if len(events) == 0 {
 		return ""
 	}
-	// Simplified: just return first event's mode
 	return events[0].TargetInfo.TargetMode
 }
 
@@ -258,8 +256,6 @@ func parseOutcome(outcome string) combattypes.HitType {
 		return combattypes.HitTypeCritical
 	case "COUNTERATTACK":
 		return combattypes.HitTypeCounterattack
-	case "HEAL":
-		return combattypes.HitTypeHeal
 	default:
 		return combattypes.HitTypeMiss
 	}

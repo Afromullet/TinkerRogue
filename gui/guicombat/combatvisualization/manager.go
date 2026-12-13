@@ -76,11 +76,10 @@ func NewCombatVisualizationManager(
 func (cvm *CombatVisualizationManager) RenderAll(
 	screen *ebiten.Image,
 	playerPos coords.LogicalPosition,
-	currentFactionID ecs.EntityID,
 	battleState *framework.TacticalState,
 	combatService *combatservices.CombatService,
 ) {
-	cvm.highlightRenderer.Render(screen, playerPos, currentFactionID, battleState.SelectedSquadID)
+	cvm.highlightRenderer.Render(screen, playerPos, battleState.SelectedSquadID)
 
 	if battleState.InMoveMode {
 		validTiles := cvm.GetValidMoveTiles(combatService, battleState.SelectedSquadID, battleState.InMoveMode)
@@ -165,13 +164,12 @@ func (cvm *CombatVisualizationManager) UpdateThreatEvaluator() {
 
 // UpdateThreatVisualization updates threat visualization if active
 func (cvm *CombatVisualizationManager) UpdateThreatVisualization(
-	currentFactionID ecs.EntityID,
 	currentRound int,
 	playerPos coords.LogicalPosition,
 	viewportSize int,
 ) {
 	if cvm.threatVisualizer != nil && cvm.threatVisualizer.IsActive() {
-		cvm.threatVisualizer.Update(currentFactionID, currentRound, playerPos, viewportSize)
+		cvm.threatVisualizer.Update(currentRound, playerPos, viewportSize)
 	}
 }
 

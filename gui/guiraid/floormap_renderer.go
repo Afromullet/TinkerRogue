@@ -6,8 +6,8 @@ import (
 	"math"
 	"sort"
 
-	"game_main/gui/widgetresources"
 	"game_main/campaign/raid"
+	"game_main/gui/widgetresources"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text"
@@ -18,7 +18,7 @@ import (
 type RoomCardState int
 
 const (
-	CardLocked     RoomCardState = iota
+	CardLocked RoomCardState = iota
 	CardAccessible
 	CardCleared
 )
@@ -26,9 +26,8 @@ const (
 // CardLayout holds the computed position and metadata for one room card.
 type CardLayout struct {
 	X, Y, W, H int
-	Room        *raid.RoomData
-	State       RoomCardState
-	Depth       int
+	Room       *raid.RoomData
+	State      RoomCardState
 }
 
 // roomTypeVisual defines the display properties for a room type.
@@ -52,11 +51,7 @@ var roomVisuals = map[string]roomTypeVisual{
 // FloorMapRenderer handles custom drawing of the room card grid.
 type FloorMapRenderer struct {
 	cards      []CardLayout
-	rooms      []*raid.RoomData
 	roomByNode map[int]*raid.RoomData
-
-	// Drawing area (set by ComputeLayout)
-	areaX, areaY, areaW, areaH int
 
 	// Interaction state
 	hoveredNodeID  int
@@ -84,11 +79,6 @@ func (r *FloorMapRenderer) Update(deltaTime float64) {
 
 // ComputeLayout arranges rooms into depth columns and computes card positions.
 func (r *FloorMapRenderer) ComputeLayout(rooms []*raid.RoomData, areaX, areaY, areaW, areaH int) {
-	r.rooms = rooms
-	r.areaX = areaX
-	r.areaY = areaY
-	r.areaW = areaW
-	r.areaH = areaH
 	r.cards = nil
 
 	if len(rooms) == 0 {
@@ -185,7 +175,6 @@ func (r *FloorMapRenderer) ComputeLayout(rooms []*raid.RoomData, areaX, areaY, a
 				H:     cardH,
 				Room:  room,
 				State: state,
-				Depth: d,
 			})
 		}
 	}

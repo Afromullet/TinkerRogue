@@ -7,7 +7,6 @@
 package squadcore
 
 import (
-	"fmt"
 	"game_main/tactical/squads/unitdefs"
 
 	"github.com/bytearena/ecs"
@@ -22,16 +21,16 @@ const (
 
 // Global components
 var (
-	SquadComponent        *ecs.Component
-	SquadMemberComponent  *ecs.Component
-	GridPositionComponent *ecs.Component
-	UnitRoleComponent     *ecs.Component
-	CoverComponent        *ecs.Component
-	LeaderComponent       *ecs.Component
-	TargetRowComponent    *ecs.Component
-	AttackRangeComponent  *ecs.Component
-	MovementSpeedComponent   *ecs.Component
-	UnitTypeComponent        *ecs.Component
+	SquadComponent         *ecs.Component
+	SquadMemberComponent   *ecs.Component
+	GridPositionComponent  *ecs.Component
+	UnitRoleComponent      *ecs.Component
+	CoverComponent         *ecs.Component
+	LeaderComponent        *ecs.Component
+	TargetRowComponent     *ecs.Component
+	AttackRangeComponent   *ecs.Component
+	MovementSpeedComponent *ecs.Component
+	UnitTypeComponent      *ecs.Component
 
 	SquadTag       ecs.Tag
 	SquadMemberTag ecs.Tag
@@ -44,40 +43,10 @@ var (
 
 // SquadData represents the squad entity's component data.
 type SquadData struct {
-	SquadID            ecs.EntityID  // Unique squad identifier (native entity ID)
-	Formation          FormationType // Current formation layout
-	Name               string        // Squad display name
-	Morale             int           // Squad-wide morale (0-100)
-	SquadLevel         int           // Average level for spawning
-	TurnCount          int           // Number of turns this squad has taken
-	MaxUnits           int           // Maximum squad size (typically 9)
-	IsDeployed         bool          // true if squad is on the tactical map, false if in reserves
-	GarrisonedAtNodeID ecs.EntityID  // 0 = not garrisoned, >0 = garrisoned at this node entity
-}
-
-// FormationType defines squad layout presets
-type FormationType int
-
-const (
-	FormationBalanced  FormationType = iota // Mix of roles
-	FormationDefensive                      // Tank-heavy
-	FormationOffensive                      // DPS-focused
-	FormationRanged                         // Back-line heavy
-)
-
-func (f FormationType) String() string {
-	switch f {
-	case FormationBalanced:
-		return "Balanced"
-	case FormationDefensive:
-		return "Defensive"
-	case FormationOffensive:
-		return "Offensive"
-	case FormationRanged:
-		return "Ranged"
-	default:
-		return "Unknown"
-	}
+	SquadID            ecs.EntityID // Unique squad identifier (native entity ID)
+	Name               string       // Squad display name
+	IsDeployed         bool         // true if squad is on the tactical map, false if in reserves
+	GarrisonedAtNodeID ecs.EntityID // 0 = not garrisoned, >0 = garrisoned at this node entity
 }
 
 // ========================================
@@ -114,15 +83,6 @@ func (g *GridPositionData) GetOccupiedCells() [][2]int {
 func (g *GridPositionData) OccupiesCell(row, col int) bool {
 	return row >= g.AnchorRow && row < g.AnchorRow+g.CellHeight &&
 		col >= g.AnchorCol && col < g.AnchorCol+g.CellWidth
-}
-
-// GetRows returns all row indices this unit occupies
-func (g *GridPositionData) GetRows() []int {
-	var rows []int
-	for r := g.AnchorRow; r < g.AnchorRow+g.CellHeight && r < SquadGridSize; r++ {
-		rows = append(rows, r)
-	}
-	return rows
 }
 
 // UnitRoleData defines a unit's combat role
@@ -167,10 +127,6 @@ type TargetRowData struct {
 	TargetCells [][2]int            // For magic: specific cells (no pierce)
 }
 
-func (t TargetRowData) String() string {
-	return fmt.Sprintf("%s targeting", t.AttackType.String())
-}
-
 // UnitTypeData stores the original unit type string for roster grouping.
 // Separated from NameComponent which holds the display name.
 type UnitTypeData struct {
@@ -181,8 +137,6 @@ type UnitTypeData struct {
 // LEADER ABILITY COMPONENTS
 // ========================================
 
-// LeaderData marks a unit as the squad leader.
-type LeaderData struct {
-	Leadership int // Bonus to squad stats
-	Experience int // Leader progression (future)
-}
+// LeaderData marks a unit as the squad leader. It is a marker component; the
+// leader's stats live in its Attributes like any other unit's.
+type LeaderData struct{}

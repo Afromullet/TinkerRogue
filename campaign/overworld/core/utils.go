@@ -4,7 +4,6 @@ import (
 	"game_main/campaign/overworld/ids"
 	"game_main/core/common"
 	"game_main/core/coords"
-	"game_main/templates"
 
 	"github.com/bytearena/ecs"
 )
@@ -31,12 +30,6 @@ func GetTickState(manager *common.EntityManager) *TickStateData {
 // Used when factions spawn new threat nodes.
 func MapFactionToThreatType(factionType FactionType) ThreatType {
 	return GetNodeRegistry().GetThreatTypeForFaction(factionType)
-}
-
-// CalculateBaseMagnitude derives the influence base magnitude from threat intensity.
-// Single source of truth for this formula — used at creation, evolution, and post-combat.
-func CalculateBaseMagnitude(intensity int) float64 {
-	return float64(intensity) * templates.InfluenceConfigTemplate.BaseMagnitudeMultiplier
 }
 
 // GetCardinalNeighbors returns the 4 adjacent positions (up, down, left, right)

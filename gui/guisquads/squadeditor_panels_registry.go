@@ -49,7 +49,6 @@ func createSquadEditorSubMenu(sem *SquadEditorMode, name string, buttons []build
 func init() {
 	// Register squad info sub-menu (groups Units, Roster, Perks)
 	framework.RegisterPanel(SquadEditorPanelSquadInfoMenu, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			sem := mode.(*SquadEditorMode)
 			result.Container = createSquadEditorSubMenu(sem, "squad_info", []builders.ButtonConfig{
@@ -75,7 +74,6 @@ func init() {
 
 	// Register patterns sub-menu (groups Attack Pattern + Support Pattern)
 	framework.RegisterPanel(SquadEditorPanelPatternsMenu, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			sem := mode.(*SquadEditorMode)
 			result.Container = createSquadEditorSubMenu(sem, "patterns", []builders.ButtonConfig{
@@ -94,7 +92,6 @@ func init() {
 
 	// Register squad selector panel with commander row header and squad operation buttons
 	framework.RegisterPanel(SquadEditorPanelSquadSelector, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			sem := mode.(*SquadEditorMode)
 			layout := sem.Layout
@@ -181,7 +178,6 @@ func init() {
 
 	// Register grid editor panel (formation grid + attack pattern grid)
 	framework.RegisterPanel(SquadEditorPanelGridEditor, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			sem := mode.(*SquadEditorMode)
 
@@ -240,7 +236,6 @@ func init() {
 
 	// Register unit list panel (right side, hidden by default, managed by SubMenuController)
 	framework.RegisterPanel(SquadEditorPanelUnitList, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			sem := mode.(*SquadEditorMode)
 			layout := sem.Layout
@@ -248,7 +243,7 @@ func init() {
 			listWidth := int(float64(layout.ScreenWidth) * specs.SquadEditorUnitPanelWidth)
 			listHeight := int(float64(layout.ScreenHeight) * specs.SquadEditorUnitPanelHeight)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:  listWidth,
 				MinHeight: listHeight,
 				Layout: widget.NewRowLayout(
@@ -298,7 +293,6 @@ func init() {
 
 	// Register roster panel (right side, hidden by default, managed by SubMenuController)
 	framework.RegisterPanel(SquadEditorPanelRoster, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			sem := mode.(*SquadEditorMode)
 			layout := sem.Layout
@@ -306,7 +300,7 @@ func init() {
 			listWidth := int(float64(layout.ScreenWidth) * specs.SquadEditorRosterPanelWidth)
 			listHeight := int(float64(layout.ScreenHeight) * specs.SquadEditorRosterPanelHeight)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:  listWidth,
 				MinHeight: listHeight,
 				Layout: widget.NewRowLayout(
@@ -347,7 +341,6 @@ func init() {
 
 	// Register perk panel (right side, hidden by default, managed by SubMenuController)
 	framework.RegisterPanel(SquadEditorPanelPerks, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			sem := mode.(*SquadEditorMode)
 			layout := sem.Layout
@@ -355,7 +348,7 @@ func init() {
 			panelWidth := int(float64(layout.ScreenWidth) * specs.SquadEditorPerkPanelWidth)
 			panelHeight := int(float64(layout.ScreenHeight) * specs.SquadEditorPerkPanelHeight)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:  panelWidth,
 				MinHeight: panelHeight,
 				Layout: widget.NewRowLayout(
@@ -433,7 +426,7 @@ func init() {
 			result.Container.AddChild(equipBtn)
 
 			// Detail area
-			detailArea := builders.CreateCachedTextArea(builders.TextAreaConfig{
+			detailArea := builders.CreateTextAreaWithConfig(builders.TextAreaConfig{
 				MinWidth:  panelWidth - 20,
 				MinHeight: 120,
 				FontColor: color.White,

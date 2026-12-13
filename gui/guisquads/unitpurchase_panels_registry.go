@@ -7,7 +7,6 @@ import (
 	"game_main/gui/builders"
 	"game_main/gui/framework"
 	"game_main/gui/specs"
-	"game_main/gui/widgets"
 	"game_main/tactical/squads/unitdefs"
 
 	"github.com/ebitenui/ebitenui/widget"
@@ -24,7 +23,6 @@ const (
 func init() {
 	// Register resource display panel
 	framework.RegisterPanel(UnitPurchasePanelResourceDisplay, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			upm := mode.(*UnitPurchaseMode)
 			layout := upm.Layout
@@ -32,7 +30,7 @@ func init() {
 			panelWidth := int(float64(layout.ScreenWidth) * 0.25)
 			panelHeight := int(float64(layout.ScreenHeight) * 0.08)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:  panelWidth,
 				MinHeight: panelHeight,
 				Layout: widget.NewRowLayout(
@@ -62,7 +60,6 @@ func init() {
 
 	// Register unit list panel
 	framework.RegisterPanel(UnitPurchasePanelUnitList, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			upm := mode.(*UnitPurchaseMode)
 			layout := upm.Layout
@@ -95,9 +92,6 @@ func init() {
 				},
 			})
 
-			// Wrap with caching for performance
-			unitList := widgets.NewCachedListWrapper(baseList)
-
 			// Position below resource panel
 			leftPad := int(float64(layout.ScreenWidth) * specs.PaddingStandard)
 			topOffset := int(float64(layout.ScreenHeight) * (specs.UnitPurchaseResourceHeight + specs.PaddingStandard*2))
@@ -108,8 +102,7 @@ func init() {
 			)
 			result.Container.AddChild(baseList)
 
-			result.Custom["unitList"] = unitList
-			result.Custom["baseList"] = baseList
+			result.Custom["unitList"] = baseList
 
 			return nil
 		},
@@ -117,7 +110,6 @@ func init() {
 
 	// Register detail panel
 	framework.RegisterPanel(UnitPurchasePanelDetailPanel, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			upm := mode.(*UnitPurchaseMode)
 			layout := upm.Layout
@@ -125,7 +117,7 @@ func init() {
 			panelWidth := int(float64(layout.ScreenWidth) * 0.35)
 			panelHeight := int(float64(layout.ScreenHeight) * 0.6)
 
-			result.Container = builders.CreateStaticPanel(builders.ContainerConfig{
+			result.Container = builders.CreatePanelWithConfig(builders.ContainerConfig{
 				MinWidth:  panelWidth,
 				MinHeight: panelHeight,
 				Layout: widget.NewRowLayout(
@@ -138,8 +130,8 @@ func init() {
 			rightPad := int(float64(layout.ScreenWidth) * specs.PaddingStandard)
 			result.Container.GetWidget().LayoutData = builders.AnchorEndCenter(rightPad)
 
-			// Basic info text area (cached)
-			detailTextArea := builders.CreateCachedTextArea(builders.TextAreaConfig{
+			// Basic info text area
+			detailTextArea := builders.CreateTextAreaWithConfig(builders.TextAreaConfig{
 				MinWidth:  panelWidth - 30,
 				MinHeight: 100,
 				FontColor: color.White,
@@ -157,8 +149,8 @@ func init() {
 			viewStatsButton.GetWidget().Disabled = true
 			result.Container.AddChild(viewStatsButton)
 
-			// Stats text area (hidden by default, cached)
-			statsTextArea := builders.CreateCachedTextArea(builders.TextAreaConfig{
+			// Stats text area (hidden by default)
+			statsTextArea := builders.CreateTextAreaWithConfig(builders.TextAreaConfig{
 				MinWidth:  panelWidth - 30,
 				MinHeight: 300,
 				FontColor: color.White,
@@ -176,14 +168,11 @@ func init() {
 
 	// Register action buttons panel
 	framework.RegisterPanel(UnitPurchasePanelActionButtons, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			upm := mode.(*UnitPurchaseMode)
 
 			result.Container = builders.CreateBottomActionBar(upm.Layout, []builders.ButtonSpec{
 				{Text: "Buy Unit", OnClick: func() { upm.purchaseUnit() }},
-				{Text: "Undo (Ctrl+Z)", OnClick: func() { upm.CommandHistory.Undo() }},
-				{Text: "Redo (Ctrl+Y)", OnClick: func() { upm.CommandHistory.Redo() }},
 				{Text: "Back (ESC)", OnClick: func() {
 					if mode, exists := upm.ModeManager.GetMode("squad_editor"); exists {
 						upm.ModeManager.RequestTransition(mode, "Back button pressed")

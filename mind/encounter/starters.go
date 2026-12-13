@@ -3,50 +3,31 @@ package encounter
 import (
 	"fmt"
 
+	"game_main/campaign/overworld/garrison"
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/mind/combatlifecycle"
 	"game_main/mind/spawning"
-	"game_main/campaign/overworld/garrison"
-	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
 )
 
 // OverworldCombatStarter prepares standard overworld threat encounters.
-// Validates encounter entity, hides sprite, spawns combat entities via SpawnCombatEntities.
+// Validates the encounter entity and spawns combat entities via SpawnCombatEntities.
 type OverworldCombatStarter struct {
 	EncounterID   ecs.EntityID
-	ThreatID      ecs.EntityID
-	ThreatName    string
 	PlayerPos     coords.LogicalPosition
 	RosterOwnerID ecs.EntityID
 }
 
 func (s *OverworldCombatStarter) Prepare(manager *common.EntityManager) (*combatlifecycle.CombatSetup, func(), error) {
-	encounterEntity, encounterData, err := ValidateEncounterEntity(manager, s.EncounterID)
+	encounterData, err := validateEncounterEntity(manager, s.EncounterID)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	// Hide encounter sprite during combat. The closure captures the renderable
-	// so a later TransitionToCombat failure (or a Prepare-side spawn failure)
-	// can restore it without per-struct state.
-	renderable := common.GetComponentType[*common.Renderable](
-		encounterEntity,
-		common.RenderableComponent,
-	)
-	if renderable != nil {
-		renderable.Visible = false
-	}
-	rollback := func() {
-		if renderable != nil {
-			renderable.Visible = true
-		}
-	}
-
 	spawnResult, err := SpawnCombatEntities(manager, s.RosterOwnerID, s.PlayerPos, encounterData, s.EncounterID)
 	if err != nil {
-		rollback()
 		return nil, nil, fmt.Errorf("failed to spawn enemies: %w", err)
 	}
 	threatNodeID := encounterData.ThreatNodeID
@@ -61,17 +42,14 @@ func (s *OverworldCombatStarter) Prepare(manager *common.EntityManager) (*combat
 		}
 	}
 
-	return combatlifecycle.NewOverworldSetup(
-		spawnResult.PlayerFactionID,
-		spawnResult.EnemyFactionID,
-		enemySquadIDs,
-		s.PlayerPos,
-		s.EncounterID,
-		s.ThreatID,
-		s.ThreatName,
-		s.RosterOwnerID,
-		resolver,
-	), rollback, nil
+	return &combatlifecycle.CombatSetup{
+		EnemySquadIDs:  enemySquadIDs,
+		CombatPosition: s.PlayerPos,
+		EncounterID:    s.EncounterID,
+		RosterOwnerID:  s.RosterOwnerID,
+		Type:           combatlifecycle.CombatTypeOverworld,
+		Resolver:       resolver,
+	}, nil, nil
 }
 
 // GarrisonDefenseStarter prepares garrison defense encounters.
@@ -82,7 +60,7 @@ type GarrisonDefenseStarter struct {
 }
 
 func (s *GarrisonDefenseStarter) Prepare(manager *common.EntityManager) (*combatlifecycle.CombatSetup, func(), error) {
-	_, encounterData, err := ValidateEncounterEntity(manager, s.EncounterID)
+	encounterData, err := validateEncounterEntity(manager, s.EncounterID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -124,15 +102,13 @@ func (s *GarrisonDefenseStarter) Prepare(manager *common.EntityManager) (*combat
 		AttackingFactionType: encounterData.AttackingFactionType,
 	}
 
-	return combatlifecycle.NewGarrisonSetup(
-		spawnResult.PlayerFactionID,
-		spawnResult.EnemyFactionID,
-		spawnResult.EnemySquadIDs,
-		*nodePos,
-		s.EncounterID,
-		s.TargetNodeID,
-		encounterData.Name,
-		s.TargetNodeID,
-		resolver,
-	), nil, nil
+	return &combatlifecycle.CombatSetup{
+		EnemySquadIDs:  spawnResult.EnemySquadIDs,
+		CombatPosition: *nodePos,
+		EncounterID:    s.EncounterID,
+		RosterOwnerID:  0,
+		Type:           combatlifecycle.CombatTypeGarrisonDefense,
+		DefendedNodeID: s.TargetNodeID,
+		Resolver:       resolver,
+	}, nil, nil
 }

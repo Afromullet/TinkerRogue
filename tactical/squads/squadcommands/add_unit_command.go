@@ -16,9 +16,6 @@ type AddUnitCommand struct {
 	templateName string
 	gridRow      int
 	gridCol      int
-
-	// Undo state
-	addedUnitID ecs.EntityID
 }
 
 func NewAddUnitCommand(
@@ -78,30 +75,7 @@ func (c *AddUnitCommand) Execute() error {
 		return fmt.Errorf("no available unit entity for template '%s'", c.templateName)
 	}
 
-	if err := rstr.AssignUnitToSquad(roster, unitEntityID, c.squadID, c.gridRow, c.gridCol, c.manager); err != nil {
-		return err
-	}
-
-	c.addedUnitID = unitEntityID
-	return nil
-}
-
-func (c *AddUnitCommand) Undo() error {
-	if c.addedUnitID == 0 {
-		return fmt.Errorf("no unit to remove (command was not executed)")
-	}
-
-	roster, err := getPlayerRosterOrError(c.playerID, c.manager)
-	if err != nil {
-		return err
-	}
-
-	if err := rstr.UnassignUnitFromSquad(roster, c.addedUnitID, c.squadID, c.manager); err != nil {
-		return err
-	}
-
-	c.addedUnitID = 0
-	return nil
+	return rstr.AssignUnitToSquad(roster, unitEntityID, c.squadID, c.gridRow, c.gridCol, c.manager)
 }
 
 func (c *AddUnitCommand) Description() string {

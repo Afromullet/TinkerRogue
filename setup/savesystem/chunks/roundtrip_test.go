@@ -47,7 +47,7 @@ func TestRoundTrip_PlayerChunk(t *testing.T) {
 		AddComponent(common.ResourceStockpileComponent, &common.ResourceStockpile{Gold: 100, Iron: 50, Wood: 30, Stone: 20}).
 		AddComponent(rstr.UnitRosterComponent, rstr.NewUnitRoster(25))
 	em1.RegisterEntityPosition(player, coords.LogicalPosition{X: 7, Y: 9})
-	em1.WorldTags["players"] = ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
+	common.PlayerTag = ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
 
 	chunk := &chunks.PlayerChunk{}
 	data, err := chunk.Save(em1)
@@ -67,7 +67,7 @@ func TestRoundTrip_PlayerChunk(t *testing.T) {
 		t.Fatalf("RemapIDs: %v", err)
 	}
 
-	results := em2.World.Query(em2.WorldTags["players"])
+	results := em2.World.Query(common.PlayerTag)
 	if len(results) != 1 {
 		t.Fatalf("want exactly 1 player after load, got %d", len(results))
 	}
@@ -98,13 +98,11 @@ func TestRoundTrip_SquadChunk(t *testing.T) {
 
 	// Build the squad and its members directly (CreateSquadFromTemplate skips units
 	// whose creature image can't be loaded, which is the case in headless tests).
-	squadID := buildSquadWithMembers(em1, "Vanguard", squadcore.FormationRanged, coords.LogicalPosition{X: 2, Y: 3}, 2)
+	squadID := buildSquadWithMembers(em1, "Vanguard", coords.LogicalPosition{X: 2, Y: 3}, 2)
 	sd := common.GetComponentTypeByID[*squadcore.SquadData](em1, squadID, squadcore.SquadComponent)
 	if sd == nil {
 		t.Fatal("squad was not created")
 	}
-	sd.Morale = 77
-	sd.SquadLevel = 4
 	wantMembers := len(squadcore.GetUnitIDsInSquad(squadID, em1))
 	if wantMembers != 2 {
 		t.Fatalf("expected 2 squad members, got %d", wantMembers)
@@ -140,15 +138,6 @@ func TestRoundTrip_SquadChunk(t *testing.T) {
 	if lsd.Name != "Vanguard" {
 		t.Errorf("squad Name = %q, want Vanguard", lsd.Name)
 	}
-	if lsd.Formation != squadcore.FormationRanged {
-		t.Errorf("squad Formation = %v, want FormationRanged", lsd.Formation)
-	}
-	if lsd.Morale != 77 {
-		t.Errorf("squad Morale = %d, want 77", lsd.Morale)
-	}
-	if lsd.SquadLevel != 4 {
-		t.Errorf("squad SquadLevel = %d, want 4", lsd.SquadLevel)
-	}
 	if gotMembers := len(squadcore.GetUnitIDsInSquad(e.GetID(), em2)); gotMembers != wantMembers {
 		t.Errorf("member count = %d, want %d", gotMembers, wantMembers)
 	}
@@ -166,7 +155,7 @@ func TestRoundTrip_GearChunk(t *testing.T) {
 	inv.OwnedArtifacts["iron_charm"] = []*artifacts.ArtifactInstance{{EquippedOn: 0}}
 	player.AddComponent(artifacts.ArtifactInventoryComponent, inv)
 	em1.RegisterEntityPosition(player, coords.LogicalPosition{X: 1, Y: 1})
-	em1.WorldTags["players"] = ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
+	common.PlayerTag = ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
 
 	playerChunk := &chunks.PlayerChunk{}
 	gearChunk := &chunks.GearChunk{}
@@ -199,7 +188,7 @@ func TestRoundTrip_GearChunk(t *testing.T) {
 		t.Fatalf("gear RemapIDs: %v", err)
 	}
 
-	results := em2.World.Query(em2.WorldTags["players"])
+	results := em2.World.Query(common.PlayerTag)
 	if len(results) != 1 {
 		t.Fatalf("want exactly 1 player after load, got %d", len(results))
 	}
@@ -380,8 +369,8 @@ func TestRoundTrip_CommanderChunk_Save(t *testing.T) {
 // --- Map chunk (Save-side only; Load reconstructs tile images from disk) ---
 
 func TestRoundTrip_MapChunk_Save(t *testing.T) {
-	floor := worldmapcore.NewTile(0, 0, coords.LogicalPosition{X: 0, Y: 0}, false, nil, worldmapcore.FLOOR, true)
-	wall := worldmapcore.NewTile(coords.ScreenInfo.TileSize, 0, coords.LogicalPosition{X: 1, Y: 0}, true, nil, worldmapcore.WALL, false)
+	floor := worldmapcore.NewTile(0, 0, coords.LogicalPosition{X: 0, Y: 0}, false, nil, worldmapcore.FLOOR)
+	wall := worldmapcore.NewTile(coords.ScreenInfo.TileSize, 0, coords.LogicalPosition{X: 1, Y: 0}, true, nil, worldmapcore.WALL)
 	gm := worldmapcore.NewGameMapFromParts(2, 1, worldmapcore.GenerationResult{
 		Tiles: []*worldmapcore.Tile{&floor, &wall},
 	})
@@ -401,11 +390,10 @@ func TestRoundTrip_MapChunk_Save(t *testing.T) {
 		Width  int `json:"width"`
 		Height int `json:"height"`
 		Tiles  []struct {
-			X          int  `json:"x"`
-			Y          int  `json:"y"`
-			TileType   int  `json:"type"`
-			Blocked    bool `json:"blocked"`
-			IsRevealed bool `json:"revealed"`
+			X        int  `json:"x"`
+			Y        int  `json:"y"`
+			TileType int  `json:"type"`
+			Blocked  bool `json:"blocked"`
 		} `json:"tiles"`
 	}
 	if err := json.Unmarshal(data, &parsed); err != nil {
@@ -419,10 +407,10 @@ func TestRoundTrip_MapChunk_Save(t *testing.T) {
 	}
 	var sawFloor, sawWall bool
 	for _, tile := range parsed.Tiles {
-		if tile.TileType == int(worldmapcore.FLOOR) && !tile.Blocked && tile.IsRevealed {
+		if tile.TileType == int(worldmapcore.FLOOR) && !tile.Blocked {
 			sawFloor = true
 		}
-		if tile.TileType == int(worldmapcore.WALL) && tile.Blocked && !tile.IsRevealed {
+		if tile.TileType == int(worldmapcore.WALL) && tile.Blocked {
 			sawWall = true
 		}
 	}
@@ -436,15 +424,12 @@ func TestRoundTrip_MapChunk_Save(t *testing.T) {
 // buildSquadWithMembers creates a squad entity plus memberCount member units with
 // the components the squad chunk serializes, without going through the asset-loading
 // CreateSquadFromTemplate path. Returns the new squad ID.
-func buildSquadWithMembers(em *common.EntityManager, name string, formation squadcore.FormationType, pos coords.LogicalPosition, memberCount int) ecs.EntityID {
+func buildSquadWithMembers(em *common.EntityManager, name string, pos coords.LogicalPosition, memberCount int) ecs.EntityID {
 	squadEntity := em.World.NewEntity()
 	squadID := squadEntity.GetID()
 	squadEntity.AddComponent(squadcore.SquadComponent, &squadcore.SquadData{
-		SquadID:   squadID,
-		Name:      name,
-		Formation: formation,
-		Morale:    100,
-		MaxUnits:  9,
+		SquadID: squadID,
+		Name:    name,
 	})
 	squadEntity.AddComponent(common.PositionComponent, &pos)
 

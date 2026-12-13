@@ -14,7 +14,7 @@ import (
 // CreateInitialFactions creates starting NPC factions on the overworld using the
 // list defined in initialsetup.json. Uses generator-provided positions when
 // available, falling back to JSON-configured positions otherwise.
-func CreateInitialFactions(em *common.EntityManager, pd *common.PlayerData, gm *worldmapcore.GameMap) error {
+func CreateInitialFactions(em *common.EntityManager, gm *worldmapcore.GameMap) error {
 	cfg := templates.InitialSetupTemplate.Factions
 
 	for i, entry := range cfg.Entries {

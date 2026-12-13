@@ -39,36 +39,6 @@ func (r *SquadCombatRenderer) RenderSquad(
 	}
 }
 
-// RenderSquadWithHighlight draws a squad with an optional highlight color overlay
-// for animation effects (e.g., attacking units flash)
-func (r *SquadCombatRenderer) RenderSquadWithHighlight(
-	screen *ebiten.Image,
-	squadID ecs.EntityID,
-	baseX, baseY int,
-	cellSize int,
-	facingLeft bool,
-	highlightUnits []ecs.EntityID,
-	highlightColor *ebiten.ColorScale,
-) {
-	unitIDs := r.unitProvider.GetUnitIDsInSquad(squadID)
-
-	for _, unitID := range unitIDs {
-		shouldHighlight := false
-		for _, hID := range highlightUnits {
-			if hID == unitID {
-				shouldHighlight = true
-				break
-			}
-		}
-
-		var unitColor *ebiten.ColorScale
-		if shouldHighlight {
-			unitColor = highlightColor
-		}
-		r.RenderUnitWithColor(screen, unitID, baseX, baseY, cellSize, facingLeft, unitColor)
-	}
-}
-
 // RenderUnitWithColor draws a unit with a color overlay
 func (r *SquadCombatRenderer) RenderUnitWithColor(
 	screen *ebiten.Image,

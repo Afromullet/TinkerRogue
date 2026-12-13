@@ -75,15 +75,14 @@ func (ctx *UIContext) GetSquadRosterOwnerID() ecs.EntityID {
 
 // InputState captures current frame's input
 type InputState struct {
-	MouseX            int
-	MouseY            int
-	MousePressed      bool
-	MouseJustPressed  bool
-	MouseButton       ebiten.MouseButton
-	KeysPressed       map[ebiten.Key]bool
-	KeysJustPressed   map[ebiten.Key]bool
-	KeysJustReleased  map[ebiten.Key]bool
-	PlayerInputStates *common.PlayerInputStates // Bridge to existing system
+	MouseX           int
+	MouseY           int
+	MousePressed     bool
+	MouseJustPressed bool
+	MouseButton      ebiten.MouseButton
+	KeysPressed      map[ebiten.Key]bool
+	KeysJustPressed  map[ebiten.Key]bool
+	KeysJustReleased map[ebiten.Key]bool
 
 	// Per-button just-pressed tracking (more precise than MouseJustPressed which ORs all buttons)
 	mouseJustPressedButtons map[ebiten.MouseButton]bool

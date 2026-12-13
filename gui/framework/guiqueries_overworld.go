@@ -1,8 +1,8 @@
 package framework
 
 import (
-	"game_main/core/common"
 	"game_main/campaign/overworld/core"
+	"game_main/core/common"
 	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"

@@ -30,13 +30,12 @@ TinkerRogue/
 │   │   │   ├── squadmanager.go     # Manager helpers + ECS View singletons (init())
 │   │   │   └── units.go            # Unit helpers
 │   │   ├── squadservices/          # Higher-level orchestration
-│   │   │   ├── squad_deployment_service.go
 │   │   │   └── unit_purchase_service.go
-│   │   ├── squadcommands/          # Command pattern (undo/redo for editor operations)
+│   │   ├── squadcommands/          # Command pattern (validated editor operations; combat move undo)
 │   │   │   ├── command.go, command_executor.go, command_helpers.go
 │   │   │   ├── add_unit_command.go, remove_unit_command.go, move_unit_command.go
 │   │   │   ├── purchase_unit_command.go, change_leader_command.go
-│   │   │   ├── move_squad_command.go, rename_squad_command.go, reorder_squads_command.go
+│   │   │   ├── move_squad_command.go, rename_squad_command.go
 │   │   ├── roster/                 # Squad + unit rosters (persistent player-owned collections)
 │   │   │   ├── squadroster.go, unitroster.go, init.go
 │   │   ├── unitdefs/               # Unit template data (enums, filters, templates)
@@ -50,7 +49,7 @@ TinkerRogue/
 │   │   │   ├── combatmovementsystem.go, combatprocessing.go
 │   │   ├── combatstate/            # Combat ECS components and query cache
 │   │   │   ├── combatcomponents.go, combatqueries.go, combatqueriescache.go
-│   │   │   ├── combatfactionmanager.go, logging.go
+│   │   │   ├── combatfactionmanager.go
 │   │   ├── combatmath/             # Damage math, cover, targeting, balance config
 │   │   │   ├── combatcalculation.go, combatcover.go, combattargeting.go, balanceconfig.go
 │   │   ├── combatdisposal/         # Squad removal/disposal during combat (shared by combatcore + spells)
@@ -147,7 +146,7 @@ TinkerRogue/
 │   │   ├── exit_hooks.go           # Combat-exit hook wiring
 │   │   ├── resolvers.go, rewards.go, starters.go, types.go, validators.go
 │   ├── combatlifecycle/    # Combat setup, teardown, rewards, casualties
-│   │   ├── start.go, teardown.go, exit.go, setup_constructors.go
+│   │   ├── start.go, teardown.go, exit.go
 │   │   ├── enrollment.go, casualties.go, reward.go
 │   └── spawning/           # Automatic squad creation and composition
 │       ├── squadscreation.go, composition.go, types.go, util.go
@@ -165,8 +164,8 @@ TinkerRogue/
 │   │   ├── gen_overworld.go        # Overworld map generator
 │   │   ├── gen_helpers.go          # Shared generator helpers
 │   │   └── generator_smoke_test.go # Generator invariants + determinism tests
-│   └── garrisongen/        # Garrison-specific map generation (multi-floor DAG)
-│       ├── generator.go, dag.go, terrain.go
+│   └── garrisongen/        # Raid floor graph (multi-floor DAG)
+│       ├── dag.go
 │       └── roomtypes/      # Leaf sub-package: shared room-type ID constants
 │                           # (imported by templates/ to avoid worldmap deps)
 │
@@ -195,22 +194,17 @@ TinkerRogue/
 │   │   ├── guiqueries_units.go, guiqueries_overworld.go, guiqueries_rendering.go
 │   │   ├── actionmap.go            # Semantic ActionMap input
 │   │   ├── inputaction.go, inputbinding.go, defaultbindings.go
-│   │   ├── submenu.go              # Submenu helper
-│   │   ├── squadinfo_cache.go      # Cached squad display data
-│   │   └── commandhistory.go       # Undo/redo system
+│   │   └── submenu.go              # Submenu helper
 │   ├── builders/           # UI construction helpers
 │   │   ├── panels.go, panelspecs.go, layout.go
 │   │   ├── dialogs.go, lists.go, widgets.go, selection_panel.go
-│   ├── widgets/            # Widget wrappers & utilities
-│   │   ├── cached_list.go          # Cached list (90% CPU reduction)
-│   │   ├── cached_textarea.go      # Cached text area
+│   ├── widgets/            # Widget utilities
 │   │   ├── selection_panel_core.go # Selection panel core widget
 │   │   └── textdisplay.go          # Text display widget
 │   ├── specs/              # Layout specifications
 │   │   └── layout.go               # Responsive layout configuration
 │   ├── widgetresources/    # Shared UI resources
-│   │   ├── guiresources.go         # Fonts, images, colors
-│   │   └── cachedbackground.go     # Cached background rendering
+│   │   └── guiresources.go         # Fonts, images, colors
 │   │
 │   ├── guicombat/          # Combat mode (root) + combat subpackages
 │   │   ├── combatmode.go, combat_mode_init.go, combat_mode_panels.go
@@ -235,7 +229,6 @@ TinkerRogue/
 │   │   ├── squadeditormode.go, squadeditor_panels_registry.go
 │   │   ├── squadeditor_grid.go, squadeditor_roster.go, squadeditor_perks.go, squadeditor_refresh.go
 │   │   ├── unitpurchasemode.go, unitpurchase_panels_registry.go
-│   │   ├── squaddeploymentmode.go, squaddeployment_panels_registry.go
 │   │   ├── artifactmode.go, artifact_panels_registry.go, artifact_refresh.go
 │   │   ├── commanderselector.go, squadselector.go, squadlists.go, squadcomponents.go
 │   ├── guiraid/            # Raid mode
@@ -284,6 +277,7 @@ TinkerRogue/
 ├── setup/                  # Game configuration and save system
 │   ├── gamesetup/          # Boot orchestration
 │   │   ├── bootstrap.go            # Top-level bootstrap
+│   │   ├── debug_artifacts.go      # Debug-only artifact seeding (DEBUG_MODE)
 │   │   ├── ecsinit.go              # ECS world + subsystem init
 │   │   ├── moderegistry.go         # GUI mode registration
 │   │   ├── mapgenconfig.go         # Map generator configuration
@@ -299,10 +293,8 @@ TinkerRogue/
 │           ├── map_chunk.go, player_chunk.go, progression_chunk.go, raid_chunk.go
 │           └── shared_types.go
 │
-├── testing/                # Test fixtures and bootstrapping
-│   ├── fixtures.go                 # Test fixtures (NewTestEntityManager, ...)
-│   └── bootstrap/                  # Debug-only entity seeding (artifacts only — used under DEBUG_MODE)
-│       └── initial_artifacts.go    # SeedAllArtifacts, EquipPlayerActivatedArtifacts
+├── testing/                # Test fixtures
+│   └── fixtures.go                 # Test fixtures (NewTestEntityManager, ...)
 │
 ├── tools/                  # Development/analysis tools
 │   ├── main.go                     # Unified tool launcher (dispatches to combat_analysis tools)

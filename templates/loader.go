@@ -14,10 +14,10 @@ import (
 //
 // Validate runs after successful unmarshal; nil skips validation.
 type Loader[T any] struct {
-	Name     string          // for logs and error wrapping, e.g., "monsters"
-	Path     string          // relative to assets root; use the *Path constants
-	Optional bool            // true: missing file logs warning, returns zero T
-	Validate func(*T) error  // post-load validation; nil = none
+	Name     string         // for logs and error wrapping, e.g., "monsters"
+	Path     string         // relative to assets root; use the *Path constants
+	Optional bool           // true: missing file logs warning, returns zero T
+	Validate func(*T) error // post-load validation; nil = none
 }
 
 // Load reads and validates the configured JSON file. On success it returns the

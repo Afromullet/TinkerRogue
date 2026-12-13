@@ -1,10 +1,10 @@
-﻿package combatcore
+package combatcore
 
 import (
 	"game_main/core/common"
+	"game_main/core/coords"
 	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/squads/squadcore"
-	"game_main/core/coords"
 	"testing"
 
 	"github.com/bytearena/ecs"
@@ -15,7 +15,7 @@ import (
 // ========================================
 
 func TestCombatInitialization(t *testing.T) {
-	manager := CreateTestCombatManager()
+	CreateTestCombatManager()
 
 	// Verify components exist
 	if combatstate.CombatFactionComponent == nil {
@@ -31,18 +31,15 @@ func TestCombatInitialization(t *testing.T) {
 		t.Error("FactionMembershipComponent not initialized")
 	}
 
-	// Verify tags are registered
-	if _, ok := manager.WorldTags["faction"]; !ok {
-		t.Error("faction tag not registered")
+	// Verify tags are built
+	if combatstate.FactionTag == 0 {
+		t.Error("FactionTag not built")
 	}
-	if _, ok := manager.WorldTags["turnstate"]; !ok {
-		t.Error("turnstate tag not registered")
+	if combatstate.TurnStateTag == 0 {
+		t.Error("TurnStateTag not built")
 	}
-	if _, ok := manager.WorldTags["actionstate"]; !ok {
-		t.Error("actionstate tag not registered")
-	}
-	if _, ok := manager.WorldTags["combatfaction"]; !ok {
-		t.Error("combatfaction tag not registered")
+	if combatstate.ActionStateTag == 0 {
+		t.Error("ActionStateTag not built")
 	}
 }
 
@@ -382,80 +379,6 @@ func TestFullCombatLoop_TwoFactions(t *testing.T) {
 	currentRound := turnMgr.GetCurrentRound()
 	if currentRound < 3 {
 		t.Errorf("Expected at least round 3, got %d", currentRound)
-	}
-}
-
-// ========================================
-// RESET / DOUBLE TIME TESTS
-// ========================================
-
-func TestResetSquadActions_ClearsBonusAttackActive(t *testing.T) {
-	manager := CreateTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Player", true)
-	squadID := CreateTestSquad(manager, "Test Squad", 3)
-
-	fm.AddSquadToFaction(factionID, squadID, coords.LogicalPosition{X: 5, Y: 5})
-
-	turnMgr := NewTurnManager(manager, cache)
-	turnMgr.InitializeCombat([]ecs.EntityID{factionID})
-
-	// Set BonusAttackActive to true manually
-	actionState := cache.FindActionStateBySquadID(squadID)
-	if actionState == nil {
-		t.Fatal("Expected action state for squad")
-	}
-	actionState.BonusAttackActive = true
-
-	// Reset squad actions
-	turnMgr.ResetSquadActions(factionID)
-
-	// Verify flag is cleared
-	actionState = cache.FindActionStateBySquadID(squadID)
-	if actionState.BonusAttackActive {
-		t.Error("Expected BonusAttackActive to be false after ResetSquadActions")
-	}
-}
-
-// ========================================
-// BONUS ATTACK FLAG TEST
-// ========================================
-
-func TestBonusAttackFlag_ConsumesWithoutMarkingActed(t *testing.T) {
-	manager := CreateTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Player", true)
-	squadID := CreateTestSquad(manager, "Test Squad", 3)
-
-	fm.AddSquadToFaction(factionID, squadID, coords.LogicalPosition{X: 5, Y: 5})
-
-	turnMgr := NewTurnManager(manager, cache)
-	turnMgr.InitializeCombat([]ecs.EntityID{factionID})
-
-	// Set BonusAttackActive flag
-	actionState := cache.FindActionStateBySquadID(squadID)
-	if actionState == nil {
-		t.Fatal("Expected action state for squad")
-	}
-	actionState.BonusAttackActive = true
-
-	// First call should consume the flag without marking acted
-	combatstate.MarkSquadAsActed(cache, squadID, manager)
-
-	if actionState.HasActed {
-		t.Error("HasActed should be false after BonusAttack consumes the flag")
-	}
-	if actionState.BonusAttackActive {
-		t.Error("BonusAttackActive should be consumed (false)")
-	}
-
-	// Second call should mark as acted normally
-	combatstate.MarkSquadAsActed(cache, squadID, manager)
-
-	if !actionState.HasActed {
-		t.Error("HasActed should be true after normal markSquadAsActed")
 	}
 }
 

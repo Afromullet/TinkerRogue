@@ -4,11 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"game_main/gui/framework"
 	"game_main/campaign/raid"
+	"game_main/gui/framework"
 
 	"github.com/ebitenui/ebitenui/widget"
-	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // SummaryPanel controls the post-encounter summary display.
@@ -83,9 +82,4 @@ func (sp *SummaryPanel) HandleInput(inputState *framework.InputState) bool {
 		return true
 	}
 	return false
-}
-
-// Render draws summary visuals.
-func (sp *SummaryPanel) Render(screen *ebiten.Image) {
-	// Widget rendering is handled by ebitenui.
 }

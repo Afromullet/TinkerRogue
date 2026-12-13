@@ -105,10 +105,6 @@ func (npm *NodePlacementMode) Exit(toMode framework.UIMode) error {
 	return nil
 }
 
-func (npm *NodePlacementMode) Update(deltaTime float64) error {
-	return nil
-}
-
 func (npm *NodePlacementMode) Render(screen *ebiten.Image) {
 	// Render the overworld map underneath (includes threats, player nodes, avatar)
 	if npm.renderer != nil {

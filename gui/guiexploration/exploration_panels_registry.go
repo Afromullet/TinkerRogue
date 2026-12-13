@@ -18,7 +18,6 @@ import (
 
 // Panel type constants for exploration mode
 const (
-	ExplorationPanelMessageLog    framework.PanelType = "exploration_message_log"
 	ExplorationPanelActionButtons framework.PanelType = "exploration_action_buttons"
 	ExplorationPanelDebugMenu     framework.PanelType = "exploration_debug_menu"
 )
@@ -81,7 +80,6 @@ func regenerateMap(em *ExplorationMode, generatorName string) {
 func init() {
 	// Register debug sub-menu (map generator options)
 	framework.RegisterPanel(ExplorationPanelDebugMenu, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			em := mode.(*ExplorationMode)
 
@@ -113,29 +111,8 @@ func init() {
 		},
 	})
 
-	// Register message log panel
-	framework.RegisterPanel(ExplorationPanelMessageLog, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
-		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
-			em := mode.(*ExplorationMode)
-
-			// Use the typed panel builder for detail panels
-			typedResult := em.PanelBuilders.BuildTypedPanel(builders.TypedPanelConfig{
-				Type:       builders.PanelTypeDetail,
-				SpecName:   "message_log",
-				DetailText: "",
-			})
-
-			result.Container = typedResult.Panel
-			result.Custom["messageLog"] = typedResult.TextArea
-
-			return nil
-		},
-	})
-
 	// Register action buttons panel
 	framework.RegisterPanel(ExplorationPanelActionButtons, framework.PanelDescriptor{
-		Content: framework.ContentCustom,
 		OnCreate: func(result *framework.PanelResult, mode framework.UIMode) error {
 			em := mode.(*ExplorationMode)
 
@@ -204,15 +181,4 @@ func init() {
 			return nil
 		},
 	})
-}
-
-// Helper functions to retrieve widgets from panel registry
-
-func GetExplorationMessageLog(panels *framework.PanelRegistry) *widget.TextArea {
-	if result := panels.Get(ExplorationPanelMessageLog); result != nil {
-		if textArea, ok := result.Custom["messageLog"].(*widget.TextArea); ok {
-			return textArea
-		}
-	}
-	return nil
 }

@@ -9,13 +9,13 @@ package main
 
 import (
 	"fmt"
+	"game_main/campaign/overworld/core"
 	"game_main/core/common"
+	"game_main/core/config"
+	"game_main/core/coords"
 	"game_main/gui/framework"
 	"game_main/gui/guistartmenu"
 	"game_main/input"
-	"game_main/campaign/overworld/core"
-	"game_main/core/config"
-	"game_main/core/coords"
 	"game_main/setup/gamesetup"
 	"game_main/visual/maprender"
 	"game_main/visual/rendering"
@@ -61,10 +61,6 @@ func HandleInput(g *Game) {
 	// Handle camera input using the tactical manager's InputState
 	inputState := g.gameModeCoordinator.GetTacticalManager().GetInputState()
 	g.cameraController.HandleInput(inputState)
-
-	if g.playerData.InputStates.HasKeyInput {
-		g.playerData.InputStates.HasKeyInput = false
-	}
 }
 
 // Update is called each frame by the Ebiten engine.
@@ -126,10 +122,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	// Phase 1: Render tactical map only when in tactical context
 	if g.gameModeCoordinator.GetCurrentContext() == framework.ContextTactical {
 		if coords.MAP_SCROLLING_ENABLED {
-			maprender.DrawMapCentered(screen, &g.gameMap, g.playerData.Pos, config.DefaultZoomNumberOfSquare, config.DEBUG_MODE)
+			maprender.DrawMapCentered(screen, &g.gameMap, g.playerData.Pos, config.DefaultZoomNumberOfSquare)
 			rendering.ProcessRenderablesInSquare(&g.gameMap, screen, g.playerData.Pos, config.DefaultZoomNumberOfSquare, g.renderingCache)
 		} else {
-			maprender.DrawMap(screen, &g.gameMap, config.DEBUG_MODE)
+			maprender.DrawMap(screen, &g.gameMap)
 			rendering.ProcessRenderables(&g.gameMap, screen, g.renderingCache)
 		}
 

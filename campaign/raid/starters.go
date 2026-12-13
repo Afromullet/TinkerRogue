@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	"game_main/core/common"
-	"game_main/mind/combatlifecycle"
 	"game_main/core/coords"
+	"game_main/mind/combatlifecycle"
 
 	"github.com/bytearena/ecs"
 )
@@ -23,11 +23,10 @@ type RaidCombatStarter struct {
 }
 
 func (s *RaidCombatStarter) Prepare(manager *common.EntityManager) (*combatlifecycle.CombatSetup, func(), error) {
-	playerFactionID, enemyFactionID, err := SetupRaidFactions(
+	if _, _, err := SetupRaidFactions(
 		manager, s.RaidEntityID,
 		s.GarrisonSquadIDs, s.DeployedSquadIDs, s.CombatPos,
-	)
-	if err != nil {
+	); err != nil {
 		return nil, nil, fmt.Errorf("failed to setup raid factions: %w", err)
 	}
 
@@ -36,14 +35,14 @@ func (s *RaidCombatStarter) Prepare(manager *common.EntityManager) (*combatlifec
 		RoomNodeID: s.RoomNodeID,
 	}
 
-	return combatlifecycle.NewRaidSetup(
-		playerFactionID,
-		enemyFactionID,
-		s.GarrisonSquadIDs,
-		s.CombatPos,
-		s.RaidEntityID,
-		"Garrison Raid",
-		s.CommanderID,
-		resolver,
-	), nil, nil
+	// RaidEntityID doubles as the EncounterID; the raid state entity carries no
+	// OverworldEncounterData, so EncounterService leaves it alone at exit.
+	return &combatlifecycle.CombatSetup{
+		EnemySquadIDs:  s.GarrisonSquadIDs,
+		CombatPosition: s.CombatPos,
+		EncounterID:    s.RaidEntityID,
+		RosterOwnerID:  s.CommanderID,
+		Type:           combatlifecycle.CombatTypeRaid,
+		Resolver:       resolver,
+	}, nil, nil
 }

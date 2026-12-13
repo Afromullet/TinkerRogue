@@ -2,8 +2,8 @@ package guicombat
 
 import (
 	"game_main/gui/framework"
-	"game_main/gui/guicombat/combatbase"
 	"game_main/gui/guicombat/combatanimation"
+	"game_main/gui/guicombat/combatbase"
 	"game_main/gui/guicombat/combatvisualization"
 	"game_main/gui/guisquads"
 	"game_main/gui/widgets"
@@ -71,23 +71,6 @@ func (tf *CombatTurnFlow) HandleEndTurn() {
 	tf.squadDetailComponent.SetText("Select a squad\nto view details")
 
 	tf.executeAITurnIfNeeded()
-}
-
-// HandleFlee handles the player requesting to flee from combat
-func (tf *CombatTurnFlow) HandleFlee() {
-	rounds := tf.combatService.TurnManager.GetCurrentRound()
-	tf.combatService.MarkFleeRequested()
-	tf.combatService.CacheVictoryResult(&combatservices.VictoryCheckResult{
-		BattleOver:      true,
-		IsPlayerVictory: false,
-		VictorName:      "Retreat",
-		RoundsCompleted: rounds,
-	})
-
-	returnModeName := tf.getPostCombatReturnMode()
-	if returnMode, exists := tf.modeManager.GetMode(returnModeName); exists {
-		tf.modeManager.RequestTransition(returnMode, "Fled from combat")
-	}
 }
 
 // CheckAndHandleVictory checks if combat has ended and handles the transition.

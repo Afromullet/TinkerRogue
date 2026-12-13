@@ -3,7 +3,6 @@ package framework
 import (
 	"fmt"
 
-	"game_main/core/common"
 	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
@@ -164,22 +163,10 @@ func (gmc *GameModeCoordinator) GetOverworldState() *OverworldState {
 	return gmc.overworldState
 }
 
-// GetPlayerData returns the player data from the UI context
-func (gmc *GameModeCoordinator) GetPlayerData() *common.PlayerData {
-	if gmc.context != nil {
-		return gmc.context.PlayerData
-	}
-	return nil
-}
-
 // === ModeCoordinator methods (satisfies encounter.ModeCoordinator) ===
 
 func (gmc *GameModeCoordinator) SetPostCombatReturnMode(mode string) {
 	gmc.tacticalState.PostCombatReturnMode = mode
-}
-
-func (gmc *GameModeCoordinator) SetTriggeredEncounterID(id ecs.EntityID) {
-	gmc.tacticalState.TriggeredEncounterID = id
 }
 
 func (gmc *GameModeCoordinator) ResetTacticalState() {

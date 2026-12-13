@@ -48,20 +48,6 @@ func NewResponsiveHorizontalPadding(layout *specs.LayoutConfig, paddingConstant 
 	}
 }
 
-// PaddingSide specifies which side(s) to apply padding to for NewResponsivePaddingSingle
-type PaddingSide int
-
-const (
-	PaddingTop PaddingSide = iota
-	PaddingBottom
-	PaddingLeft
-	PaddingRight
-	PaddingTopLeft
-	PaddingTopRight
-	PaddingBottomLeft
-	PaddingBottomRight
-)
-
 // ========================================
 // ANCHOR LAYOUT HELPERS
 // ========================================

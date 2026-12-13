@@ -178,7 +178,6 @@ func createBalancedSquad(manager *common.EntityManager, squadName string) (ecs.E
 	squadID := squadcore.CreateSquadFromTemplate(
 		manager,
 		squadName,
-		squadcore.FormationBalanced,
 		coords.LogicalPosition{X: 0, Y: 0},
 		unitsToCreate,
 	)
@@ -217,7 +216,6 @@ func createRangedSquad(manager *common.EntityManager, squadName string) (ecs.Ent
 	squadID := squadcore.CreateSquadFromTemplate(
 		manager,
 		squadName,
-		squadcore.FormationRanged,
 		coords.LogicalPosition{X: 0, Y: 0},
 		unitsToCreate,
 	)
@@ -254,7 +252,6 @@ func createMagicSquad(manager *common.EntityManager, squadName string) (ecs.Enti
 	squadID := squadcore.CreateSquadFromTemplate(
 		manager,
 		squadName,
-		squadcore.FormationBalanced,
 		coords.LogicalPosition{X: 0, Y: 0},
 		unitsToCreate,
 	)
@@ -302,7 +299,6 @@ func createMixedSquad(manager *common.EntityManager, squadName string) (ecs.Enti
 	squadID := squadcore.CreateSquadFromTemplate(
 		manager,
 		squadName,
-		squadcore.FormationBalanced,
 		coords.LogicalPosition{X: 0, Y: 0},
 		unitsToCreate,
 	)
@@ -341,7 +337,6 @@ func createCavalrySquad(manager *common.EntityManager, squadName string) (ecs.En
 	squadID := squadcore.CreateSquadFromTemplate(
 		manager,
 		squadName,
-		squadcore.FormationOffensive,
 		coords.LogicalPosition{X: 0, Y: 0},
 		unitsToCreate,
 	)

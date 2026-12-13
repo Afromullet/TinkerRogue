@@ -96,7 +96,7 @@ func (sem *SquadEditorMode) tryAddSelectedRosterUnitToCell(row, col int) bool {
 		entry.TemplateName,
 		row, col,
 	)
-	sem.CommandHistory.Execute(cmd)
+	sem.runCommand(cmd)
 	return true
 }
 
@@ -169,7 +169,7 @@ func (sem *SquadEditorMode) removeUnitByID(unitID ecs.EntityID, unitName string)
 	// Show confirmation dialog
 	dialog := builders.CreateConfirmationDialog(builders.DialogConfig{
 		Title:     "Confirm Remove Unit",
-		Message:   fmt.Sprintf("Remove '%s' from squad?\n\nUnit will return to roster.\n\nYou can undo with Ctrl+Z.", unitName),
+		Message:   fmt.Sprintf("Remove '%s' from squad?\n\nUnit will return to roster.", unitName),
 		MinWidth:  dialogWidth,
 		MinHeight: dialogHeight,
 		CenterX:   centerX,
@@ -182,7 +182,7 @@ func (sem *SquadEditorMode) removeUnitByID(unitID ecs.EntityID, unitName string)
 				unitID,
 			)
 
-			sem.CommandHistory.Execute(cmd)
+			sem.runCommand(cmd)
 		},
 		OnCancel: func() {
 			sem.SetStatus("Remove cancelled")
@@ -213,7 +213,7 @@ func (sem *SquadEditorMode) onMakeLeader() {
 	// Show confirmation dialog
 	dialog := builders.CreateConfirmationDialog(builders.DialogConfig{
 		Title:     "Confirm Change Leader",
-		Message:   fmt.Sprintf("Make '%s' the new squad leader?\n\nYou can undo with Ctrl+Z.", unitIdentity.Name),
+		Message:   fmt.Sprintf("Make '%s' the new squad leader?", unitIdentity.Name),
 		MinWidth:  dialogWidth,
 		MinHeight: dialogHeight,
 		CenterX:   centerX,
@@ -225,7 +225,7 @@ func (sem *SquadEditorMode) onMakeLeader() {
 				unitID,
 			)
 
-			sem.CommandHistory.Execute(cmd)
+			sem.runCommand(cmd)
 		},
 		OnCancel: func() {
 			sem.SetStatus("Change leader cancelled")
@@ -287,7 +287,7 @@ func (sem *SquadEditorMode) onRenameSquad() {
 				newName,
 			)
 
-			sem.CommandHistory.Execute(cmd)
+			sem.runCommand(cmd)
 		},
 		OnCancel: func() {
 			sem.SetStatus("Rename cancelled")

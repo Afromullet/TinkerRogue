@@ -33,7 +33,7 @@ func NewTestEntityManager() *common.EntityManager {
 	common.RenderableComponent = manager.World.NewComponent()
 
 	// Initialize PositionSystem (fresh instance for each test)
-	common.GlobalPositionSystem = common.NewPositionSystem(manager.World)
+	common.GlobalPositionSystem = common.NewPositionSystem()
 
 	// Initialize all registered subsystems (squads, combat, gear, etc.)
 	common.InitializeSubsystems(manager)

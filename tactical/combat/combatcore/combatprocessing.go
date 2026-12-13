@@ -23,14 +23,14 @@ func counterattackHitPenalty() int {
 // the same ordered pipeline; the helpers below name each step so the loop body
 // reads as orchestration rather than mechanics.
 //
-//	1. resolveAttackerSquadID    – look up the attacker's squad once per call
-//	2. runTargetOverride         – perk-driven target swap (Cleave, etc.)
-//	3. applyDamageMods           – per-target attacker/defender modifier hooks
-//	4. combatmath.CalculateDamage – core damage roll
-//	5. enrichTargetingInfo       – attach grid position + attack mode to the event
-//	6. applyDamageWithRedirect   – Guardian Protocol redirect + record damage
-//	7. applyDeathOverride        – Resolute prevents lethal damage
-//	8. runPostDamageHooks        – Attacker/Defender post-damage hooks
+//  1. resolveAttackerSquadID    – look up the attacker's squad once per call
+//  2. runTargetOverride         – perk-driven target swap (Cleave, etc.)
+//  3. applyDamageMods           – per-target attacker/defender modifier hooks
+//  4. combatmath.CalculateDamage – core damage roll
+//  5. enrichTargetingInfo       – attach grid position + attack mode to the event
+//  6. applyDamageWithRedirect   – Guardian Protocol redirect + record damage
+//  7. applyDeathOverride        – Resolute prevents lethal damage
+//  8. runPostDamageHooks        – Attacker/Defender post-damage hooks
 //
 // A nil dispatcher is normalized to NoopPerkDispatcher so every helper can call
 // the dispatcher unconditionally.

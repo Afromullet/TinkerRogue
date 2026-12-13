@@ -3,7 +3,6 @@ package guisquads
 import (
 	"fmt"
 	"game_main/gui/framework"
-	"game_main/gui/widgets"
 	"game_main/tactical/squads/squadcommands"
 	"game_main/tactical/squads/squadservices"
 	"game_main/tactical/squads/unitdefs"
@@ -20,9 +19,9 @@ type UnitPurchaseMode struct {
 
 	// Interactive widget references (stored here for refresh/access)
 	// These are populated from panel registry after BuildPanels()
-	unitList        *widgets.CachedListWrapper
-	detailTextArea  *widgets.CachedTextAreaWrapper
-	statsTextArea   *widgets.CachedTextAreaWrapper
+	unitList        *widget.List
+	detailTextArea  *widget.TextArea
+	statsTextArea   *widget.TextArea
 	goldLabel       *widget.Text
 	rosterLabel     *widget.Text
 	buyButton       *widget.Button
@@ -56,8 +55,6 @@ func (upm *UnitPurchaseMode) Initialize(ctx *framework.UIContext) error {
 	err := framework.NewModeBuilder(&upm.BaseMode, framework.ModeConfig{
 		ModeName:   "unit_purchase",
 		ReturnMode: "squad_editor",
-		Commands:   true,
-		OnRefresh:  upm.refreshAfterUndoRedo,
 	}).Build(ctx)
 
 	if err != nil {
@@ -90,11 +87,11 @@ func (upm *UnitPurchaseMode) initializeWidgetReferences() {
 	upm.rosterLabel = framework.GetPanelWidget[*widget.Text](upm.Panels, UnitPurchasePanelResourceDisplay, "rosterLabel")
 
 	// Unit list
-	upm.unitList = framework.GetPanelWidget[*widgets.CachedListWrapper](upm.Panels, UnitPurchasePanelUnitList, "unitList")
+	upm.unitList = framework.GetPanelWidget[*widget.List](upm.Panels, UnitPurchasePanelUnitList, "unitList")
 
 	// Detail panel
-	upm.detailTextArea = framework.GetPanelWidget[*widgets.CachedTextAreaWrapper](upm.Panels, UnitPurchasePanelDetailPanel, "detailTextArea")
-	upm.statsTextArea = framework.GetPanelWidget[*widgets.CachedTextAreaWrapper](upm.Panels, UnitPurchasePanelDetailPanel, "statsTextArea")
+	upm.detailTextArea = framework.GetPanelWidget[*widget.TextArea](upm.Panels, UnitPurchasePanelDetailPanel, "detailTextArea")
+	upm.statsTextArea = framework.GetPanelWidget[*widget.TextArea](upm.Panels, UnitPurchasePanelDetailPanel, "statsTextArea")
 	upm.viewStatsButton = framework.GetPanelWidget[*widget.Button](upm.Panels, UnitPurchasePanelDetailPanel, "viewStatsButton")
 
 	// Buy button
@@ -186,7 +183,7 @@ func (upm *UnitPurchaseMode) purchaseUnit() {
 		*upm.selectedTemplate,
 	)
 
-	upm.CommandHistory.Execute(cmd)
+	upm.runCommand(cmd)
 }
 
 func (upm *UnitPurchaseMode) refreshUnitList() {
@@ -195,8 +192,7 @@ func (upm *UnitPurchaseMode) refreshUnitList() {
 	for i := range unitdefs.Units {
 		entries = append(entries, &unitdefs.Units[i])
 	}
-	upm.unitList.GetList().SetEntries(entries)
-	upm.unitList.MarkDirty() // Trigger re-render with updated entries
+	upm.unitList.SetEntries(entries)
 }
 
 func (upm *UnitPurchaseMode) refreshResourceDisplay() {
@@ -209,21 +205,27 @@ func (upm *UnitPurchaseMode) refreshResourceDisplay() {
 	upm.rosterLabel.Label = fmt.Sprintf("Roster: %d/%d", info.RosterCount, info.RosterCapacity)
 }
 
-// refreshAfterUndoRedo is called after successful undo/redo operations
-func (upm *UnitPurchaseMode) refreshAfterUndoRedo() {
+// runCommand validates and executes a purchase command, reports the result in
+// the status line and refreshes the panels on success.
+func (upm *UnitPurchaseMode) runCommand(cmd squadcommands.SquadCommand) {
+	result := squadcommands.Run(cmd)
+	if !result.Success {
+		upm.SetStatus(fmt.Sprintf("✗ %s", result.Error))
+		return
+	}
+	upm.SetStatus(fmt.Sprintf("✓ %s", result.Description))
+	upm.refreshAfterCommand()
+}
+
+// refreshAfterCommand refreshes the list, resources and detail panel.
+func (upm *UnitPurchaseMode) refreshAfterCommand() {
 	upm.refreshUnitList()
 	upm.refreshResourceDisplay()
 	upm.updateDetailPanel()
 }
 
 func (upm *UnitPurchaseMode) Enter(fromMode framework.UIMode) error {
-	// Populate unit list with all available templates
-	entries := make([]interface{}, 0, len(unitdefs.Units))
-	for i := range unitdefs.Units {
-		entries = append(entries, &unitdefs.Units[i])
-	}
-	upm.unitList.GetList().SetEntries(entries)
-	upm.unitList.MarkDirty() // Trigger re-render with updated entries
+	upm.refreshUnitList()
 
 	// Refresh resource display
 	upm.refreshResourceDisplay()
@@ -248,20 +250,6 @@ func (upm *UnitPurchaseMode) Render(screen *ebiten.Image) {
 }
 
 func (upm *UnitPurchaseMode) HandleInput(inputState *framework.InputState) bool {
-	// Handle common input first (ESC key, registered hotkeys)
-	if upm.HandleCommonInput(inputState) {
-		return true
-	}
-
-	// Handle undo/redo via action map
-	if inputState.ActionActive(framework.ActionUndo) {
-		upm.CommandHistory.Undo()
-		return true
-	}
-	if inputState.ActionActive(framework.ActionRedo) {
-		upm.CommandHistory.Redo()
-		return true
-	}
-
-	return false
+	// Common input only (ESC key, registered hotkeys)
+	return upm.HandleCommonInput(inputState)
 }

@@ -48,11 +48,11 @@ type ViewportRenderer struct {
 	overlayDrawOpts ebiten.DrawImageOptions    // Reusable draw options for overlays
 }
 
-// NewViewportRenderer creates a renderer for the current screen.
+// NewViewportRenderer creates a renderer centred on centerPos.
 // Screen-dimension synchronization is the caller's responsibility — game_main.Draw
 // calls coords.CoordManager.UpdateScreenDimensions once per frame before any
 // viewport renderer is fetched, so this constructor has no side effects.
-func NewViewportRenderer(screen *ebiten.Image, centerPos coords.LogicalPosition) *ViewportRenderer {
+func NewViewportRenderer(centerPos coords.LogicalPosition) *ViewportRenderer {
 	return &ViewportRenderer{
 		centerPos: centerPos,
 	}
@@ -134,25 +134,20 @@ func (vr *ViewportRenderer) DrawTileBorder(screen *ebiten.Image, pos coords.Logi
 	screen.DrawImage(rightBorder, &vr.borderDrawOpts[3])
 }
 
-// CachedViewport manages a ViewportRenderer with caching to avoid recreation
-// when only the center position changes. Shared by all tile renderers.
+// CachedViewport holds one ViewportRenderer and keeps its centre current.
+// Shared by all tile renderers.
 type CachedViewport struct {
-	renderer    *ViewportRenderer
-	lastCenter  coords.LogicalPosition
-	lastScreenX int
-	lastScreenY int
+	renderer   *ViewportRenderer
+	lastCenter coords.LogicalPosition
 }
 
-// GetRenderer returns a ViewportRenderer, creating or updating it as needed.
-// Only recreates the renderer when screen dimensions change.
+// GetRenderer returns the ViewportRenderer, creating it on first use and
+// updating its centre afterwards. The renderer no longer depends on screen
+// size, so it is never recreated.
 func (cv *CachedViewport) GetRenderer(screen *ebiten.Image, centerPos coords.LogicalPosition) *ViewportRenderer {
-	screenX, screenY := screen.Bounds().Dx(), screen.Bounds().Dy()
-
-	if cv.renderer == nil || cv.lastScreenX != screenX || cv.lastScreenY != screenY {
-		cv.renderer = NewViewportRenderer(screen, centerPos)
+	if cv.renderer == nil {
+		cv.renderer = NewViewportRenderer(centerPos)
 		cv.lastCenter = centerPos
-		cv.lastScreenX = screenX
-		cv.lastScreenY = screenY
 	} else if cv.lastCenter != centerPos {
 		cv.renderer.UpdateCenter(centerPos)
 		cv.lastCenter = centerPos

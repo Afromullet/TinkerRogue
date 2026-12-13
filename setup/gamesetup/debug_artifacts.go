@@ -1,10 +1,11 @@
-package bootstrap
+// Debug-only artifact seeding used by GameBootstrap.SetupDebugContent.
+package gamesetup
 
 import (
 	"fmt"
 	"game_main/core/common"
-	"game_main/tactical/powers/artifacts"
 	"game_main/tactical/commander"
+	"game_main/tactical/powers/artifacts"
 	"game_main/tactical/squads/roster"
 	"game_main/templates"
 	"sort"
@@ -12,9 +13,9 @@ import (
 	"github.com/bytearena/ecs"
 )
 
-// SeedAllArtifacts adds `count` copies of every artifact in the registry to the player's inventory.
+// seedAllArtifacts adds `count` copies of every artifact in the registry to the player's inventory.
 // It bumps MaxArtifacts if needed to fit all copies.
-func SeedAllArtifacts(playerID ecs.EntityID, count int, manager *common.EntityManager) error {
+func seedAllArtifacts(playerID ecs.EntityID, count int, manager *common.EntityManager) error {
 	inv := artifacts.GetPlayerArtifactInventory(playerID, manager)
 	if inv == nil {
 		return fmt.Errorf("player %d has no artifact inventory", playerID)
@@ -36,10 +37,10 @@ func SeedAllArtifacts(playerID ecs.EntityID, count int, manager *common.EntityMa
 	return nil
 }
 
-// EquipPlayerActivatedArtifacts equips all major artifacts from the registry,
+// equipPlayerActivatedArtifacts equips all major artifacts from the registry,
 // round-robin distributing them across every commander's squads.
-// Must be called after SeedAllArtifacts so enough artifact copies exist in inventory.
-func EquipPlayerActivatedArtifacts(playerID ecs.EntityID, manager *common.EntityManager) {
+// Must be called after seedAllArtifacts so enough artifact copies exist in inventory.
+func equipPlayerActivatedArtifacts(playerID ecs.EntityID, manager *common.EntityManager) {
 	// Collect all major artifact IDs from the registry
 	var majorIDs []string
 	for id, def := range templates.ArtifactRegistry {

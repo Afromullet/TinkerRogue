@@ -274,7 +274,3 @@ func (aic *AIController) Reset() {
 	aic.layerEvaluators = make(map[ecs.EntityID]*behavior.CompositeThreatEvaluator)
 	aic.attackQueue = aic.attackQueue[:0]
 }
-
-// NOTE: getSquadPrimaryRole and calculateSquadHealthPercent have been moved to
-// squads.GetSquadPrimaryRole() and squads.GetSquadHealthPercent() respectively.
-// These centralized functions eliminate code duplication across ai and behavior packages.

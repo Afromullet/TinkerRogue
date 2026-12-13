@@ -26,10 +26,6 @@ type FloorNode struct {
 	Children       []int // IDs of downstream nodes
 	Parents        []int // IDs of upstream nodes
 	OnCriticalPath bool
-	MinWidth       int
-	MaxWidth       int
-	MinHeight      int
-	MaxHeight      int
 }
 
 // FloorDAG is the abstract graph for one garrison floor
@@ -37,18 +33,6 @@ type FloorDAG struct {
 	Nodes        []*FloorNode
 	EntryNodeID  int
 	StairsNodeID int
-}
-
-// garrisonRoomSizes maps room types to {minW, maxW, minH, maxH}
-var garrisonRoomSizes = map[string][4]int{
-	GarrisonRoomBarracks:    {10, 14, 8, 11},
-	GarrisonRoomGuardPost:   {8, 11, 7, 9},
-	GarrisonRoomArmory:      {10, 13, 8, 11},
-	GarrisonRoomCommandPost: {10, 13, 8, 11},
-	GarrisonRoomPatrolRoute: {12, 16, 7, 9},
-	GarrisonRoomMageTower:   {9, 11, 10, 12},
-	GarrisonRoomRestRoom:    {7, 9, 6, 8},
-	GarrisonRoomStairs:      {6, 8, 6, 8},
 }
 
 // FloorScalingEntry defines per-floor generation parameters
@@ -81,11 +65,6 @@ var garrisonFloorScaling = map[int]FloorScalingEntry{
 		GarrisonRoomGuardPost, GarrisonRoomBarracks, GarrisonRoomPatrolRoute, GarrisonRoomRestRoom,
 		GarrisonRoomArmory, GarrisonRoomCommandPost, GarrisonRoomMageTower,
 	}},
-}
-
-// SetGarrisonRoomSizes replaces the room size table with values from external config.
-func SetGarrisonRoomSizes(sizes map[string][4]int) {
-	garrisonRoomSizes = sizes
 }
 
 // SetGarrisonFloorScaling replaces the floor scaling table with values from external config.
@@ -218,17 +197,12 @@ func BuildGarrisonDAG(floorNumber int) *FloorDAG {
 }
 
 func newFloorNode(id int, roomType string, onCriticalPath bool) *FloorNode {
-	sizes := garrisonRoomSizes[roomType]
 	return &FloorNode{
 		ID:             id,
 		RoomType:       roomType,
 		Children:       make([]int, 0),
 		Parents:        make([]int, 0),
 		OnCriticalPath: onCriticalPath,
-		MinWidth:       sizes[0],
-		MaxWidth:       sizes[1],
-		MinHeight:      sizes[2],
-		MaxHeight:      sizes[3],
 	}
 }
 
@@ -306,56 +280,4 @@ func findDownstreamCriticalNodes(dag *FloorDAG, nodeID int) []int {
 	}
 
 	return nil
-}
-
-// TopologicalSort returns DAG nodes in topological order (parents before children).
-func TopologicalSort(dag *FloorDAG) []*FloorNode {
-	inDegree := make(map[int]int)
-	for _, n := range dag.Nodes {
-		if _, ok := inDegree[n.ID]; !ok {
-			inDegree[n.ID] = 0
-		}
-		for _, childID := range n.Children {
-			inDegree[childID]++
-		}
-	}
-
-	queue := make([]int, 0)
-	for id, deg := range inDegree {
-		if deg == 0 {
-			queue = append(queue, id)
-		}
-	}
-
-	sorted := make([]*FloorNode, 0, len(dag.Nodes))
-	for len(queue) > 0 {
-		nodeID := queue[0]
-		queue = queue[1:]
-		sorted = append(sorted, dag.Nodes[nodeID])
-
-		for _, childID := range dag.Nodes[nodeID].Children {
-			inDegree[childID]--
-			if inDegree[childID] == 0 {
-				queue = append(queue, childID)
-			}
-		}
-	}
-
-	return sorted
-}
-
-// DagDepth returns the depth of each node (longest path from any root).
-func DagDepth(dag *FloorDAG) map[int]int {
-	depth := make(map[int]int)
-	sorted := TopologicalSort(dag)
-	for _, node := range sorted {
-		maxParentDepth := -1
-		for _, parentID := range node.Parents {
-			if d, ok := depth[parentID]; ok && d > maxParentDepth {
-				maxParentDepth = d
-			}
-		}
-		depth[node.ID] = maxParentDepth + 1
-	}
-	return depth
 }

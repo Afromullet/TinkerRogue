@@ -1,8 +1,8 @@
 package combatrender
 
 import (
-	"game_main/visual/rendering"
 	"game_main/core/coords"
+	"game_main/visual/rendering"
 	"image"
 	"image/color"
 

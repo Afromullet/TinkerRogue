@@ -83,7 +83,7 @@ func (am *ArtifactMode) refreshInventory() {
 		tier := ""
 		if def != nil {
 			name = def.Name
-			tier = strings.Title(def.Tier)
+			tier = titleCase(def.Tier)
 		}
 
 		copyCount := artifacts.GetInstanceCount(inv, info.DefinitionID)
@@ -201,7 +201,7 @@ func (am *ArtifactMode) refreshInventoryDetail(artifactID string) {
 	var b strings.Builder
 	b.WriteString(def.Name)
 	b.WriteString("\n")
-	b.WriteString(fmt.Sprintf("Tier: %s", strings.Title(def.Tier)))
+	b.WriteString(fmt.Sprintf("Tier: %s", titleCase(def.Tier)))
 	b.WriteString("\n")
 
 	// Multi-instance summary
@@ -241,7 +241,7 @@ func (am *ArtifactMode) refreshInventoryDetail(artifactID string) {
 			if mod.Modifier < 0 {
 				sign = ""
 			}
-			b.WriteString(fmt.Sprintf("  %s%d %s\n", sign, mod.Modifier, strings.Title(mod.Stat)))
+			b.WriteString(fmt.Sprintf("  %s%d %s\n", sign, mod.Modifier, titleCase(mod.Stat)))
 		}
 	}
 
@@ -279,7 +279,7 @@ func (am *ArtifactMode) refreshEquipment() {
 		tier := ""
 		if def != nil {
 			name = def.Name
-			tier = strings.Title(def.Tier)
+			tier = titleCase(def.Tier)
 		}
 		entries = append(entries, fmt.Sprintf("%s [%s]", name, tier))
 		entryIDs = append(entryIDs, id)
@@ -332,7 +332,7 @@ func (am *ArtifactMode) refreshEquipmentDetail(artifactID string) {
 
 	var b strings.Builder
 	b.WriteString(def.Name)
-	b.WriteString(fmt.Sprintf("\nTier: %s", strings.Title(def.Tier)))
+	b.WriteString(fmt.Sprintf("\nTier: %s", titleCase(def.Tier)))
 
 	if def.Description != "" {
 		b.WriteString(fmt.Sprintf("\n\n%s", def.Description))
@@ -345,7 +345,7 @@ func (am *ArtifactMode) refreshEquipmentDetail(artifactID string) {
 			if mod.Modifier < 0 {
 				sign = ""
 			}
-			b.WriteString(fmt.Sprintf("\n  %s%d %s", sign, mod.Modifier, strings.Title(mod.Stat)))
+			b.WriteString(fmt.Sprintf("\n  %s%d %s", sign, mod.Modifier, titleCase(mod.Stat)))
 		}
 	}
 
@@ -381,4 +381,13 @@ func (am *ArtifactMode) onEquipmentAction() {
 	am.SetStatus(fmt.Sprintf("Unequipped %s", name))
 	am.selectedEquippedArtifact = ""
 	am.refreshEquipment()
+}
+
+// titleCase upper-cases the first letter of a single-word identifier such as a
+// tier or stat name (strings.Title is deprecated).
+func titleCase(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

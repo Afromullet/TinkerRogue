@@ -1,8 +1,8 @@
 package threat
 
 import (
-	"game_main/core/common"
 	"game_main/campaign/overworld/core"
+	"game_main/core/common"
 )
 
 // CountThreatNodes returns the total number of threat nodes.

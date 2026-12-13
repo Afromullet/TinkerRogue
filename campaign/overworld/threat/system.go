@@ -80,7 +80,7 @@ func CreateThreatNode(
 
 // UpdateThreatNodes evolves all threat nodes by one tick.
 // Uses unified OverworldNodeComponent, filters by threat category.
-func UpdateThreatNodes(manager *common.EntityManager, currentTick int64) error {
+func UpdateThreatNodes(manager *common.EntityManager, currentTick int64) {
 	for _, result := range core.OverworldNodeView.Get() {
 		entity := result.Entity
 		nodeData := common.GetComponentType[*core.OverworldNodeData](entity, core.OverworldNodeComponent)
@@ -111,7 +111,6 @@ func UpdateThreatNodes(manager *common.EntityManager, currentTick int64) error {
 			nodeData.GrowthProgress = 0.0
 		}
 	}
-	return nil
 }
 
 // EvolveThreatNode increases threat intensity.
@@ -128,7 +127,6 @@ func EvolveThreatNode(manager *common.EntityManager, entity *ecs.Entity, nodeDat
 		influenceData := common.GetComponentType[*core.InfluenceData](entity, core.InfluenceComponent)
 		if influenceData != nil {
 			influenceData.Radius = params.BaseRadius + nodeData.Intensity
-			influenceData.BaseMagnitude = core.CalculateBaseMagnitude(nodeData.Intensity)
 		}
 
 		// Log evolution event
@@ -156,7 +154,7 @@ func ExecuteThreatEvolutionEffect(manager *common.EntityManager, entity *ecs.Ent
 			if pos != nil {
 				if !SpawnChildThreatNode(manager, *pos, "necromancer", 1) {
 					core.LogEvent(core.EventThreatEvolved, core.GetCurrentTick(manager), entity.GetID(),
-						fmt.Sprintf("Failed to spawn child node (no valid positions)"), nil)
+						"Failed to spawn child node (no valid positions)", nil)
 				}
 			}
 		}

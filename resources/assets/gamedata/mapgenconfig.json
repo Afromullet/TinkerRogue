@@ -7,7 +7,6 @@
     },
     "cavern": {
       "fillDensity": 0.62,
-      "numChambers": 5,
       "minChamberRadius": 6,
       "maxChamberRadius": 11,
       "noiseScale": 0.15,
@@ -38,20 +37,9 @@
       "guildHallCount": 2,
       "watchtowerCount": 3,
       "poiMinDistance": 12,
-      "factionCount": 4,
-      "factionMinSpacing": 25
+      "factionCount": 4
     },
     "garrison_raid": {
-      "roomSizes": {
-        "barracks": { "minW": 10, "maxW": 14, "minH": 8, "maxH": 11 },
-        "guard_post": { "minW": 8, "maxW": 11, "minH": 7, "maxH": 9 },
-        "armory": { "minW": 10, "maxW": 13, "minH": 8, "maxH": 11 },
-        "command_post": { "minW": 10, "maxW": 13, "minH": 8, "maxH": 11 },
-        "patrol_route": { "minW": 12, "maxW": 16, "minH": 7, "maxH": 9 },
-        "mage_tower": { "minW": 9, "maxW": 11, "minH": 10, "maxH": 12 },
-        "rest_room": { "minW": 7, "maxW": 9, "minH": 6, "maxH": 8 },
-        "stairs": { "minW": 6, "maxW": 8, "minH": 6, "maxH": 8 }
-      },
       "floorScaling": [
         {
           "floor": 1,
