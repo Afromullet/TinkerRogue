@@ -22,7 +22,7 @@ type HookContext struct {
 	DefenderID      ecs.EntityID
 	AttackerSquadID ecs.EntityID
 	DefenderSquadID ecs.EntityID
-	SquadID         ecs.EntityID // The squad that owns the perk (used by TurnStart, DeathOverride)
+	SquadID         ecs.EntityID // The squad that owns the perk (used by TurnStart, DeathOverride, AttackResolved)
 	UnitID          ecs.EntityID // Specific unit (used by DeathOverride, DamageRedirect)
 	DamageAmount    int          // Incoming damage (used by DamageRedirect)
 	RoundState      *PerkRoundState
@@ -33,7 +33,14 @@ type HookContext struct {
 type PerkBehavior interface {
 	PerkID() PerkID
 
-	// Damage pipeline hooks
+	// Damage pipeline hooks.
+	//
+	// The modifier hooks (AttackerDamageMod, DefenderDamageMod, DefenderCoverMod,
+	// CounterMod, TargetOverride) run once per unit-on-unit hit and must be
+	// read-only with respect to perk state: they change the modifiers they are
+	// handed and nothing else. State that a squad attack uses up or builds up
+	// ("next attack" bonuses, stacks, hit counters) changes in AttackResolved,
+	// once per squad attack, so every hit of that attack sees the same state.
 	AttackerDamageMod(ctx *HookContext, modifiers *combattypes.DamageModifiers)
 	DefenderDamageMod(ctx *HookContext, modifiers *combattypes.DamageModifiers)
 	DefenderCoverMod(ctx *HookContext, coverBreakdown *combattypes.CoverBreakdown)
@@ -42,6 +49,11 @@ type PerkBehavior interface {
 	AttackerPostDamage(ctx *HookContext, damageDealt int, wasKill bool)
 	DefenderPostDamage(ctx *HookContext, damageDealt int, wasKill bool)
 	TurnStart(ctx *HookContext)
+	// AttackResolved runs once after a squad attack action (the attack and any
+	// counterattack) has been applied, for the perks of both squads involved.
+	// ctx.SquadID is the perk's owner; ctx.AttackerSquadID is the squad that
+	// took the attack action and ctx.DefenderSquadID the squad it attacked.
+	AttackResolved(ctx *HookContext)
 	DamageRedirect(ctx *HookContext) (reducedDamage int, redirectTargetID ecs.EntityID, redirectAmount int)
 	DeathOverride(ctx *HookContext) (preventDeath bool)
 }
@@ -56,11 +68,18 @@ func (BasePerkBehavior) DefenderCoverMod(*HookContext, *combattypes.CoverBreakdo
 func (BasePerkBehavior) AttackerPostDamage(*HookContext, int, bool)                   {}
 func (BasePerkBehavior) DefenderPostDamage(*HookContext, int, bool)                   {}
 func (BasePerkBehavior) TurnStart(*HookContext)                                       {}
+func (BasePerkBehavior) AttackResolved(*HookContext)                                  {}
 func (BasePerkBehavior) CounterMod(*HookContext, *combattypes.DamageModifiers) bool   { return false }
 func (BasePerkBehavior) DeathOverride(*HookContext) bool                              { return false }
 func (BasePerkBehavior) DamageRedirect(*HookContext) (int, ecs.EntityID, int)         { return 0, 0, 0 }
 func (BasePerkBehavior) TargetOverride(_ *HookContext, defaultTargets []ecs.EntityID) []ecs.EntityID {
 	return defaultTargets
+}
+
+// OwnerAttacked reports, inside AttackResolved, whether the perk's owner is the
+// squad that took the attack action (as opposed to the squad it attacked).
+func (ctx *HookContext) OwnerAttacked() bool {
+	return ctx.SquadID != 0 && ctx.SquadID == ctx.AttackerSquadID
 }
 
 // LogPerk routes a perk activation message through the embedded PowerLogger,

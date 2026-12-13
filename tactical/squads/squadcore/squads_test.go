@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"game_main/core/common"
 	"game_main/core/coords"
+	"game_main/tactical/powers/effects"
 	"game_main/tactical/squads/unitdefs"
 	"game_main/templates"
 	testfx "game_main/testing"
@@ -760,5 +761,61 @@ func TestGetSquadMovementSpeed_EmptySquad(t *testing.T) {
 	speed := GetSquadMovementSpeed(squadID, manager)
 	if speed != 0 {
 		t.Errorf("Expected speed 0 for empty squad, got %d", speed)
+	}
+}
+
+// Stat effects modify Attributes; movement and targeting must read the same fields
+// (bug C4: they used to read separate components that effects never touched).
+func TestSpeedAndRangeEffects_ReachSquadQueries(t *testing.T) {
+	manager := setupTestManager(t)
+	CreateEmptySquad(manager, "Test Squad")
+
+	var squadID ecs.EntityID
+	for _, result := range manager.World.Query(SquadTag) {
+		squadID = result.Entity.GetID()
+		break
+	}
+
+	jsonMonster := createTestJSONMonster("Archer", 1, 1, "DPS")
+	jsonMonster.MovementSpeed = 2
+	jsonMonster.AttackRange = 3
+	unit, _ := unitdefs.CreateUnitTemplates(jsonMonster)
+	unitID, err := AddUnitToSquad(squadID, manager, unit, 0, 0)
+	if err != nil {
+		t.Fatalf("Failed to add unit: %v", err)
+	}
+
+	if got := GetSquadMovementSpeed(squadID, manager); got != 2 {
+		t.Fatalf("base speed = %d, want 2", got)
+	}
+	if got := GetSquadAttackRange(squadID, manager); got != 3 {
+		t.Fatalf("base range = %d, want 3", got)
+	}
+
+	haste := effects.ActiveEffect{Name: "Haste", Stat: effects.StatMovementSpeed, Modifier: 2, RemainingTurns: 2}
+	farsight := effects.ActiveEffect{Name: "Farsight", Stat: effects.StatAttackRange, Modifier: 1, RemainingTurns: 2}
+	effects.ApplyEffect(unitID, haste, manager)
+	effects.ApplyEffect(unitID, farsight, manager)
+
+	if got := GetSquadMovementSpeed(squadID, manager); got != 4 {
+		t.Errorf("hasted speed = %d, want 4", got)
+	}
+	if got := GetSquadAttackRange(squadID, manager); got != 4 {
+		t.Errorf("extended range = %d, want 4", got)
+	}
+	if !CanUnitAttack(unitID, 4, manager) {
+		t.Error("unit with range 4 should be able to attack at distance 4")
+	}
+
+	effects.RemoveAllEffects(unitID, manager)
+	if got := GetSquadMovementSpeed(squadID, manager); got != 2 {
+		t.Errorf("speed after effects removed = %d, want 2", got)
+	}
+
+	// A squad slowed to 0 stays at 0; the default is only for squads with no living units.
+	slow := effects.ActiveEffect{Name: "Root", Stat: effects.StatMovementSpeed, Modifier: -2, RemainingTurns: 1}
+	effects.ApplyEffect(unitID, slow, manager)
+	if got := GetSquadMovementSpeedOrDefault(squadID, manager); got != 0 {
+		t.Errorf("rooted squad speed = %d, want 0", got)
 	}
 }

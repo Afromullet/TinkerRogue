@@ -21,16 +21,14 @@ const (
 
 // Global components
 var (
-	SquadComponent         *ecs.Component
-	SquadMemberComponent   *ecs.Component
-	GridPositionComponent  *ecs.Component
-	UnitRoleComponent      *ecs.Component
-	CoverComponent         *ecs.Component
-	LeaderComponent        *ecs.Component
-	TargetRowComponent     *ecs.Component
-	AttackRangeComponent   *ecs.Component
-	MovementSpeedComponent *ecs.Component
-	UnitTypeComponent      *ecs.Component
+	SquadComponent        *ecs.Component
+	SquadMemberComponent  *ecs.Component
+	GridPositionComponent *ecs.Component
+	UnitRoleComponent     *ecs.Component
+	CoverComponent        *ecs.Component
+	LeaderComponent       *ecs.Component
+	TargetRowComponent    *ecs.Component
+	UnitTypeComponent     *ecs.Component
 
 	SquadTag       ecs.Tag
 	SquadMemberTag ecs.Tag
@@ -106,18 +104,6 @@ func (c *CoverData) GetCoverBonus(isActive bool) float64 {
 		return 0.0
 	}
 	return c.CoverValue
-}
-
-// AttackRangeData defines the world-based attack range of a unit
-// Range determines maximum distance between squads for unit to participate in combat
-type AttackRangeData struct {
-	Range int // World tiles (Melee=1, Ranged=3, Magic=4)
-}
-
-// MovementSpeedData defines a unit's movement speed on the world map
-// Squad movement speed is the minimum of all its units' speeds
-type MovementSpeedData struct {
-	Speed int // Tiles per turn (typically 1-5)
 }
 
 // TargetRowData defines attack targeting based on unit type

@@ -268,7 +268,7 @@ cs.powerPipeline.OnPostReset(cs.artifactDispatcher.DispatchPostReset)         //
 cs.powerPipeline.OnPostReset(func(...) { cs.perkDispatcher.DispatchTurnStart(...) }) // Phase 2
 
 cs.powerPipeline.OnAttackComplete(cs.artifactDispatcher.DispatchOnAttackComplete)    // Phase 1
-cs.powerPipeline.OnAttackComplete(func(...) { cs.perkDispatcher.DispatchAttackTracking(...) })
+cs.powerPipeline.OnAttackComplete(func(...) { cs.perkDispatcher.DispatchAttackResolved(...) })
 cs.powerPipeline.OnAttackComplete(func(...) { cs.onAttackCompleteGUI(...) })         // GUI last
 
 cs.powerPipeline.OnTurnEnd(cs.artifactDispatcher.DispatchOnTurnEnd)                  // Phase 1
@@ -413,7 +413,7 @@ CombatService.InitializeCombat
 CombatActionSystem.ExecuteAttackAction
   └─ powerPipeline.FireAttackComplete
        ├─ artifactDispatcher.DispatchOnAttackComplete      (attacker-equipped only)
-       ├─ perkDispatcher.DispatchAttackTracking
+       ├─ perkDispatcher.DispatchAttackResolved
        └─ onAttackCompleteGUI
 
 TurnManager.EndTurn

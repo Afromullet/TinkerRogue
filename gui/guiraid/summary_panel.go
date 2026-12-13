@@ -54,7 +54,17 @@ func (sp *SummaryPanel) Refresh(result *raid.RaidEncounterResult) {
 
 	// Build summary text
 	var lines []string
-	lines = append(lines, fmt.Sprintf("Room Cleared: %s (%s)", result.RoomName, result.RoomType))
+	if result.PlayerVictory {
+		lines = append(lines, fmt.Sprintf("Room Cleared: %s (%s)", result.RoomName, result.RoomType))
+	} else {
+		lines = append(lines, fmt.Sprintf("Defeated in %s (%s)", result.RoomName, result.RoomType))
+	}
+	switch result.RaidStatus {
+	case raid.RaidDefeat:
+		lines = append(lines, "The raid has failed.")
+	case raid.RaidVictory:
+		lines = append(lines, "The raid is complete!")
+	}
 	lines = append(lines, "")
 
 	if result.UnitsLost > 0 {
@@ -72,6 +82,13 @@ func (sp *SummaryPanel) Refresh(result *raid.RaidEncounterResult) {
 
 	if sp.summaryText != nil {
 		sp.summaryText.Label = strings.Join(lines, "\n")
+	}
+}
+
+// ShowRaidWon shows the end-of-raid message after the final floor's stairs.
+func (sp *SummaryPanel) ShowRaidWon() {
+	if sp.summaryText != nil {
+		sp.summaryText.Label = "All floors cleared.\n\nThe raid is complete!"
 	}
 }
 

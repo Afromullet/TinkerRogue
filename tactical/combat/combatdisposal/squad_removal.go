@@ -1,4 +1,4 @@
-// Package combatdisposal owns the squad-removal lifecycle operation. It lives
+// Package combatdisposal owns the squad-removal lifecycle operations. It lives
 // at a leaf position in the import graph so callers across combat (combatcore,
 // GUI handlers, spells) can reach it without inducing cycles — putting this
 // function in combatstate (a state/query package) or combatlifecycle (which
@@ -38,4 +38,23 @@ func RemoveSquadFromMap(squadID ecs.EntityID, manager *common.EntityManager) err
 	squadcore.DisposeSquadAndUnits(squadID, manager)
 
 	return nil
+}
+
+// ResolveSquadCasualties removes what damage has killed in a squad. It is the one
+// step every source of damage (attacks, counterattacks, spells) runs after HP has
+// changed: a squad with no living unit is removed from the map and disposed with
+// all its units; otherwise its dead units are disposed and the squad stays.
+// Returns true if the squad was destroyed. A squad that no longer exists is
+// reported as not destroyed.
+func ResolveSquadCasualties(squadID ecs.EntityID, manager *common.EntityManager) bool {
+	if manager.FindEntityByID(squadID) == nil {
+		return false
+	}
+	if squadcore.IsSquadDestroyed(squadID, manager) {
+		// The entity was just found, so removal cannot fail.
+		_ = RemoveSquadFromMap(squadID, manager)
+		return true
+	}
+	squadcore.DisposeDeadUnitsInSquad(squadID, manager)
+	return false
 }

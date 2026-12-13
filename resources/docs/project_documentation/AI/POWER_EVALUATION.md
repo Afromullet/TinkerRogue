@@ -286,8 +286,8 @@ CalculateSquadPowerByRange(squadID, manager, config):
   attackTypeCount = map[AttackType]int
 
   for each unitID:
-    // Get attack range (defaults to 1 if AttackRangeComponent missing)
-    attackRange = rangeData.Range  // From AttackRangeComponent
+    // Get attack range (defaults to 1 if the unit has no Attributes)
+    attackRange = attr.AttackRange  // From common.Attributes
 
     // Track attack types for composition bonus
     attackTypeCount[attackType]++

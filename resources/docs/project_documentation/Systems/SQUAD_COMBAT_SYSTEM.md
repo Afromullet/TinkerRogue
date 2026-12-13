@@ -1,5 +1,11 @@
 # Squad and Combat System Documentation
 
+> **Updated 2026-12-13 (unit roster).** `UnitRoster` now stores only ownership (`UnitIDs`, `MaxUnits`); type, counts and availability are read from the units themselves, and `roster.PruneDisposed` drops disposed units and squads at the end of every battle. See `SAVE_SYSTEM.md` and `ENTITY_REFERENCE.md` for the same note. Passages below that describe per-type roster entries or roster bookkeeping calls predate this.
+
+
+> **Updated 2026-12-13 (how deaths are decided).** During an attack exchange nothing changes HP until the end; damage is recorded per unit. A unit's *pending HP* is its current HP minus the damage recorded so far. `combatcore.settleDamage` is the only place a death is decided: the damage that takes pending HP from above zero to zero kills the unit (unless Resolute prevents it, which is asked exactly then), and later hits on that unit kill nobody again. `AttackEvent.WasKilled`, `DamageRecord.UnitsKilled`, the post-damage perk hooks, `WouldSquadSurvive` and disposal all follow from that. Damage is resolved first and only survivors are healed: healing never brings back a unit the exchange killed. After any damage source (attack, counterattack, spell), `combatdisposal.ResolveSquadCasualties` removes a destroyed squad or disposes the dead units of a surviving one. Passages below that describe per-hit kill prediction or `RecordDamageToUnit` predate this.
+
+
 **Last Updated:** 2026-04-01
 
 ---
@@ -130,8 +136,6 @@ var (
     TargetRowComponent       *ecs.Component
     AbilitySlotComponent     *ecs.Component
     CooldownTrackerComponent *ecs.Component
-    AttackRangeComponent     *ecs.Component
-    MovementSpeedComponent   *ecs.Component
     ExperienceComponent      *ecs.Component
     StatGrowthComponent      *ecs.Component
 
@@ -181,8 +185,6 @@ Each unit inside a squad is a separate ECS entity. Units carry the following com
 | `UnitRoleComponent` | `*UnitRoleData` | Tank, DPS, or Support |
 | `TargetRowComponent` | `*TargetRowData` | Attack type and optional target cell pattern |
 | `CoverComponent` | `*CoverData` | How much cover this unit provides to units behind it |
-| `AttackRangeComponent` | `*AttackRangeData` | World-tile attack range (Melee=1, Ranged=3, Magic=4) |
-| `MovementSpeedComponent` | `*MovementSpeedData` | World-map movement speed in tiles per turn |
 | `ExperienceComponent` | `*ExperienceData` | Level, current XP, XP to next level |
 | `StatGrowthComponent` | `*StatGrowthData` | Per-stat growth grades for level-up rolls |
 | `common.AttributeComponent` | `*common.Attributes` | HP, attack, defense, hit rate, etc. |
@@ -514,7 +516,7 @@ func GetSquadMovementSpeed(squadID ecs.EntityID, squadmanager *common.EntityMana
 
 `GetSquadDistance` uses Chebyshev distance (max of |dx|, |dy|), consistent with the movement system.
 
-`GetSquadMovementSpeed` returns the minimum `MovementSpeedData.Speed` across all alive units with a `MovementSpeedComponent`. Returns 0 if no valid units are found.
+`GetSquadMovementSpeed` returns the minimum `Attributes.MovementSpeed` across all living units. Returns 0 if the squad has no living units. Attack range is likewise `Attributes.AttackRange` (`GetSquadAttackRange` returns the maximum). Both stats live only in `common.Attributes`, so stat effects apply to movement and targeting.
 
 **View-backed performance:** The query functions above are already O(k). They iterate three package-level `*ecs.View` singletons — `squadView`, `squadMemberView`, `leaderView` — created once in `squadmanager.go:init()` and auto-maintained by the ECS library. Callers do not construct or pass a cache object; the View access is transparent.
 
@@ -1001,7 +1003,7 @@ func NewCombatService(manager *common.EntityManager) *CombatService
 4. Applies minor artifact stat effects to all factions via `artifacts.ApplyArtifactStatEffects`
 5. Delegates to `TurnManager.InitializeCombat`
 
-**GetAIController** returns the `AIController`, creating it on first call (lazy initialization).
+**EndTurn** is the headless turn sequence (`turn_driver.go`): it ends the turn, checks victory, plays each AI faction that follows, and returns a `TurnReport`. **PlayAITurn** lets the current faction act if it is AI-controlled. The AI controller is injected once through `cs.AI.Install(...)`.
 
 ### 7.2 Combat Lifecycle Callbacks
 
@@ -1112,9 +1114,9 @@ For complete documentation of the AI system, see:
 
 The AI goes through the same `CombatActionSystem` and `CombatMovementSystem` as the player, ensuring identical rules apply to both. Key integration points:
 
-- `CombatService.GetAIController()` lazily creates the `AIController` on first call
-- `CombatTurnFlow.executeAITurnIfNeeded()` calls `AIController.DecideFactionTurn()` when the current faction is AI-controlled
-- Attacks are queued in `AIController.attackQueue` for GUI animation playback after the AI turn completes
+- The AI controller is installed into `CombatService.AI` at construction (`setup/gamesetup`, and the combat simulator)
+- `CombatService.EndTurn()` calls `AIController.DecideFactionTurn()` for each AI-controlled faction it reaches
+- `DecideFactionTurn` returns the attacks it executed; they reach the GUI in the `TurnReport` for animation playback
 - Threat layers are updated once per faction turn, then marked dirty after each action
 
 ---
@@ -1143,7 +1145,7 @@ func (br *BattleRecorder) Finalize(victor *VictoryInfo) *BattleRecord
 func (br *BattleRecorder) Clear()
 ```
 
-Recording is controlled by `config.ENABLE_COMBAT_LOG_EXPORT`. When enabled, `CombatMode.Enter` calls `Start()` and enables the recorder. `CombatMode.Exit` calls `Finalize()` and exports to JSON via `combatcore.ExportBattleJSON(record, config.COMBAT_LOG_EXPORT_DIR)`.
+Recording is controlled by `config.ENABLE_COMBAT_LOG_EXPORT`. When enabled, `CombatMode.Enter` calls `Start()` and enables the recorder. `CombatTurnFlow.finishCombat` calls `Finalize()` and exports to JSON via `combatcore.ExportBattleJSON(record, config.COMBAT_LOG_EXPORT_DIR)`.
 
 **BattleRecord** contains:
 - `BattleID` (timestamp-based, millisecond precision)
@@ -1195,10 +1197,10 @@ The following modes interact with the squad and combat systems:
 
 `gui/guicombat/combat_turn_flow.go` manages the turn lifecycle from the GUI perspective. It bridges user input to `CombatService`:
 
-1. **HandleEndTurn**: Clears move history, calls `TurnManager.EndTurn()`, checks victory, then calls `executeAITurnIfNeeded()`
-2. **executeAITurnIfNeeded**: Detects AI faction, calls `AIController.DecideFactionTurn()`, chains attack animations, then recursively advances through consecutive AI factions
-3. **HandleFlee**: Creates a defeat result and transitions to exploration mode
-4. **CheckAndHandleVictory**: Calls `combatService.CheckVictoryCondition()` and transitions out of combat if the battle is over
+1. **HandleEndTurn**: Clears move history and calls `CombatService.EndTurn()`, which runs the whole sequence headlessly and returns a `TurnReport`
+2. **presentTurn**: Replays the report's AI attacks on the animation screen, one after another
+3. **showTurnResult**: Calls `finishCombat` if the report says the battle is over; otherwise returns to the combat screen and refreshes the turn panels
+4. **finishCombat**: Combat exit, log export and the transition to the post-combat mode
 
 ---
 
@@ -1209,23 +1211,24 @@ This section traces the execution path of a full player combat turn followed by 
 **1. Player ends turn** (`CombatMode.handleEndTurnClick`):
 - `CombatTurnFlow.HandleEndTurn()` is called
 - `actionHandler.ClearMoveHistory()` resets the movement undo stack
-- `CombatService.TurnManager.EndTurn()` advances `CurrentTurnIndex`, resets action states for the new faction (calls `TickEffectsForUnits`, `CheckAndTriggerAbilities`, fires `postResetHook`), and fires `onTurnEnd` (which triggers artifact `OnTurnEnd` hooks and refreshes round charges)
+- `CombatService.EndTurn()` runs steps 2 to 4 without the GUI and returns a `TurnReport`
 
-**2. Victory check**:
-- `CombatTurnFlow.CheckAndHandleVictory()` calls `CombatService.CheckVictoryCondition()`
-- If battle continues, UI components are refreshed
+**2. Turn ends** (inside `EndTurn`):
+- `TurnManager.EndTurn()` advances `CurrentTurnIndex`, resets action states for the new faction (calls `TickEffectsForUnits`, fires `postResetHook`), and fires `onTurnEnd` (which triggers artifact `OnTurnEnd` hooks and refreshes round charges)
+- `CheckVictoryCondition()` runs; if the battle is over the result goes into `TurnReport.Victory` and the sequence stops
 
-**3. AI turn executes**:
-- `CombatTurnFlow.executeAITurnIfNeeded()` detects non-player faction
+**3. AI turn executes** (inside `EndTurn`, via `PlayAITurn`):
+- The faction now up is AI-controlled
 - `AIController.DecideFactionTurn(factionID)` updates threat layers, then loops over each squad:
   - `ActionEvaluator.EvaluateAllActions()` scores moves and attacks
   - Best action is selected and executed (move via `CombatMovementSystem`, attack via `CombatActionSystem`)
   - Attack results fire `onAttackComplete` hooks (cache invalidation, artifact behaviors)
-  - Attacks are queued in `attackQueue` for animation
+  - Executed attacks are returned and added to the report
+- Step 2 repeats for the AI faction's turn, then step 3 for the next AI faction, until a player faction is up
 
-**4. AI attack animations**:
-- `playAIAttackAnimations` chains mode transitions to `combat_animation` for each queued attack
-- After all animations, `advanceAfterAITurn` ends the AI's turn
+**4. AI attack animations** (GUI, after `EndTurn` has returned):
+- `presentTurn` chains the `combat_animation` screen through `report.Attacks()`; the attacks have already been resolved
+- After the last animation, `showTurnResult` finishes the battle or returns to the combat screen
 
 **5. Player's turn begins**:
 - `TurnManager.EndTurn()` is called for the AI faction (advancing to the player faction)

@@ -11,9 +11,8 @@ import (
 // fakeThreatProvider records whether Reset was called.
 type fakeThreatProvider struct{ resetCalls int }
 
-func (f *fakeThreatProvider) AddFaction(ecs.EntityID) {}
-func (f *fakeThreatProvider) UpdateAllFactions()      {}
-func (f *fakeThreatProvider) Reset()                  { f.resetCalls++ }
+func (f *fakeThreatProvider) UpdateAllFactions() {}
+func (f *fakeThreatProvider) Reset()             { f.resetCalls++ }
 func (f *fakeThreatProvider) GetSquadThreatAtRange(ecs.EntityID, ecs.EntityID, int) (float64, bool) {
 	return 0, false
 }
@@ -21,11 +20,8 @@ func (f *fakeThreatProvider) GetSquadThreatAtRange(ecs.EntityID, ecs.EntityID, i
 // fakeController records whether Reset was called.
 type fakeController struct{ resetCalls int }
 
-func (f *fakeController) DecideFactionTurn(ecs.EntityID) bool { return false }
-func (f *fakeController) HasQueuedAttacks() bool              { return false }
-func (f *fakeController) GetQueuedAttacks() []QueuedAttack    { return nil }
-func (f *fakeController) ClearAttackQueue()                   {}
-func (f *fakeController) Reset()                              { f.resetCalls++ }
+func (f *fakeController) DecideFactionTurn(ecs.EntityID) []ExecutedAttack { return nil }
+func (f *fakeController) Reset()                                          { f.resetCalls++ }
 
 type fakeEvaluator struct{}
 

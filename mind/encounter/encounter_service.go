@@ -63,6 +63,16 @@ func (es *EncounterService) GetCurrentEncounterID() ecs.EntityID {
 	return 0
 }
 
+// PostCombatReturnMode returns the mode key the GUI should enter when the active
+// encounter's combat ends ("" = default, or no encounter is active). Derived from
+// the encounter's combat type, so it cannot be lost or go stale during the battle.
+func (es *EncounterService) PostCombatReturnMode() string {
+	if es.activeEncounter == nil {
+		return ""
+	}
+	return es.activeEncounter.Setup.PostCombatReturnMode()
+}
+
 // SetPostCombatCallback sets a callback to receive combat results after ExitCombat completes.
 // Only one callback is supported at a time (last call wins).
 // The callback receives the exit reason, outcome, and the resolution result (nil if no resolver ran).
@@ -76,7 +86,9 @@ func (es *EncounterService) ClearPostCombatCallback() {
 }
 
 // ExitCombat is the single unified exit point for all combat endings.
-// All paths (victory, defeat) MUST use this method.
+// All paths (victory, defeat) MUST use this method. The GUI calls it explicitly
+// from CombatTurnFlow.finishCombat when the battle is decided; it is not tied to
+// any screen's Exit hook.
 // Snapshots the active encounter, clears it, delegates orchestration to
 // combatlifecycle.ExecuteCombatExit, disposes the encounter entity, then
 // fires the post-combat callback for external listeners.
@@ -107,6 +119,11 @@ func (es *EncounterService) ExitCombat(
 	resolution := combatlifecycle.ExecuteCombatExit(es.manager, ctx, hooks, teardown)
 
 	es.disposeEncounterEntity(enc.Setup.EncounterID)
+
+	// Combat disposes dead units and destroyed squads. Drop them from the rosters
+	// here, in the one exit path every battle takes, so ownership lists never
+	// carry IDs of entities that no longer exist.
+	rstr.PruneDisposed(es.manager)
 
 	if es.postCombatCallback != nil {
 		es.postCombatCallback(reason, result, resolution)
@@ -149,12 +166,6 @@ func (es *EncounterService) TransitionToCombat(setup *combatlifecycle.CombatSetu
 
 	// Setup tactical state for GUI handoff to CombatMode
 	es.modeCoordinator.ResetTacticalState()
-
-	// Set post-combat return mode if specified (e.g., "raid").
-	// Derived from setup.Type rather than a separate field.
-	if mode := setup.PostCombatReturnMode(); mode != "" {
-		es.modeCoordinator.SetPostCombatReturnMode(mode)
-	}
 
 	// Move player camera to encounter position so map zooms correctly
 	*pos = setup.CombatPosition

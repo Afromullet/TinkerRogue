@@ -1,5 +1,12 @@
 # Hooks and Callbacks in TinkerRogue
 
+> **Updated 2026-12-13 (perk state timing).** Three things on this page changed and some passages below still describe the old behaviour:
+>
+> - **Per-perk turn state is reset at the owner's turn start**, by `ResetPerkRoundStateTurn` inside `DispatchTurnStart`, before the TurnStart hooks run. It then lasts through the owner's turn and the enemy turns that follow. `DispatchRoundEnd` and `ResetPerkRoundStateRound` no longer exist; they ran on every End Turn and wiped the state the TurnStart hooks had just set.
+> - **Modifier hooks are read-only.** `AttackerDamageMod`, `DefenderDamageMod`, `DefenderCoverMod`, `CounterMod` and `TargetOverride` run once per unit-on-unit hit and must not change perk state. State that an attack uses up or builds up changes in the new hook `AttackResolved`, which `DispatchAttackResolved` (formerly `DispatchAttackTracking`) runs once per squad attack action for the perks of both squads. Counterpunch, Deadshot's Patience and Opening Salvo now apply to every hit of the squad's next attack (not to counterattacks) and are spent when it resolves; Adaptive Armor and Grudge Bearer advance once per attack.
+> - **Every faction's perks are prepared at combat start** (`CombatService.InitializeCombat` runs the turn-start step for the factions that do not act first), so Resolute can save a unit during the opening enemy turn.
+
+
 **Last Updated:** 2026-04-21
 
 This document is a reference for every hook, callback, and event-driven pattern in the codebase. It covers the perk hook system, the shared `PowerPipeline` used by `CombatService` to fan combat lifecycle events out to artifact and perk dispatchers, the `PerkDispatcher` interface that bridges `combatcore` and `perks`, `TurnManager` single-subscriber hooks, artifact behavior dispatch, the encounter post-combat callback, ECS subsystem self-registration, map generator registration, GUI callback patterns, and the overworld event log.
@@ -64,7 +71,7 @@ game_main
                  ├─ OnPostReset:      artifactDispatcher.DispatchPostReset
                  │                    → perkDispatcher.DispatchTurnStart
                  ├─ OnAttackComplete: artifactDispatcher.DispatchOnAttackComplete
-                 │                    → perkDispatcher.DispatchAttackTracking
+                 │                    → perkDispatcher.DispatchAttackResolved
                  │                    → onAttackCompleteGUI (optional)
                  ├─ OnTurnEnd:        artifactDispatcher.DispatchOnTurnEnd
                  │                    → perkDispatcher.DispatchRoundEnd
@@ -208,7 +215,7 @@ Plus four **lifecycle dispatch** methods wired as `PowerPipeline` subscribers:
 |---|---|---|
 | `DispatchTurnStart(squadIDs, round, manager)` | PostReset | `ResetPerkRoundStateTurn` per squad, then invoke each behavior's `TurnStart` hook |
 | `DispatchRoundEnd(manager)` | TurnEnd | Clears per-round `PerkState` map across all squads with `PerkSlotTag` |
-| `DispatchAttackTracking(attackerID, defenderID, manager)` | AttackComplete | Sets `AttackedThisTurn` on attacker, `WasAttackedThisTurn` on defender |
+| `DispatchAttackResolved(attackerID, defenderID, manager)` | AttackComplete | Sets `AttackedThisTurn` on attacker, `WasAttackedThisTurn` on defender |
 | `DispatchMoveTracking(squadID, manager)` | MoveComplete | Sets `MovedThisTurn = true`, resets `TurnsStationary` on moved squad |
 
 `RunTurnStartHooks` (the one free-function runner remaining in `system.go`) is the internal helper `DispatchTurnStart` calls for each squad. All other iteration lives on the dispatcher.
@@ -293,7 +300,7 @@ cs.powerPipeline.OnPostReset(func(factionID ecs.EntityID, squadIDs []ecs.EntityI
 
 cs.powerPipeline.OnAttackComplete(cs.artifactDispatcher.DispatchOnAttackComplete)
 cs.powerPipeline.OnAttackComplete(func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult) {
-    cs.perkDispatcher.DispatchAttackTracking(attackerID, defenderID, cs.EntityManager)
+    cs.perkDispatcher.DispatchAttackResolved(attackerID, defenderID, cs.EntityManager)
 })
 cs.powerPipeline.OnAttackComplete(func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult) {
     if cs.onAttackCompleteGUI != nil { cs.onAttackCompleteGUI(attackerID, defenderID, result) }
@@ -403,7 +410,7 @@ func setupPowerDispatch(cs *CombatService, manager *common.EntityManager, cache 
 }
 ```
 
-`CombatActionSystem` calls `cs.perkDispatcher.AttackerDamageMod(...)`, `...DefenderDamageMod(...)`, etc. during an attack. The four *lifecycle* dispatcher methods (`DispatchTurnStart`, `DispatchRoundEnd`, `DispatchAttackTracking`, `DispatchMoveTracking`) are reached through `PowerPipeline` subscribers, not through the interface call site.
+`CombatActionSystem` calls `cs.perkDispatcher.AttackerDamageMod(...)`, `...DefenderDamageMod(...)`, etc. during an attack. The four *lifecycle* dispatcher methods (`DispatchTurnStart`, `DispatchRoundEnd`, `DispatchAttackResolved`, `DispatchMoveTracking`) are reached through `PowerPipeline` subscribers, not through the interface call site.
 
 ---
 
@@ -776,7 +783,7 @@ Player selects attack (attackerID → defenderID)
 │               → routed to powerPipeline.FireAttackComplete
 │               → pipeline subscribers in order:
 │                       ├── artifactDispatcher.DispatchOnAttackComplete
-│                       ├── perkDispatcher.DispatchAttackTracking
+│                       ├── perkDispatcher.DispatchAttackResolved
 │                       │     (sets AttackedThisTurn, WasAttackedThisTurn)
 │                       └── onAttackCompleteGUI (if set)
 │

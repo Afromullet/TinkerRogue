@@ -174,8 +174,7 @@ func TestGetSquadMovementSpeed_ReturnsSlowestUnit(t *testing.T) {
 	// Modify one unit to have slower speed
 	unitIDs := squadcore.GetUnitIDsInSquad(squadID, manager)
 	slowUnit := manager.FindEntityByID(unitIDs[0])
-	speedData := common.GetComponentType[*squadcore.MovementSpeedData](slowUnit, squadcore.MovementSpeedComponent)
-	speedData.Speed = 2
+	common.GetComponentType[*common.Attributes](slowUnit, common.AttributeComponent).MovementSpeed = 2
 
 	cache := combatstate.NewCombatQueryCache(manager)
 	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem, cache)
@@ -229,9 +228,7 @@ func TestGetSquadAttackRange_ReturnsMaxRange(t *testing.T) {
 
 	squadID := CreateTestMixedSquad(manager, "Mixed Squad", 3, 2)
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	combatSys := NewCombatActionSystem(manager, cache)
-	maxRange := combatSys.getSquadAttackRange(squadID)
+	maxRange := squadcore.GetSquadAttackRange(squadID, manager)
 
 	if maxRange != 3 {
 		t.Errorf("Expected max range 3, got %d", maxRange)

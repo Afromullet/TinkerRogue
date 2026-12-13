@@ -1,5 +1,10 @@
-// Package roster manages unit and squad rosters - tracking which units and squads
-// a player owns, their assignment status, and capacity limits.
+// Package roster records what the player owns: which unit entities (UnitRoster,
+// on the player entity) and which squads (SquadRoster, on a commander entity).
+//
+// Ownership is the only fact stored here. Everything else about an owned unit is
+// read from the unit itself: its type from UnitTypeComponent, whether it is in a
+// squad from SquadMemberComponent. Nothing in this package has to be told when a
+// unit joins or leaves a squad.
 package roster
 
 import (
@@ -13,182 +18,76 @@ import (
 // UnitRosterComponent marks the UnitRoster component
 var UnitRosterComponent *ecs.Component
 
-// UnitRosterEntry represents a count of units of a specific template
-type UnitRosterEntry struct {
-	UnitType      string               // Unit type identifier
-	TotalOwned    int                  // Total number of this unit type owned
-	UnitsInSquads map[ecs.EntityID]int // Map of squadID -> count of units in that squad
-	UnitEntities  []ecs.EntityID       // Individual unit entity IDs for this template
-}
-
-// UnitRoster tracks all units owned by the player
+// UnitRoster is the list of unit entities the player owns.
 type UnitRoster struct {
-	Units    map[string]*UnitRosterEntry // Map of template name -> roster entry
-	MaxUnits int                         // Maximum number of units player can own
-
-	// entryByEntity maps a unit entity ID to the unitType key in Units, so
-	// MarkUnitInSquad/MarkUnitAvailable can locate the owning entry in O(1)
-	// instead of walking every entry's UnitEntities slice.
-	entryByEntity map[ecs.EntityID]string
+	UnitIDs  []ecs.EntityID // Owned units, in the order they were acquired
+	MaxUnits int            // Maximum number of units player can own
 }
 
 // NewUnitRoster creates a new unit roster with a maximum capacity
 func NewUnitRoster(maxUnits int) *UnitRoster {
 	return &UnitRoster{
-		Units:         make(map[string]*UnitRosterEntry),
-		MaxUnits:      maxUnits,
-		entryByEntity: make(map[ecs.EntityID]string),
+		UnitIDs:  make([]ecs.EntityID, 0),
+		MaxUnits: maxUnits,
 	}
-}
-
-// getTotalUnitCount returns total number of individual units owned
-func (ur *UnitRoster) getTotalUnitCount() int {
-	total := 0
-	for _, entry := range ur.Units {
-		total += entry.TotalOwned
-	}
-	return total
 }
 
 // CanAddUnit checks if roster has space for another unit
 func (ur *UnitRoster) CanAddUnit() bool {
-	return ur.getTotalUnitCount() < ur.MaxUnits
+	return len(ur.UnitIDs) < ur.MaxUnits
 }
 
-// AddUnit adds a unit to the roster
-func (ur *UnitRoster) AddUnit(unitEntityID ecs.EntityID, unitType string) error {
-	if !ur.CanAddUnit() {
-		return fmt.Errorf("roster is full: %d/%d units", ur.getTotalUnitCount(), ur.MaxUnits)
-	}
-
-	entry, exists := ur.Units[unitType]
-	if !exists {
-		entry = &UnitRosterEntry{
-			UnitType:      unitType,
-			TotalOwned:    0,
-			UnitsInSquads: make(map[ecs.EntityID]int),
-			UnitEntities:  make([]ecs.EntityID, 0),
-		}
-		ur.Units[unitType] = entry
-	}
-
-	entry.TotalOwned++
-	entry.UnitEntities = append(entry.UnitEntities, unitEntityID)
-	ur.entryByEntity[unitEntityID] = unitType
-	return nil
-}
-
-// RemoveUnit removes a unit from the roster by entity ID
-func (ur *UnitRoster) RemoveUnit(unitEntityID ecs.EntityID) bool {
-	templateName, ok := ur.entryByEntity[unitEntityID]
-	if !ok {
-		return false
-	}
-	entry, ok := ur.Units[templateName]
-	if !ok {
-		delete(ur.entryByEntity, unitEntityID)
-		return false
-	}
-
-	for i, id := range entry.UnitEntities {
-		if id == unitEntityID {
-			entry.UnitEntities[i] = entry.UnitEntities[len(entry.UnitEntities)-1]
-			entry.UnitEntities = entry.UnitEntities[:len(entry.UnitEntities)-1]
-			entry.TotalOwned--
-			delete(ur.entryByEntity, unitEntityID)
-
-			if entry.TotalOwned == 0 {
-				delete(ur.Units, templateName)
-			}
+// Owns reports whether the unit is in the roster.
+func (ur *UnitRoster) Owns(unitID ecs.EntityID) bool {
+	for _, id := range ur.UnitIDs {
+		if id == unitID {
 			return true
 		}
 	}
 	return false
 }
 
-// GetAvailableUnits returns all unit types that have available units (not in squad)
-func (ur *UnitRoster) GetAvailableUnits() []*UnitRosterEntry {
-	available := make([]*UnitRosterEntry, 0)
-	for _, entry := range ur.Units {
-		if ur.GetAvailableCount(entry.UnitType) > 0 {
-			available = append(available, entry)
-		}
+// AddUnit records ownership of a unit. Adding a unit that is already owned is an error.
+func (ur *UnitRoster) AddUnit(unitID ecs.EntityID) error {
+	if ur.Owns(unitID) {
+		return fmt.Errorf("unit %d already in roster", unitID)
 	}
-	return available
-}
-
-// GetAvailableCount returns how many units of a template are available (not in squad)
-func (ur *UnitRoster) GetAvailableCount(unitType string) int {
-	entry, exists := ur.Units[unitType]
-	if !exists {
-		return 0
+	if !ur.CanAddUnit() {
+		return fmt.Errorf("roster is full: %d/%d units", len(ur.UnitIDs), ur.MaxUnits)
 	}
-
-	inSquadCount := 0
-	for _, count := range entry.UnitsInSquads {
-		inSquadCount += count
-	}
-
-	return entry.TotalOwned - inSquadCount
-}
-
-// MarkUnitInSquad marks a unit as being assigned to a squad
-func (ur *UnitRoster) MarkUnitInSquad(unitEntityID ecs.EntityID, squadID ecs.EntityID) error {
-	entry := ur.entryForUnit(unitEntityID)
-	if entry == nil {
-		return fmt.Errorf("unit not found in roster: %d", unitEntityID)
-	}
-	entry.UnitsInSquads[squadID]++
+	ur.UnitIDs = append(ur.UnitIDs, unitID)
 	return nil
 }
 
-// MarkUnitAvailable marks a unit as no longer assigned to a squad
-func (ur *UnitRoster) MarkUnitAvailable(unitEntityID ecs.EntityID) error {
-	entry := ur.entryForUnit(unitEntityID)
-	if entry == nil {
-		return fmt.Errorf("unit not found in roster: %d", unitEntityID)
-	}
-	for squadID, count := range entry.UnitsInSquads {
-		if count > 0 {
-			entry.UnitsInSquads[squadID]--
-			if entry.UnitsInSquads[squadID] == 0 {
-				delete(entry.UnitsInSquads, squadID)
-			}
-			return nil
+// RemoveUnit removes a unit from the roster. Returns false if it was not owned.
+func (ur *UnitRoster) RemoveUnit(unitID ecs.EntityID) bool {
+	for i, id := range ur.UnitIDs {
+		if id == unitID {
+			ur.UnitIDs = append(ur.UnitIDs[:i], ur.UnitIDs[i+1:]...)
+			return true
 		}
 	}
-	return fmt.Errorf("unit %d not marked as in any squad", unitEntityID)
-}
-
-// entryForUnit returns the roster entry that owns the given unit entity, or nil
-// if the unit isn't tracked. O(1) lookup via entryByEntity.
-func (ur *UnitRoster) entryForUnit(unitEntityID ecs.EntityID) *UnitRosterEntry {
-	unitType, ok := ur.entryByEntity[unitEntityID]
-	if !ok {
-		return nil
-	}
-	return ur.Units[unitType]
+	return false
 }
 
 // GetUnitCount returns current/max unit counts
 func (ur *UnitRoster) GetUnitCount() (int, int) {
-	return ur.getTotalUnitCount(), ur.MaxUnits
+	return len(ur.UnitIDs), ur.MaxUnits
 }
 
-// GetUnitEntityForTemplate gets an available unit entity ID for placing in squad.
-// Returns the first entity that does NOT have SquadMemberComponent.
-// Returns 0 if no available units of this type.
-func (ur *UnitRoster) GetUnitEntityForTemplate(unitType string, manager *common.EntityManager) ecs.EntityID {
-	entry, exists := ur.Units[unitType]
-	if !exists {
-		return 0
-	}
-	for _, id := range entry.UnitEntities {
-		if isUnitAvailable(manager, id) {
-			return id
+// CountByType returns how many units of a type the player owns and how many of
+// those are available (not in a squad).
+func (ur *UnitRoster) CountByType(unitType string, manager *common.EntityManager) (owned, available int) {
+	for _, id := range ur.UnitIDs {
+		if squadcore.GetUnitType(id, manager) != unitType {
+			continue
+		}
+		owned++
+		if IsUnitAvailable(manager, id) {
+			available++
 		}
 	}
-	return 0
+	return owned, available
 }
 
 // RosterUnitEntry represents a single available unit for display in the roster list
@@ -198,28 +97,27 @@ type RosterUnitEntry struct {
 	TemplateName string
 }
 
-// GetAvailableUnitDetails returns individual entries for all available (not in squad) units.
+// GetAvailableUnitDetails returns one entry per owned unit that is not in a
+// squad, in roster order.
 func (ur *UnitRoster) GetAvailableUnitDetails(manager *common.EntityManager) []RosterUnitEntry {
 	var results []RosterUnitEntry
-	for templateName, entry := range ur.Units {
-		for _, id := range entry.UnitEntities {
-			if !isUnitAvailable(manager, id) {
-				continue
-			}
-			results = append(results, RosterUnitEntry{
-				ID:           id,
-				Name:         common.GetEntityName(manager, id, "Unknown"),
-				TemplateName: templateName,
-			})
+	for _, id := range ur.UnitIDs {
+		if !IsUnitAvailable(manager, id) {
+			continue
 		}
+		results = append(results, RosterUnitEntry{
+			ID:           id,
+			Name:         common.GetEntityName(manager, id, "Unknown"),
+			TemplateName: squadcore.GetUnitType(id, manager),
+		})
 	}
 	return results
 }
 
-// isUnitAvailable reports whether a unit entity is not currently assigned to a squad.
-// Shared by GetUnitEntityForTemplate and GetAvailableUnitDetails.
-func isUnitAvailable(manager *common.EntityManager, unitID ecs.EntityID) bool {
-	return !manager.HasComponent(unitID, squadcore.SquadMemberComponent)
+// IsUnitAvailable reports whether a unit exists and is not assigned to a squad.
+func IsUnitAvailable(manager *common.EntityManager, unitID ecs.EntityID) bool {
+	return manager.FindEntityByID(unitID) != nil &&
+		!manager.HasComponent(unitID, squadcore.SquadMemberComponent)
 }
 
 // GetPlayerRoster retrieves player's unit roster from ECS
@@ -227,71 +125,47 @@ func GetPlayerRoster(playerID ecs.EntityID, manager *common.EntityManager) *Unit
 	return common.GetComponentTypeByID[*UnitRoster](manager, playerID, UnitRosterComponent)
 }
 
-// RegisterSquadUnitInRoster registers an existing squad unit in the roster
-func RegisterSquadUnitInRoster(roster *UnitRoster, unitID ecs.EntityID, squadID ecs.EntityID, manager *common.EntityManager) error {
-	unitType := "Unknown"
-	if utData := common.GetComponentTypeByID[*squadcore.UnitTypeData](manager, unitID, squadcore.UnitTypeComponent); utData != nil {
-		unitType = utData.UnitType
-	}
-
-	if err := roster.AddUnit(unitID, unitType); err != nil {
-		return fmt.Errorf("failed to add unit to roster: %w", err)
-	}
-
-	if err := roster.MarkUnitInSquad(unitID, squadID); err != nil {
-		return fmt.Errorf("failed to mark unit in squad: %w", err)
-	}
-
-	return nil
-}
-
-// AssignUnitToSquad places an existing unit entity into a squad and updates
-// roster bookkeeping atomically. If marking the roster fails after placement,
-// the ECS-side placement is rolled back so the two stores cannot desync.
-//
-// Replaces the manual "PlaceUnitInSquad then MarkUnitInSquad" sequence used by
-// AddUnitCommand and RemoveUnitCommand.Undo.
-func AssignUnitToSquad(
-	roster *UnitRoster,
-	unitID ecs.EntityID,
-	squadID ecs.EntityID,
-	gridRow, gridCol int,
-	manager *common.EntityManager,
-) error {
-	if roster == nil {
-		return fmt.Errorf("roster is nil")
-	}
-	if err := squadcore.PlaceUnitInSquad(squadID, unitID, manager, gridRow, gridCol); err != nil {
-		return fmt.Errorf("failed to place unit in squad: %w", err)
-	}
-	if err := roster.MarkUnitInSquad(unitID, squadID); err != nil {
-		_ = squadcore.UnassignUnitFromSquad(unitID, manager)
-		return fmt.Errorf("failed to mark unit in roster: %w", err)
+// RegisterSquadUnitsInRoster records ownership of every unit in a squad that the
+// roster does not already own.
+func RegisterSquadUnitsInRoster(roster *UnitRoster, squadID ecs.EntityID, manager *common.EntityManager) error {
+	for _, unitID := range squadcore.GetUnitIDsInSquad(squadID, manager) {
+		if roster.Owns(unitID) {
+			continue
+		}
+		if err := roster.AddUnit(unitID); err != nil {
+			return fmt.Errorf("failed to register unit %d: %w", unitID, err)
+		}
 	}
 	return nil
 }
 
-// UnassignUnitFromSquad removes a unit from its squad and updates roster
-// bookkeeping atomically. If the ECS-side unassign fails after the roster has
-// been marked available, the roster bookkeeping is restored.
-//
-// Replaces the manual "MarkUnitAvailable then UnassignUnitFromSquad" sequence
-// used by RemoveUnitCommand and AddUnitCommand.Undo.
-func UnassignUnitFromSquad(
-	roster *UnitRoster,
-	unitID ecs.EntityID,
-	squadID ecs.EntityID,
-	manager *common.EntityManager,
-) error {
-	if roster == nil {
-		return fmt.Errorf("roster is nil")
+// PruneDisposed drops owned IDs whose entity no longer exists, from every unit
+// roster and every squad roster in the world. Call it after anything that can
+// dispose owned units or squads (combat is the one that does). Returns how many
+// IDs were dropped.
+func PruneDisposed(manager *common.EntityManager) int {
+	pruned := 0
+	keepLiving := func(ids []ecs.EntityID) []ecs.EntityID {
+		kept := ids[:0]
+		for _, id := range ids {
+			if manager.FindEntityByID(id) != nil {
+				kept = append(kept, id)
+			} else {
+				pruned++
+			}
+		}
+		return kept
 	}
-	if err := roster.MarkUnitAvailable(unitID); err != nil {
-		return fmt.Errorf("failed to mark unit available: %w", err)
+
+	for _, result := range manager.World.Query(unitRosterTag) {
+		if roster := common.GetComponentType[*UnitRoster](result.Entity, UnitRosterComponent); roster != nil {
+			roster.UnitIDs = keepLiving(roster.UnitIDs)
+		}
 	}
-	if err := squadcore.UnassignUnitFromSquad(unitID, manager); err != nil {
-		_ = roster.MarkUnitInSquad(unitID, squadID)
-		return fmt.Errorf("failed to unassign unit from squad: %w", err)
+	for _, result := range manager.World.Query(squadRosterTag) {
+		if roster := common.GetComponentType[*SquadRoster](result.Entity, SquadRosterComponent); roster != nil {
+			roster.OwnedSquads = keepLiving(roster.OwnedSquads)
+		}
 	}
-	return nil
+	return pruned
 }

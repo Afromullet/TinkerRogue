@@ -70,8 +70,9 @@ func (o *PowerOrchestrator) InstallLogger(logger powercore.PowerLogger) {
 //
 // Order rationale per event:
 //   - PostReset:        artifacts.OnPostReset → perks.TurnStart
-//   - OnAttackComplete: artifacts.OnAttackComplete → perks state tracking → GUI
-//   - OnTurnEnd:        artifacts charge refresh + OnTurnEnd → perks round reset → GUI
+//   - OnAttackComplete: artifacts.OnAttackComplete → perks.AttackResolved → GUI
+//   - OnTurnEnd:        artifacts charge refresh + OnTurnEnd → GUI
+//     (perk turn state is reset at the owner's turn start, in PostReset, not here)
 //   - OnMoveComplete:   perks movement tracking → GUI (no artifact hook)
 func (o *PowerOrchestrator) WirePipeline(
 	em *common.EntityManager,
@@ -90,16 +91,11 @@ func (o *PowerOrchestrator) WirePipeline(
 	o.pipeline.OnAttackComplete(o.artifactDispatcher.DispatchOnAttackComplete)
 	o.pipeline.OnAttackComplete(func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult) {
 		if o.perkDispatcher != nil {
-			o.perkDispatcher.DispatchAttackTracking(attackerID, defenderID, em)
+			o.perkDispatcher.DispatchAttackResolved(attackerID, defenderID, em)
 		}
 	})
 
 	o.pipeline.OnTurnEnd(o.artifactDispatcher.DispatchOnTurnEnd)
-	o.pipeline.OnTurnEnd(func(round int) {
-		if o.perkDispatcher != nil {
-			o.perkDispatcher.DispatchRoundEnd(em)
-		}
-	})
 	o.pipeline.OnTurnEnd(func(round int) {
 		if hooks != nil && hooks.OnTurnEnd != nil {
 			hooks.OnTurnEnd(round)
@@ -126,4 +122,14 @@ func (o *PowerOrchestrator) Logger() powercore.PowerLogger { return o.logger }
 // it via ChargeTracker().Reset() at the start of each combat.
 func (o *PowerOrchestrator) ChargeTracker() *artifacts.ArtifactChargeTracker {
 	return o.chargeTracker
+}
+
+// StartPerkTurnFor runs the perk turn-start step (state reset + TurnStart hooks)
+// for the given squads. CombatService.InitializeCombat uses it for the factions
+// that do not act first, so their perks are set up before the opening enemy turn
+// just as the first faction's are before its own.
+func (o *PowerOrchestrator) StartPerkTurnFor(squadIDs []ecs.EntityID, round int, em *common.EntityManager) {
+	if o.perkDispatcher != nil {
+		o.perkDispatcher.DispatchTurnStart(squadIDs, round, em)
+	}
 }

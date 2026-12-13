@@ -17,7 +17,8 @@ func rollD100Check(threshold int) (roll int, passed bool) {
 	return
 }
 
-// CalculateDamage handles the full damage pipeline: hit roll, dodge roll, base damage, crit, resistance, cover.
+// CalculateDamage rolls one hit: hit roll, dodge roll, base damage, crit, resistance, cover.
+// It does not decide whether the defender dies; see combatcore.settleDamage.
 func CalculateDamage(attackerID, defenderID ecs.EntityID, modifiers combattypes.DamageModifiers,
 	dispatcher combattypes.PerkDispatcher, squadmanager *common.EntityManager) (int, *combattypes.AttackEvent) {
 	if dispatcher == nil {
@@ -30,10 +31,6 @@ func CalculateDamage(attackerID, defenderID ecs.EntityID, modifiers combattypes.
 		AttackerID:      attackerID,
 		DefenderID:      defenderID,
 		IsCounterattack: modifiers.IsCounterattack,
-	}
-
-	if defenderAttr != nil {
-		event.DefenderHPBefore = defenderAttr.CurrentHealth
 	}
 
 	if attackerAttr == nil || defenderAttr == nil {
@@ -52,11 +49,9 @@ func CalculateDamage(attackerID, defenderID ecs.EntityID, modifiers combattypes.
 	// Resistance, cover, and final damage
 	totalDamage := applyResistanceAndCover(attackerID, defenderID, baseDamage, resistance, modifiers, dispatcher, event, squadmanager)
 
+	// The event's HP and kill fields are filled in by the caller once the damage
+	// is settled against the exchange (redirect, earlier hits, death prevention).
 	event.FinalDamage = totalDamage
-	event.DefenderHPAfter = defenderAttr.CurrentHealth - totalDamage
-	if event.DefenderHPAfter <= 0 {
-		event.WasKilled = true
-	}
 
 	return totalDamage, event
 }
@@ -181,31 +176,6 @@ func applyResistanceAndCover(attackerID, defenderID ecs.EntityID, baseDamage, re
 	return totalDamage
 }
 
-// RecordDamageToUnit records damage in the combat result without modifying HP (pure calculation)
-func RecordDamageToUnit(unitID ecs.EntityID, damage int, result *combattypes.CombatResult, squadmanager *common.EntityManager) {
-	// Accumulate damage (in case unit is hit multiple times)
-	result.Damage.DamageByUnit[unitID] += damage
-
-	// Check if unit would be killed (prediction based on current HP)
-	attr := common.GetComponentTypeByID[*common.Attributes](squadmanager, unitID, common.AttributeComponent)
-	if attr != nil {
-		totalDamageTaken := result.Damage.DamageByUnit[unitID]
-		if attr.CurrentHealth-totalDamageTaken <= 0 {
-			// Only add to UnitsKilled once
-			alreadyMarked := false
-			for _, killedID := range result.Damage.UnitsKilled {
-				if killedID == unitID {
-					alreadyMarked = true
-					break
-				}
-			}
-			if !alreadyMarked {
-				result.Damage.UnitsKilled = append(result.Damage.UnitsKilled, unitID)
-			}
-		}
-	}
-}
-
 // ApplyRecordedDamage applies all recorded damage from result.Damage.DamageByUnit to actual unit HP.
 // This is called during orchestration phase after all combat calculations are complete.
 func ApplyRecordedDamage(result *combattypes.CombatResult, squadmanager *common.EntityManager) {
@@ -219,11 +189,12 @@ func ApplyRecordedDamage(result *combattypes.CombatResult, squadmanager *common.
 }
 
 // ApplyRecordedHealing applies all recorded healing from result.Damage.HealingByUnit to actual unit HP.
-// Called AFTER ApplyRecordedDamage so healers can offset damage taken in the same round.
+// Must be called AFTER ApplyRecordedDamage: damage decides who dies, and only
+// survivors are healed. Healing never brings back a unit the exchange killed.
 func ApplyRecordedHealing(result *combattypes.CombatResult, manager *common.EntityManager) {
 	for unitID, healing := range result.Damage.HealingByUnit {
 		attr := common.GetComponentTypeByID[*common.Attributes](manager, unitID, common.AttributeComponent)
-		if attr == nil {
+		if attr == nil || attr.CurrentHealth <= 0 {
 			continue
 		}
 		attr.CurrentHealth += healing

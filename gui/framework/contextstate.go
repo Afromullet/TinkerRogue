@@ -34,9 +34,6 @@ type TacticalState struct {
 
 	// Inspect Mode State
 	InInspectMode bool // Whether inspect mode is active (click squads to view formation)
-
-	// Post-Combat Routing
-	PostCombatReturnMode string // Mode to return to after combat ends ("" = exploration default)
 }
 
 // NewTacticalState creates a default tactical state
@@ -63,7 +60,8 @@ func NewTacticalState() *TacticalState {
 	}
 }
 
-// Reset clears the tactical state (for starting a new battle)
+// Reset clears selection and input-mode state. Called when a battle starts and on
+// every player End Turn, so it must hold nothing that has to survive a turn.
 func (ts *TacticalState) Reset() {
 	// Clear UI selection state
 	ts.SelectedSquadID = ecs.EntityID(0)
@@ -83,9 +81,6 @@ func (ts *TacticalState) Reset() {
 
 	// Clear inspect mode state
 	ts.InInspectMode = false
-
-	// Clear post-combat return mode ("" = exploration default)
-	ts.PostCombatReturnMode = ""
 }
 
 // OverworldState holds UI-specific state for the overworld context

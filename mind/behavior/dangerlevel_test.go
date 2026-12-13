@@ -16,8 +16,10 @@ func TestFactionThreatLevelManager_Reset(t *testing.T) {
 	mgr := NewFactionThreatLevelManager(manager, cache)
 	fm := combatstate.NewCombatFactionManager(manager, cache)
 
-	mgr.AddFaction(fm.CreateCombatFaction("Player", true))
-	mgr.AddFaction(fm.CreateCombatFaction("Enemy", false))
+	fm.CreateCombatFaction("Player", true)
+	mgr.UpdateAllFactions()
+	fm.CreateCombatFaction("Enemy", false)
+	mgr.UpdateAllFactions()
 
 	if len(mgr.factions) != 2 {
 		t.Fatalf("expected 2 tracked factions before reset, got %d", len(mgr.factions))
@@ -29,9 +31,20 @@ func TestFactionThreatLevelManager_Reset(t *testing.T) {
 		t.Errorf("expected no tracked factions after Reset, got %d", len(mgr.factions))
 	}
 
-	// A faction added after reset is tracked normally (map is still usable).
-	mgr.AddFaction(fm.CreateCombatFaction("Enemy2", false))
-	if len(mgr.factions) != 1 {
-		t.Errorf("expected 1 tracked faction after post-reset add, got %d", len(mgr.factions))
+	// The next update rediscovers every faction still in combat (map is still usable).
+	enemy2 := fm.CreateCombatFaction("Enemy2", false)
+	mgr.UpdateAllFactions()
+	if len(mgr.factions) != 3 {
+		t.Errorf("expected 3 tracked factions after post-reset update, got %d", len(mgr.factions))
+	}
+
+	// A disposed faction is dropped without anyone unregistering it.
+	manager.World.DisposeEntities(manager.FindEntityByID(enemy2))
+	mgr.UpdateAllFactions()
+	if len(mgr.factions) != 2 {
+		t.Errorf("expected 2 tracked factions after one was disposed, got %d", len(mgr.factions))
+	}
+	if _, tracked := mgr.factions[enemy2]; tracked {
+		t.Error("disposed faction is still tracked")
 	}
 }

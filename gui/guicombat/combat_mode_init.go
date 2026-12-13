@@ -149,6 +149,7 @@ func (cm *CombatMode) Initialize(ctx *framework.UIContext) error {
 		cm.ModeManager,
 		cm.Panels,
 		ctx,
+		cm.encounterController,
 	)
 
 	cm.initializeUpdateComponents()

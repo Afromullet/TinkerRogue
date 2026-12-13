@@ -20,15 +20,12 @@ type VictoryCheckResult struct {
 	RoundsCompleted  int
 }
 
-// CombatExitController owns the per-battle exit state: the cached victory
-// result populated by the turn flow when combat ends. Separating these from CombatService keeps the service
-// focused on system ownership and lifecycle.
+// CombatExitController computes the victory condition. Separating it from
+// CombatService keeps the service focused on system ownership and lifecycle.
 type CombatExitController struct {
 	entityManager *common.EntityManager
 	turnManager   *combatcore.TurnManager
 	combatCache   *combatstate.CombatQueryCache
-
-	cachedVictoryResult *VictoryCheckResult
 }
 
 // NewCombatExitController wires the exit controller to the state it needs to
@@ -41,27 +38,6 @@ func NewCombatExitController(em *common.EntityManager, tm *combatcore.TurnManage
 		turnManager:   tm,
 		combatCache:   cache,
 	}
-}
-
-// CacheVictoryResult stores the victory outcome so the mode exit can
-// consume it without re-running CheckVictoryCondition.
-func (ec *CombatExitController) CacheVictoryResult(result *VictoryCheckResult) {
-	ec.cachedVictoryResult = result
-}
-
-// GetExitResult returns the cached victory outcome, falling back to a fresh
-// CheckVictoryCondition if nothing was cached (e.g., abnormal exits).
-func (ec *CombatExitController) GetExitResult() *VictoryCheckResult {
-	if ec.cachedVictoryResult != nil {
-		return ec.cachedVictoryResult
-	}
-	return ec.CheckVictoryCondition()
-}
-
-// ClearExitState resets the cached victory result. Called after the mode exit
-// has consumed it, so the next combat starts clean.
-func (ec *CombatExitController) ClearExitState() {
-	ec.cachedVictoryResult = nil
 }
 
 // CheckVictoryCondition checks if battle has ended (zero or one faction has

@@ -50,7 +50,9 @@ type PerkRoundState struct {
 
 	// PerkState holds per-perk state structs, keyed by perk ID.
 	// Each perk defines its own state struct and accesses it via GetPerkState/SetPerkState.
-	// Cleared entirely by ResetPerkRoundStateRound; per-battle state lives in PerkBattleState instead.
+	// Cleared at the owner's turn start by ResetPerkRoundStateTurn, so it lasts through
+	// the owner's turn and the enemy turns that follow; per-battle state lives in
+	// PerkBattleState instead.
 	PerkState map[PerkID]any
 
 	// PerkBattleState holds per-perk state that persists the entire combat.
@@ -141,12 +143,13 @@ type RecklessAssaultState struct {
 	Vulnerable bool
 }
 
-// AdaptiveArmorState tracks hits from each attacker this round.
+// AdaptiveArmorState counts squad attacks received from each attacking squad
+// since the owner's last turn start.
 type AdaptiveArmorState struct {
 	AttackedBy map[ecs.EntityID]int
 }
 
-// BloodlustState tracks kills this round.
+// BloodlustState tracks kills since the owner's last turn start.
 type BloodlustState struct {
 	KillsThisRound int
 }
@@ -162,9 +165,12 @@ type ResoluteState struct {
 	RoundStartHP map[ecs.EntityID]int
 }
 
-// GrudgeBearerState tracks grudge stacks against enemy squads.
+// GrudgeBearerState tracks grudge stacks against enemy squads. HurtBy marks the
+// squads that damaged the owner during the exchange in progress; AttackResolved
+// turns each mark into one stack.
 type GrudgeBearerState struct {
 	Stacks map[ecs.EntityID]int
+	HurtBy map[ecs.EntityID]bool
 }
 
 // CounterpunchState tracks whether the perk is armed.

@@ -253,7 +253,7 @@ about charges.
 **File:** `tactical/powers/perks/dispatcher.go`
 
 Subscribes to all four pipeline events. Dispatches the corresponding perk
-lifecycle hooks (`DispatchTurnStart`, `DispatchAttackTracking`,
+lifecycle hooks (`DispatchTurnStart`, `DispatchAttackResolved`,
 `DispatchMoveTracking`, `DispatchRoundEnd`) into each squad's per-squad perk
 round-state components.
 
@@ -1078,7 +1078,7 @@ type PowerPipeline struct {
 
 **What runs (in registration order):**
 1. `ArtifactDispatcher.DispatchOnAttackComplete` — artifact reactions, charge decrement
-2. `SquadPerkDispatcher.DispatchAttackTracking` — perk bookkeeping (attacks landed, hits taken)
+2. `SquadPerkDispatcher.DispatchAttackResolved` — perk bookkeeping (attacks landed, hits taken)
 3. GUI callback (set by `registerCombatCallbacks`):
    ```go
    cm.Queries.MarkSquadDirty(attackerID)
@@ -1157,7 +1157,7 @@ cs.powerPipeline.OnPostReset(func(factionID ecs.EntityID, squadIDs []ecs.EntityI
 cs.powerPipeline.OnAttackComplete(cs.artifactDispatcher.DispatchOnAttackComplete)
 cs.powerPipeline.OnAttackComplete(func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult) {
     if cs.perkDispatcher != nil {
-        cs.perkDispatcher.DispatchAttackTracking(attackerID, defenderID, cs.EntityManager)
+        cs.perkDispatcher.DispatchAttackResolved(attackerID, defenderID, cs.EntityManager)
     }
 })
 cs.powerPipeline.OnAttackComplete(func(attackerID, defenderID ecs.EntityID, result *combattypes.CombatResult) {
@@ -1228,7 +1228,7 @@ ExecuteAttackAction() applies damage
   → combatActSystem.onAttackComplete(attackerID, defenderID, result)
     → powerPipeline.FireAttackComplete iterates subscribers in order:
         1. ArtifactDispatcher.DispatchOnAttackComplete
-        2. SquadPerkDispatcher.DispatchAttackTracking
+        2. SquadPerkDispatcher.DispatchAttackResolved
         3. onAttackCompleteGUI → MarkSquadDirty / InvalidateSquad
   → SquadInfoCache recomputes on next GetSquadInfo call
 ```

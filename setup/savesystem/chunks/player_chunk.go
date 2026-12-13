@@ -41,16 +41,21 @@ type savedResources struct {
 	Stone int `json:"stone"`
 }
 
+// savedUnitRoster is the list of units the player owns. Units that are in a squad
+// are saved by the squad chunk; the ones that are not are saved here, in
+// ReserveUnits, so every owned unit comes back on load.
 type savedUnitRoster struct {
-	MaxUnits int                    `json:"maxUnits"`
-	Entries  []savedUnitRosterEntry `json:"entries"`
+	MaxUnits     int                `json:"maxUnits"`
+	UnitIDs      []ecs.EntityID     `json:"unitIDs"`
+	ReserveUnits []savedSquadMember `json:"reserveUnits,omitempty"`
+
+	// Legacy: saves written before 2026-12-13 grouped the IDs by unit type and
+	// did not save units outside squads. Read only.
+	Entries []savedUnitRosterEntry `json:"entries,omitempty"`
 }
 
 type savedUnitRosterEntry struct {
-	UnitType      string               `json:"unitType"`
-	TotalOwned    int                  `json:"totalOwned"`
-	UnitEntities  []ecs.EntityID       `json:"unitEntities"`
-	UnitsInSquads map[ecs.EntityID]int `json:"unitsInSquads"`
+	UnitEntities []ecs.EntityID `json:"unitEntities"`
 }
 
 type savedCmdRoster struct {
@@ -92,18 +97,15 @@ func (c *PlayerChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 	// Unit Roster
 	if roster := common.GetComponentType[*rstr.UnitRoster](entity, rstr.UnitRosterComponent); roster != nil {
 		sur := &savedUnitRoster{MaxUnits: roster.MaxUnits}
-		for _, entry := range roster.Units {
-			se := savedUnitRosterEntry{
-				UnitType:      entry.UnitType,
-				TotalOwned:    entry.TotalOwned,
-				UnitEntities:  make([]ecs.EntityID, len(entry.UnitEntities)),
-				UnitsInSquads: make(map[ecs.EntityID]int),
+		for _, unitID := range roster.UnitIDs {
+			unitEntity := em.FindEntityByID(unitID)
+			if unitEntity == nil {
+				continue // disposed; not worth saving an ID that resolves to nothing
 			}
-			copy(se.UnitEntities, entry.UnitEntities)
-			for k, v := range entry.UnitsInSquads {
-				se.UnitsInSquads[k] = v
+			sur.UnitIDs = append(sur.UnitIDs, unitID)
+			if rstr.IsUnitAvailable(em, unitID) {
+				sur.ReserveUnits = append(sur.ReserveUnits, saveSquadMember(unitEntity, unitID, em))
 			}
-			sur.Entries = append(sur.Entries, se)
 		}
 		sp.UnitRos = sur
 	}
@@ -149,20 +151,16 @@ func (c *PlayerChunk) Load(em *common.EntityManager, data json.RawMessage, idMap
 	// Rebuild unit roster (entity IDs remapped in RemapIDs)
 	if sp.UnitRos != nil {
 		roster := rstr.NewUnitRoster(sp.UnitRos.MaxUnits)
+		roster.UnitIDs = append(roster.UnitIDs, sp.UnitRos.UnitIDs...)
 		for _, se := range sp.UnitRos.Entries {
-			entry := &rstr.UnitRosterEntry{
-				UnitType:      se.UnitType,
-				TotalOwned:    se.TotalOwned,
-				UnitEntities:  make([]ecs.EntityID, len(se.UnitEntities)),
-				UnitsInSquads: make(map[ecs.EntityID]int),
-			}
-			copy(entry.UnitEntities, se.UnitEntities)
-			for k, v := range se.UnitsInSquads {
-				entry.UnitsInSquads[k] = v
-			}
-			roster.Units[se.UnitType] = entry
+			roster.UnitIDs = append(roster.UnitIDs, se.UnitEntities...)
 		}
 		entity.AddComponent(rstr.UnitRosterComponent, roster)
+
+		// Units outside squads exist nowhere else in the save.
+		for _, unit := range sp.UnitRos.ReserveUnits {
+			loadUnit(em, unit, idMap)
+		}
 	}
 
 	// Commander roster (IDs remapped in RemapIDs)
@@ -190,19 +188,15 @@ func (c *PlayerChunk) RemapIDs(em *common.EntityManager, idMap *savesystem.Entit
 
 	// Remap unit roster entity IDs
 	if roster := common.GetComponentType[*rstr.UnitRoster](entity, rstr.UnitRosterComponent); roster != nil {
-		for _, entry := range roster.Units {
-			for i, oldID := range entry.UnitEntities {
-				entry.UnitEntities[i] = idMap.Remap(oldID)
+		// An ID that does not resolve is a unit the save never contained (older
+		// saves did not store units outside squads). Drop it rather than own "unit 0".
+		remapped := make([]ecs.EntityID, 0, len(roster.UnitIDs))
+		for _, oldID := range roster.UnitIDs {
+			if newID := idMap.Remap(oldID); newID != 0 {
+				remapped = append(remapped, newID)
 			}
-			remapped := make(map[ecs.EntityID]int)
-			for oldSquadID, count := range entry.UnitsInSquads {
-				newSquadID := idMap.Remap(oldSquadID)
-				if newSquadID != 0 {
-					remapped[newSquadID] = count
-				}
-			}
-			entry.UnitsInSquads = remapped
 		}
+		roster.UnitIDs = remapped
 	}
 
 	// Remap commander roster IDs

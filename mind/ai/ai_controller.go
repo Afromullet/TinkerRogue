@@ -23,8 +23,9 @@ type AIController struct {
 	threatManager   *behavior.FactionThreatLevelManager
 	layerEvaluators map[ecs.EntityID]*behavior.CompositeThreatEvaluator
 
-	// Attack queue for animations (populated during AI turn)
-	attackQueue []combatservices.QueuedAttack
+	// Attacks executed during the DecideFactionTurn call in progress. Handed to the
+	// caller when the call returns; nothing is kept between turns.
+	executedAttacks []combatservices.ExecutedAttack
 }
 
 // CombatAISetup holds all components created by SetupCombatAI.
@@ -56,7 +57,6 @@ func SetupCombatAI(
 		combatCache:     combatCache,
 		threatManager:   threatMgr,
 		layerEvaluators: layerEvaluators,
-		attackQueue:     make([]combatservices.QueuedAttack, 0),
 	}
 
 	evalFactory := func(factionID ecs.EntityID) combatservices.ThreatLayerEvaluator {
@@ -75,11 +75,10 @@ func SetupCombatAI(
 	}
 }
 
-// DecideFactionTurn executes AI turn for a faction
-// Returns true if any actions were executed, false if faction has no actions
-func (aic *AIController) DecideFactionTurn(factionID ecs.EntityID) bool {
-	// Clear attack queue from previous turn
-	aic.attackQueue = aic.attackQueue[:0]
+// DecideFactionTurn plays the AI turn for a faction and returns the attacks it
+// executed, in order (nil if it attacked nothing).
+func (aic *AIController) DecideFactionTurn(factionID ecs.EntityID) []combatservices.ExecutedAttack {
+	aic.executedAttacks = nil
 
 	// TODO: AI spell casting - enemy commanders don't cast spells yet.
 	// When implemented: check if faction has a commander with mana/spells,
@@ -92,10 +91,8 @@ func (aic *AIController) DecideFactionTurn(factionID ecs.EntityID) bool {
 	aliveSquads := combatstate.GetActiveSquadsForFaction(factionID, aic.entityManager)
 
 	if len(aliveSquads) == 0 {
-		return false
+		return nil
 	}
-
-	actionExecuted := false
 
 	// Process each squad - execute ALL available actions per squad
 	for _, squadID := range aliveSquads {
@@ -120,12 +117,12 @@ func (aic *AIController) DecideFactionTurn(factionID ecs.EntityID) bool {
 			if !aic.executeSquadAction(ctx) {
 				break
 			}
-
-			actionExecuted = true
 		}
 	}
 
-	return actionExecuted
+	attacks := aic.executedAttacks
+	aic.executedAttacks = nil
+	return attacks
 }
 
 // updateThreatLayers updates all threat layers
@@ -190,7 +187,7 @@ type ActionContext struct {
 	// Systems access
 	Manager        *common.EntityManager
 	MovementSystem *combatcore.CombatMovementSystem // For validating movement tiles
-	AIController   *AIController                    // Reference to AI controller for attack queueing
+	AIController   *AIController                    // Records executed attacks for the turn report
 
 	// Cached squad info
 	SquadRole  unitdefs.UnitRole
@@ -214,7 +211,7 @@ func NewActionContext(
 		ThreatEval:     evaluator,
 		Manager:        aic.entityManager,
 		MovementSystem: aic.movementSystem, // For validating movement tiles
-		AIController:   aic,                // Pass reference for attack queueing
+		AIController:   aic,                // Records executed attacks
 		SquadRole:      squadcore.GetSquadPrimaryRole(squadID, aic.entityManager),
 	}
 
@@ -243,34 +240,22 @@ func (aic *AIController) getThreatEvaluator(factionID ecs.EntityID) *behavior.Co
 	return evaluator
 }
 
-// QueueAttack adds an attack to the animation queue
-func (aic *AIController) QueueAttack(attackerID, defenderID ecs.EntityID) {
-	aic.attackQueue = append(aic.attackQueue, combatservices.QueuedAttack{
+// recordAttack notes an attack executed during the current DecideFactionTurn call.
+func (aic *AIController) recordAttack(attackerID, defenderID ecs.EntityID) {
+	aic.executedAttacks = append(aic.executedAttacks, combatservices.ExecutedAttack{
 		AttackerID: attackerID,
 		DefenderID: defenderID,
 	})
 }
 
-// GetQueuedAttacks returns all queued attacks for animation
-func (aic *AIController) GetQueuedAttacks() []combatservices.QueuedAttack {
-	return aic.attackQueue
-}
-
-// HasQueuedAttacks returns true if there are attacks waiting for animation
-func (aic *AIController) HasQueuedAttacks() bool {
-	return len(aic.attackQueue) > 0
-}
-
-// ClearAttackQueue clears all queued attacks
-func (aic *AIController) ClearAttackQueue() {
-	aic.attackQueue = aic.attackQueue[:0]
-}
-
 // Reset drops per-combat threat state so the next combat starts clean. The shared
 // threatManager is reset by the AICoordinator (it is the installed ThreatProvider),
-// so this only clears the per-faction evaluator cache and any queued attacks that
-// still reference now-disposed combat entities.
+// so this only empties the per-faction evaluator cache.
+//
+// The map is cleared in place, not replaced: the evaluator factory returned by
+// SetupCombatAI closes over this same map, and replacing it would leave the
+// factory and the controller building separate evaluators for the same faction.
 func (aic *AIController) Reset() {
-	aic.layerEvaluators = make(map[ecs.EntityID]*behavior.CompositeThreatEvaluator)
-	aic.attackQueue = aic.attackQueue[:0]
+	clear(aic.layerEvaluators)
+	aic.executedAttacks = nil
 }

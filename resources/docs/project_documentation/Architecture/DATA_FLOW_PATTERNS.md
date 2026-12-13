@@ -245,7 +245,7 @@ Key files: `tactical/powers/artifacts/system.go`, `tactical/powers/artifacts/que
 │     Clears per-round PerkState map      │
 │     (per-battle PerkBattleState kept)   │
 │                                         │
-│   → DispatchAttackTracking(atk, def)    │
+│   → DispatchAttackResolved(atk, def)    │
 │     Sets AttackedThisTurn / WasAttacked │
 │                                         │
 │   → DispatchMoveTracking(squadID)       │
@@ -645,9 +645,9 @@ EncounterService.TransitionToCombat(setup)
     ↓
 CombatMode (turn-based tactical combat)
     ↓
-Combat ends (victory/defeat/retreat)
+Combat ends (victory/defeat)
     ↓
-CombatMode.Exit()
+CombatTurnFlow.finishCombat()
     → encounterService.ExitCombat(reason, result, combatService)
     ↓
 Inside ExitCombat:
@@ -661,7 +661,7 @@ Inside ExitCombat:
          perk round state, positions, IsDeployed)
     → PostCombatCallback (if set, e.g., RaidRunner)
     ↓
-Returns to "exploration" mode (or PostCombatReturnMode)
+Returns to "exploration" mode (or EncounterService.PostCombatReturnMode(), read before ExitCombat)
 ```
 
 Key files: `gui/guioverworld/overworld_action_handler.go`, `mind/encounter/encounter_trigger.go`,
@@ -698,9 +698,9 @@ CombatMode.Enter()
 Turn-based combat loop
     (player/AI actions, spells, artifacts per turn)
             ↓
-Victory / Defeat / Flee detected
+Victory / Defeat detected
             ↓
-CombatMode.Exit()
+CombatTurnFlow.finishCombat()
     → EncounterService.ExitCombat(reason, outcome, combatService)
         ├─ resolveEncounterOutcome()
         │   (dispatches to type-specific CombatResolver)
@@ -819,11 +819,12 @@ Key files: `tactical/powers/spells/system.go`, `tactical/powers/spells/component
 ## AI Decision Flow
 
 ```
-CombatTurnFlow.executeAITurnIfNeeded()
-    → Check: currentFaction.IsPlayerControlled == false
-    → combatService.GetAIController() (lazy init)
+CombatService.EndTurn()            (headless; called by CombatTurnFlow.HandleEndTurn
+    │                               and by the combat simulator)
+    → TurnManager.EndTurn(), victory check
+    → PlayAITurn(): current faction is AI-controlled?
     ↓
-aiController.DecideFactionTurn(factionID)
+aiController.DecideFactionTurn(factionID) → []ExecutedAttack
     ├─ updateThreatLayers(currentRound)
     │   ├─ behavior.FactionThreatLevelManager.UpdateAllFactions()
     │   └─ behavior.CompositeThreatEvaluator.Update() per faction
@@ -851,17 +852,20 @@ aiController.DecideFactionTurn(factionID)
         bestAction.Execute(manager, movementSystem, combatActSystem, cache)
             ├─ MoveAction → squadcommands.NewMoveSquadCommand().Execute()
             ├─ AttackAction → combatActSystem.ExecuteAttackAction()
-            │                 + aiController.QueueAttack()
+            │                 (recorded for the turn report)
             └─ WaitAction → sets HasMoved=true, HasActed=true
     ↓
-If aiController.HasQueuedAttacks():
-    → CombatTurnFlow.playAIAttackAnimations() (chain animations)
+EndTurn repeats (end turn, victory check, next AI faction) until a player
+faction is up or the battle is over, then returns a TurnReport
     ↓
-advanceAfterAITurn() → TurnManager.EndTurn()
+CombatTurnFlow.presentTurn(report)
+    → replays report.Attacks() on the animation screen
+    → finishCombat(report.Victory) or refresh the turn panels
 ```
 
 Key files: `mind/ai/ai_controller.go`, `mind/ai/action_evaluator.go`,
-`mind/behavior/`, `mind/evaluation/`, `gui/guicombat/combat_turn_flow.go`
+`mind/behavior/`, `mind/evaluation/`, `tactical/combat/combatservices/turn_driver.go`,
+`gui/guicombat/combat_turn_flow.go`
 
 ---
 

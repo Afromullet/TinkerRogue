@@ -13,9 +13,7 @@ import (
 	"game_main/gui/guispells"
 	"game_main/gui/guisquads"
 	"game_main/gui/widgets"
-	"game_main/mind/combatlifecycle"
 	"game_main/mind/encounter"
-	"game_main/tactical/combat/battlelog"
 	"game_main/tactical/combat/combatservices"
 
 	"github.com/bytearena/ecs"
@@ -91,6 +89,7 @@ func (cm *CombatMode) Enter(fromMode framework.UIMode) error {
 	shouldInitialize := !isComingFromAnimation
 
 	if shouldInitialize {
+		cm.turnFlow.beginCombat()
 		cm.visualization.ResetHighlightColors()
 
 		// Re-register callbacks (cleared by previous TeardownCombat)
@@ -124,49 +123,19 @@ func (cm *CombatMode) Enter(fromMode framework.UIMode) error {
 	return nil
 }
 
+// Exit does visual cleanup only. Ending the battle (resolution, teardown, log
+// export) is CombatTurnFlow.finishCombat, called when the battle is decided.
 func (cm *CombatMode) Exit(toMode framework.UIMode) error {
-	isToAnimation := toMode != nil && toMode.GetModeName() == "combat_animation"
-
-	if !isToAnimation {
-		victor := cm.combatService.GetExitResult()
-		reason := combatlifecycle.DetermineExitReason(victor.IsPlayerVictory)
-
-		// Single call handles: overworld resolution, history recording, entity cleanup
-		if cm.deps.Encounter != nil {
-			cm.deps.Encounter.ExitCombat(reason,
-				&combatlifecycle.EncounterOutcome{IsPlayerVictory: victor.IsPlayerVictory},
-				cm.combatService)
-		}
-
-		// Export battle log if enabled (GUI-only concern, stays here)
-		if config.ENABLE_COMBAT_LOG_EXPORT && cm.combatService.BattleRecorder != nil && cm.combatService.BattleRecorder.IsEnabled() {
-			victoryInfo := &battlelog.VictoryInfo{
-				RoundsCompleted: victor.RoundsCompleted,
-				VictorFaction:   victor.VictorFaction,
-				VictorName:      victor.VictorName,
-			}
-			record := cm.combatService.BattleRecorder.Finalize(victoryInfo)
-			if err := battlelog.ExportBattleJSON(record, config.COMBAT_LOG_EXPORT_DIR); err != nil {
-				fmt.Printf("Error exporting battle log: %v\n", err)
-			}
-			cm.combatService.BattleRecorder.Clear()
-			cm.combatService.BattleRecorder.SetEnabled(false)
-		}
-
-		// Clear cached victory state
-		cm.combatService.ClearExitState()
-
-		// TeardownCombat (run inside ExitCombat above) reset the AI-side threat
-		// maps; drop the GUI-side evaluator cache too so it doesn't retain the
-		// disposed factions. Only on real exit — not when handing off to animation.
-		cm.visualization.ResetThreatState()
-	}
-
 	cm.visualization.ClearAllVisualizations()
 	return nil
 }
 
 func (cm *CombatMode) Update(deltaTime float64) error {
+	// The battle has been torn down; wait for the queued transition.
+	if cm.turnFlow.CombatOver() {
+		return nil
+	}
+
 	currentFactionID := cm.combatService.TurnManager.GetCurrentFaction()
 	if cm.lastFactionID != currentFactionID {
 		cm.turnOrderComponent.Refresh()
@@ -200,12 +169,20 @@ func (cm *CombatMode) Update(deltaTime float64) error {
 }
 
 func (cm *CombatMode) Render(screen *ebiten.Image) {
+	if cm.turnFlow.CombatOver() {
+		return
+	}
+
 	playerPos := *cm.Context.PlayerData.Pos
 	battleState := cm.Context.ModeCoordinator.GetTacticalState()
 	cm.visualization.RenderAll(screen, playerPos, battleState, cm.combatService)
 }
 
 func (cm *CombatMode) HandleInput(inputState *framework.InputState) bool {
+	if cm.turnFlow.CombatOver() {
+		return true
+	}
+
 	// Combat-specific input first (ESC cancels active modes like spell, artifact, inspect)
 	cm.inputHandler.SetPlayerPosition(cm.Context.PlayerData.Pos)
 	cm.inputHandler.SetCurrentFactionID(cm.combatService.TurnManager.GetCurrentFaction())

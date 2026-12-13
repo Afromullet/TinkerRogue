@@ -13,17 +13,17 @@ func FilterUnits(predicate func(UnitTemplate) bool) []UnitTemplate {
 
 // FilterByAttackRange returns units with attack range >= minRange
 func FilterByAttackRange(minRange int) []UnitTemplate {
-	return FilterUnits(func(u UnitTemplate) bool { return u.AttackRange >= minRange })
+	return FilterUnits(func(u UnitTemplate) bool { return u.Attributes.AttackRange >= minRange })
 }
 
 // FilterByMaxAttackRange returns units with attack range <= maxRange
 func FilterByMaxAttackRange(maxRange int) []UnitTemplate {
-	return FilterUnits(func(u UnitTemplate) bool { return u.AttackRange <= maxRange })
+	return FilterUnits(func(u UnitTemplate) bool { return u.Attributes.AttackRange <= maxRange })
 }
 
 // FilterByMinMovementSpeed returns units with movement speed >= minSpeed
 func FilterByMinMovementSpeed(minSpeed int) []UnitTemplate {
-	return FilterUnits(func(u UnitTemplate) bool { return u.MovementSpeed >= minSpeed })
+	return FilterUnits(func(u UnitTemplate) bool { return u.Attributes.MovementSpeed >= minSpeed })
 }
 
 // FilterByAttackType returns units matching the specified attack type

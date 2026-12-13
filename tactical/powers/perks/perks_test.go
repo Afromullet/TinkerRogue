@@ -241,20 +241,20 @@ func TestResetPerkRoundStateTurn_IdleSnapshot(t *testing.T) {
 	}
 }
 
-func TestResetPerkRoundStateRound_ClearsPerkStatePreservesBattleState(t *testing.T) {
+func TestResetPerkRoundStateTurn_ClearsPerkStatePreservesBattleState(t *testing.T) {
 	s := &PerkRoundState{}
 	SetPerkState(s, PerkBloodlust, &BloodlustState{KillsThisRound: 3})
 	SetBattleState(s, PerkOpeningSalvo, &OpeningSalvoState{HasAttackedThisCombat: true})
 
-	ResetPerkRoundStateRound(s)
+	ResetPerkRoundStateTurn(s)
 
 	if s.PerkState != nil {
-		t.Error("PerkState should be nil after round reset")
+		t.Error("PerkState should be nil after the turn reset")
 	}
 	// Battle state should survive
 	result := GetBattleState[*OpeningSalvoState](s, PerkOpeningSalvo)
 	if result == nil || !result.HasAttackedThisCombat {
-		t.Error("PerkBattleState should survive round reset")
+		t.Error("PerkBattleState should survive the turn reset")
 	}
 }
 
@@ -368,48 +368,54 @@ func TestUnequipPerk_NotEquipped(t *testing.T) {
 func TestRecklessAssault_Lifecycle(t *testing.T) {
 	setupTestBalance()
 	s := &PerkRoundState{}
+	const owner, enemy = ecs.EntityID(1), ecs.EntityID(2)
+	b := &RecklessAssaultBehavior{}
+	ctx := &HookContext{RoundState: s, SquadID: owner}
 
-	ctx := &HookContext{
-		RoundState: s,
-	}
-
-	// TurnStart resets vulnerability
-	(&RecklessAssaultBehavior{}).TurnStart(ctx)
-	state := GetPerkState[*RecklessAssaultState](s, PerkRecklessAssault)
-	if state == nil || state.Vulnerable {
-		t.Error("TurnStart should reset reckless assault vulnerability to false")
-	}
-
-	// Before attacking: defender mod should not apply (not vulnerable)
+	// Before attacking: not vulnerable
 	defMods0 := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&RecklessAssaultBehavior{}).DefenderDamageMod(ctx, defMods0)
+	b.DefenderDamageMod(ctx, defMods0)
 	if defMods0.DamageMultiplier != 1.0 {
 		t.Errorf("Expected 1.0 when not vulnerable, got %v", defMods0.DamageMultiplier)
 	}
 
-	// AttackerDamageMod should boost damage AND set vulnerability
+	// The damage modifier boosts damage and changes no state
 	mods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&RecklessAssaultBehavior{}).AttackerDamageMod(ctx, mods)
+	b.AttackerDamageMod(ctx, mods)
 	if mods.DamageMultiplier != 1.3 {
 		t.Errorf("Expected 1.3 attack mult, got %v", mods.DamageMultiplier)
 	}
-	state = GetPerkState[*RecklessAssaultState](s, PerkRecklessAssault)
-	if state == nil || !state.Vulnerable {
-		t.Error("AttackerDamageMod should set vulnerability")
+	if state := GetPerkState[*RecklessAssaultState](s, PerkRecklessAssault); state != nil && state.Vulnerable {
+		t.Error("a modifier hook must not change perk state")
 	}
 
-	// DefenderDamageMod should increase incoming damage when vulnerable
+	// The counterattack that answers the owner's attack already hits harder
+	counterMods := &combattypes.DamageModifiers{DamageMultiplier: 1.0, IsCounterattack: true}
+	b.DefenderDamageMod(ctx, counterMods)
+	if counterMods.DamageMultiplier != 1.2 {
+		t.Errorf("Expected 1.2 on the answering counterattack, got %v", counterMods.DamageMultiplier)
+	}
+
+	// Being attacked does not make the owner vulnerable
+	b.AttackResolved(&HookContext{RoundState: s, SquadID: owner, AttackerSquadID: enemy, DefenderSquadID: owner})
+	if state := GetPerkState[*RecklessAssaultState](s, PerkRecklessAssault); state != nil && state.Vulnerable {
+		t.Error("being attacked should not set vulnerability")
+	}
+
+	// The owner's own attack does, and it lasts into the enemy turn
+	b.AttackResolved(&HookContext{RoundState: s, SquadID: owner, AttackerSquadID: owner, DefenderSquadID: enemy})
 	defMods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&RecklessAssaultBehavior{}).DefenderDamageMod(ctx, defMods)
+	b.DefenderDamageMod(ctx, defMods)
 	if defMods.DamageMultiplier != 1.2 {
 		t.Errorf("Expected 1.2 defender mult when vulnerable, got %v", defMods.DamageMultiplier)
 	}
 
-	// Next TurnStart clears vulnerability
-	(&RecklessAssaultBehavior{}).TurnStart(ctx)
-	state = GetPerkState[*RecklessAssaultState](s, PerkRecklessAssault)
-	if state.Vulnerable {
-		t.Error("TurnStart should clear vulnerability")
+	// The owner's next turn start clears it
+	ResetPerkRoundStateTurn(s)
+	defMods2 := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
+	b.DefenderDamageMod(ctx, defMods2)
+	if defMods2.DamageMultiplier != 1.0 {
+		t.Errorf("Expected 1.0 after the next turn start, got %v", defMods2.DamageMultiplier)
 	}
 }
 
@@ -419,30 +425,45 @@ func TestCounterpunch_ArmFireReset(t *testing.T) {
 		WasAttackedLastTurn:  true,
 		DidNotAttackLastTurn: true,
 	}
-
-	ctx := &HookContext{RoundState: s}
+	const owner, enemy = ecs.EntityID(1), ecs.EntityID(2)
+	b := &CounterpunchBehavior{}
+	ctx := &HookContext{RoundState: s, SquadID: owner}
 
 	// TurnStart should arm
-	(&CounterpunchBehavior{}).TurnStart(ctx)
+	b.TurnStart(ctx)
 	state := GetPerkState[*CounterpunchState](s, PerkCounterpunch)
 	if state == nil || !state.Ready {
-		t.Error("Counterpunch should be armed when attacked last turn and did not attack")
+		t.Fatal("Counterpunch should be armed when attacked last turn and did not attack")
 	}
 
-	// DamageMod should fire and disarm
-	mods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&CounterpunchBehavior{}).AttackerDamageMod(ctx, mods)
-	if mods.DamageMultiplier != 1.4 {
-		t.Errorf("Expected 1.4 damage mult, got %v", mods.DamageMultiplier)
+	// Every hit of the squad's attack gets the bonus (bug C9: it used to be
+	// spent by the first unit's first hit)
+	for hit := 1; hit <= 3; hit++ {
+		mods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
+		b.AttackerDamageMod(ctx, mods)
+		if mods.DamageMultiplier != 1.4 {
+			t.Errorf("hit %d: expected 1.4 damage mult, got %v", hit, mods.DamageMultiplier)
+		}
 	}
-	state = GetPerkState[*CounterpunchState](s, PerkCounterpunch)
+
+	// A counterattack neither uses nor spends it
+	counter := &combattypes.DamageModifiers{DamageMultiplier: 1.0, IsCounterattack: true}
+	b.AttackerDamageMod(ctx, counter)
+	if counter.DamageMultiplier != 1.0 {
+		t.Errorf("counterattack got the bonus: %v", counter.DamageMultiplier)
+	}
+	b.AttackResolved(&HookContext{RoundState: s, SquadID: owner, AttackerSquadID: enemy, DefenderSquadID: owner})
+	if !state.Ready {
+		t.Error("being attacked spent the bonus")
+	}
+
+	// The squad's own attack spends it
+	b.AttackResolved(&HookContext{RoundState: s, SquadID: owner, AttackerSquadID: owner, DefenderSquadID: enemy})
 	if state.Ready {
-		t.Error("Counterpunch should be disarmed after firing")
+		t.Error("Counterpunch should be disarmed after the squad's attack")
 	}
-
-	// Second attack should not get bonus
 	mods2 := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&CounterpunchBehavior{}).AttackerDamageMod(ctx, mods2)
+	b.AttackerDamageMod(ctx, mods2)
 	if mods2.DamageMultiplier != 1.0 {
 		t.Errorf("Expected 1.0 damage mult after disarm, got %v", mods2.DamageMultiplier)
 	}
@@ -538,49 +559,60 @@ func TestBloodlust_KillTracking(t *testing.T) {
 func TestAdaptiveArmor_StackingReduction(t *testing.T) {
 	setupTestBalance()
 	s := &PerkRoundState{}
-	ctx := &HookContext{
-		RoundState:      s,
-		AttackerSquadID: 42,
+	const owner, enemy = ecs.EntityID(1), ecs.EntityID(42)
+	b := &AdaptiveArmorBehavior{}
+	hit := &HookContext{RoundState: s, SquadID: owner, AttackerSquadID: enemy, DefenderSquadID: owner}
+	resolved := &HookContext{RoundState: s, SquadID: owner, AttackerSquadID: enemy, DefenderSquadID: owner}
+
+	// Reduction grows per squad attack, and is the same for every hit of one
+	// attack (bug C9: it used to grow per hit and cap inside a single attack).
+	for attack, want := range []float64{1.0, 0.9, 1.0 - 2*0.1} {
+		for h := 0; h < 3; h++ {
+			mods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
+			b.DefenderDamageMod(hit, mods)
+			if mods.DamageMultiplier != want {
+				t.Errorf("attack %d hit %d: expected %.2f, got %v", attack+1, h+1, want, mods.DamageMultiplier)
+			}
+		}
+		b.AttackResolved(resolved)
 	}
 
-	// First hit: no reduction (0 prior hits)
-	mods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&AdaptiveArmorBehavior{}).DefenderDamageMod(ctx, mods)
-	if mods.DamageMultiplier != 1.0 {
-		t.Errorf("Expected 1.0 on first hit, got %v", mods.DamageMultiplier)
-	}
-
-	// Second hit: 10% reduction (1 prior hit)
-	mods2 := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&AdaptiveArmorBehavior{}).DefenderDamageMod(ctx, mods2)
-	if mods2.DamageMultiplier != 0.9 {
-		t.Errorf("Expected 0.9 on second hit, got %v", mods2.DamageMultiplier)
-	}
-
-	// Third hit: 20% reduction (2 prior hits)
-	mods3 := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&AdaptiveArmorBehavior{}).DefenderDamageMod(ctx, mods3)
-	expected := 1.0 - 2*0.1
-	if mods3.DamageMultiplier != expected {
-		t.Errorf("Expected %.2f on third hit, got %v", expected, mods3.DamageMultiplier)
+	// The owner's own attacks do not count against it
+	before := GetPerkState[*AdaptiveArmorState](s, PerkAdaptiveArmor).AttackedBy[enemy]
+	b.AttackResolved(&HookContext{RoundState: s, SquadID: owner, AttackerSquadID: owner, DefenderSquadID: enemy})
+	if got := GetPerkState[*AdaptiveArmorState](s, PerkAdaptiveArmor).AttackedBy[enemy]; got != before {
+		t.Errorf("owner's attack changed the count: %d -> %d", before, got)
 	}
 }
 
 func TestOpeningSalvo_FirstAttackOnly(t *testing.T) {
 	setupTestBalance()
 	s := &PerkRoundState{}
-	ctx := &HookContext{RoundState: s}
+	const owner, enemy = ecs.EntityID(1), ecs.EntityID(2)
+	b := &OpeningSalvoBehavior{}
+	ctx := &HookContext{RoundState: s, SquadID: owner}
 
-	// First attack gets bonus
+	// Every hit of the first attack gets the bonus
+	for hit := 1; hit <= 3; hit++ {
+		mods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
+		b.AttackerDamageMod(ctx, mods)
+		if mods.DamageMultiplier != 1.35 {
+			t.Errorf("first attack, hit %d: expected 1.35, got %v", hit, mods.DamageMultiplier)
+		}
+	}
+
+	// Being attacked first does not spend it
+	b.AttackResolved(&HookContext{RoundState: s, SquadID: owner, AttackerSquadID: enemy, DefenderSquadID: owner})
 	mods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&OpeningSalvoBehavior{}).AttackerDamageMod(ctx, mods)
+	b.AttackerDamageMod(ctx, mods)
 	if mods.DamageMultiplier != 1.35 {
-		t.Errorf("Expected 1.35 on first attack, got %v", mods.DamageMultiplier)
+		t.Errorf("bonus lost by being attacked: %v", mods.DamageMultiplier)
 	}
 
 	// Second attack: no bonus
+	b.AttackResolved(&HookContext{RoundState: s, SquadID: owner, AttackerSquadID: owner, DefenderSquadID: enemy})
 	mods2 := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
-	(&OpeningSalvoBehavior{}).AttackerDamageMod(ctx, mods2)
+	b.AttackerDamageMod(ctx, mods2)
 	if mods2.DamageMultiplier != 1.0 {
 		t.Errorf("Expected 1.0 on second attack, got %v", mods2.DamageMultiplier)
 	}
@@ -816,10 +848,18 @@ func TestMultiPerk_CounterpunchPlusGrudgeBearer(t *testing.T) {
 		t.Errorf("Expected combined mult ~%.4f (Counterpunch+GrudgeBearer), got %.4f", expected, mods.DamageMultiplier)
 	}
 
-	// Verify Counterpunch disarmed after firing
+	// Counterpunch is spent when the squad's attack resolves, not by a hit
 	cpState := GetPerkState[*CounterpunchState](rs, PerkCounterpunch)
+	if !cpState.Ready {
+		t.Error("Counterpunch was spent by a damage modifier call")
+	}
+	resolved := &HookContext{RoundState: rs, SquadID: squadID, AttackerSquadID: squadID, DefenderSquadID: enemySquadID}
+	forEachPerkBehavior(squadID, manager, func(behavior PerkBehavior) bool {
+		behavior.AttackResolved(resolved)
+		return true
+	})
 	if cpState.Ready {
-		t.Error("Counterpunch should be disarmed after firing")
+		t.Error("Counterpunch should be disarmed after the squad's attack resolves")
 	}
 }
 
@@ -1183,5 +1223,69 @@ func TestPerkID_HasBalanceConfigField(t *testing.T) {
 		if _, ok := expected[id]; !ok && !perksWithoutBalanceConfig[id] {
 			t.Errorf("perk %q has a registered behavior but no entry in this test's expected map or perksWithoutBalanceConfig allowlist", id)
 		}
+	}
+}
+
+// Bug C9: Grudge Bearer used to gain a stack per hit and cap inside one attack.
+func TestGrudgeBearer_OneStackPerAttack(t *testing.T) {
+	setupTestBalance()
+	s := &PerkRoundState{}
+	const owner, enemy = ecs.EntityID(1), ecs.EntityID(2)
+	b := &GrudgeBearerBehavior{}
+
+	hurt := &HookContext{RoundState: s, SquadID: owner, AttackerSquadID: enemy, DefenderSquadID: owner}
+	resolved := &HookContext{RoundState: s, SquadID: owner, AttackerSquadID: enemy, DefenderSquadID: owner}
+
+	for attack := 1; attack <= 2; attack++ {
+		for hit := 0; hit < 4; hit++ {
+			b.DefenderPostDamage(hurt, 5, false)
+		}
+		if got := GetBattleState[*GrudgeBearerState](s, PerkGrudgeBearer).Stacks[enemy]; got != attack-1 {
+			t.Errorf("attack %d: stacks changed mid-exchange to %d", attack, got)
+		}
+		b.AttackResolved(resolved)
+		if got := GetBattleState[*GrudgeBearerState](s, PerkGrudgeBearer).Stacks[enemy]; got != attack {
+			t.Errorf("after attack %d: stacks = %d, want %d", attack, got, attack)
+		}
+	}
+
+	// An exchange in which the enemy dealt no damage adds nothing
+	b.DefenderPostDamage(hurt, 0, false)
+	b.AttackResolved(resolved)
+	if got := GetBattleState[*GrudgeBearerState](s, PerkGrudgeBearer).Stacks[enemy]; got != 2 {
+		t.Errorf("stacks after a harmless exchange = %d, want 2", got)
+	}
+}
+
+// Bug C1: state armed at turn start must still be there when the squad attacks.
+// It used to be wiped by a "round end" reset that ran on every End Turn, right
+// after the TurnStart hooks.
+func TestDispatchTurnStart_ArmedStateSurvivesUntilUsed(t *testing.T) {
+	setupTestBalance()
+	manager := setupTestManager()
+	squadID := createTestSquadWithPerks(manager, PerkCounterpunch)
+	InitializeRoundState(squadID, manager)
+	d := &SquadPerkDispatcher{}
+
+	// Last turn: attacked by an enemy, did not attack.
+	enemy := ecs.EntityID(9999)
+	d.DispatchAttackResolved(enemy, squadID, manager)
+
+	d.DispatchTurnStart([]ecs.EntityID{squadID}, 2, manager)
+
+	state := GetPerkState[*CounterpunchState](GetRoundState(squadID, manager), PerkCounterpunch)
+	if state == nil || !state.Ready {
+		t.Fatal("Counterpunch is not armed after the turn start")
+	}
+
+	mods := &combattypes.DamageModifiers{DamageMultiplier: 1.0}
+	d.AttackerDamageMod(1, 2, squadID, enemy, mods, manager)
+	if mods.DamageMultiplier != 1.4 {
+		t.Errorf("armed Counterpunch gave %v, want 1.4", mods.DamageMultiplier)
+	}
+
+	d.DispatchAttackResolved(squadID, enemy, manager)
+	if state.Ready {
+		t.Error("Counterpunch still armed after the squad attacked")
 	}
 }

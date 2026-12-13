@@ -12,7 +12,7 @@ import (
 
 // CanUnitAttack reports whether a unit is alive, can act, and is within attack range
 // of a target at the given squad distance. Lives in squadcore because every component
-// it inspects (Attributes, AttackRange) is squad-owned data — no combat-math concern.
+// it inspects lives on the unit's Attributes — no combat-math concern.
 func CanUnitAttack(attackerID ecs.EntityID, squadDistance int, manager *common.EntityManager) bool {
 	entity := manager.FindEntityByID(attackerID)
 	if entity == nil {
@@ -24,12 +24,7 @@ func CanUnitAttack(attackerID ecs.EntityID, squadDistance int, manager *common.E
 		return false
 	}
 
-	if !entity.HasComponent(AttackRangeComponent) {
-		return false
-	}
-
-	rangeData := common.GetComponentType[*AttackRangeData](entity, AttackRangeComponent)
-	return rangeData != nil && rangeData.Range >= squadDistance
+	return attr.AttackRange >= squadDistance
 }
 
 // ForEachUnitWithAttrs invokes fn for every unit across the given squads that has an
@@ -320,50 +315,60 @@ func GetSquadDistance(squad1ID, squad2ID ecs.EntityID, squadmanager *common.Enti
 	return pos1.ChebyshevDistance(pos2)
 }
 
-// GetSquadMovementSpeed returns the squad's movement speed (minimum of all alive units)
-// The squad moves at the speed of its slowest member
-// Returns 0 if squad has no alive units or units have no movement speed component
-func GetSquadMovementSpeed(squadID ecs.EntityID, squadmanager *common.EntityManager) int {
-	unitIDs := GetUnitIDsInSquad(squadID, squadmanager)
-
+// squadMovementSpeed returns the lowest Attributes.MovementSpeed among the squad's
+// living units, and whether the squad has any living unit at all.
+func squadMovementSpeed(squadID ecs.EntityID, manager *common.EntityManager) (int, bool) {
 	minSpeed := math.MaxInt32
-	foundValidUnit := false
+	found := false
 
-	for _, unitID := range unitIDs {
-		// Use helper to get alive unit attributes
-		if GetAliveUnitAttributes(unitID, squadmanager) == nil {
+	for _, unitID := range GetUnitIDsInSquad(squadID, manager) {
+		attr := GetAliveUnitAttributes(unitID, manager)
+		if attr == nil {
 			continue
 		}
-
-		// Get entity for movement speed component check
-		entity := squadmanager.FindEntityByID(unitID)
-		if entity == nil || !entity.HasComponent(MovementSpeedComponent) {
-			continue
-		}
-
-		speedData := common.GetComponentType[*MovementSpeedData](entity, MovementSpeedComponent)
-		if speedData != nil && speedData.Speed < minSpeed {
-			minSpeed = speedData.Speed
-			foundValidUnit = true
+		found = true
+		if attr.MovementSpeed < minSpeed {
+			minSpeed = attr.MovementSpeed
 		}
 	}
 
-	// Return 0 if no valid units found
-	if !foundValidUnit {
-		return 0
+	if !found {
+		return 0, false
 	}
-
-	return minSpeed
+	return minSpeed, true
 }
 
-// GetSquadMovementSpeedOrDefault returns the squad's movement speed,
-// falling back to config.DefaultMovementSpeed if no valid units are found.
+// GetSquadMovementSpeed returns the squad's movement speed: the squad moves at the
+// speed of its slowest living member. Reads Attributes.MovementSpeed, the single
+// home for the stat, so active effects are included.
+// Returns 0 if the squad has no living units.
+func GetSquadMovementSpeed(squadID ecs.EntityID, squadmanager *common.EntityManager) int {
+	speed, _ := squadMovementSpeed(squadID, squadmanager)
+	return speed
+}
+
+// GetSquadMovementSpeedOrDefault returns the squad's movement speed, falling back to
+// config.DefaultMovementSpeed only if the squad has no living units. A squad slowed
+// to 0 stays at 0.
 func GetSquadMovementSpeedOrDefault(squadID ecs.EntityID, manager *common.EntityManager) int {
-	speed := GetSquadMovementSpeed(squadID, manager)
-	if speed == 0 {
+	speed, ok := squadMovementSpeed(squadID, manager)
+	if !ok {
 		return config.DefaultMovementSpeed
 	}
 	return speed
+}
+
+// GetSquadAttackRange returns the longest Attributes.AttackRange among the squad's
+// units, never less than melee range (1). Dead units are included, matching what
+// combat and the AI have always used for "can this squad reach".
+func GetSquadAttackRange(squadID ecs.EntityID, manager *common.EntityManager) int {
+	maxRange := 1
+	for _, unitID := range GetUnitIDsInSquad(squadID, manager) {
+		if attr := getUnitAttributes(unitID, manager); attr != nil && attr.AttackRange > maxRange {
+			maxRange = attr.AttackRange
+		}
+	}
+	return maxRange
 }
 
 // GetSquadName returns the squad's display name, or "Unknown Squad" if not found.

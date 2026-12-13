@@ -102,14 +102,6 @@ func ApplyUnitComponents(entity *ecs.Entity, template unitdefs.UnitTemplate, anc
 		})
 	}
 
-	entity.AddComponent(AttackRangeComponent, &AttackRangeData{
-		Range: template.AttackRange,
-	})
-
-	entity.AddComponent(MovementSpeedComponent, &MovementSpeedData{
-		Speed: template.MovementSpeed,
-	})
-
 	entity.AddComponent(unitprogression.ExperienceComponent, &unitprogression.ExperienceData{
 		Level:         1,
 		CurrentXP:     0,

@@ -230,8 +230,8 @@ func CalculateSquadPowerByRange(
 
 		// Get attack range
 		attackRange := 1
-		if rangeData := common.GetComponentType[*squadcore.AttackRangeData](entity, squadcore.AttackRangeComponent); rangeData != nil {
-			attackRange = rangeData.Range
+		if attr := common.GetComponentType[*common.Attributes](entity, common.AttributeComponent); attr != nil {
+			attackRange = attr.AttackRange
 		}
 
 		// Track attack types for composition bonus

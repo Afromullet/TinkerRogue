@@ -1,5 +1,12 @@
 # Perk System
 
+> **Updated 2026-12-13 (perk state timing).** Three things on this page changed and some passages below still describe the old behaviour:
+>
+> - **Per-perk turn state is reset at the owner's turn start**, by `ResetPerkRoundStateTurn` inside `DispatchTurnStart`, before the TurnStart hooks run. It then lasts through the owner's turn and the enemy turns that follow. `DispatchRoundEnd` and `ResetPerkRoundStateRound` no longer exist; they ran on every End Turn and wiped the state the TurnStart hooks had just set.
+> - **Modifier hooks are read-only.** `AttackerDamageMod`, `DefenderDamageMod`, `DefenderCoverMod`, `CounterMod` and `TargetOverride` run once per unit-on-unit hit and must not change perk state. State that an attack uses up or builds up changes in the new hook `AttackResolved`, which `DispatchAttackResolved` (formerly `DispatchAttackTracking`) runs once per squad attack action for the perks of both squads. Counterpunch, Deadshot's Patience and Opening Salvo now apply to every hit of the squad's next attack (not to counterattacks) and are spent when it resolves; Adaptive Armor and Grudge Bearer advance once per attack.
+> - **Every faction's perks are prepared at combat start** (`CombatService.InitializeCombat` runs the turn-start step for the factions that do not act first), so Resolute can save a unit during the opening enemy turn.
+
+
 **Last Updated:** 2026-04-19
 **Package:** `tactical/powers/perks`
 **Related:** `tactical/powers/powercore/`, `tactical/combat/combattypes/perk_callbacks.go`, `tactical/combat/combatservices/combat_service.go`, `tactical/combat/combatservices/combat_power_dispatch.go`
@@ -72,7 +79,7 @@ tactical/powers/perks/
 │                       HookContext.IncrementTurnsStationary
 ├── dispatcher.go    -- SquadPerkDispatcher (implements combattypes.PerkDispatcher). Exposes damage
 │                       pipeline hooks AND lifecycle dispatch methods (DispatchTurnStart,
-│                       DispatchRoundEnd, DispatchAttackTracking, DispatchMoveTracking)
+│                       DispatchRoundEnd, DispatchAttackResolved, DispatchMoveTracking)
 ├── behaviors.go     -- All 21 perk behavior implementations, grouped by state lifecycle
 │                       (stateless / per-round stateful / per-battle stateful) for readability
 ├── unithelpers.go   -- Shared unit-query helpers (FindLowestHPUnit, FindHighestDexUnitByRole,
@@ -162,7 +169,7 @@ cs.powerPipeline.OnPostReset(func(factionID, squadIDs) {
 // AttackComplete
 cs.powerPipeline.OnAttackComplete(cs.artifactDispatcher.DispatchOnAttackComplete)
 cs.powerPipeline.OnAttackComplete(func(attackerID, defenderID, result) {
-    cs.perkDispatcher.DispatchAttackTracking(attackerID, defenderID, manager)
+    cs.perkDispatcher.DispatchAttackResolved(attackerID, defenderID, manager)
 })
 cs.powerPipeline.OnAttackComplete(func(...) { cs.onAttackCompleteGUI(...) })
 
@@ -189,7 +196,7 @@ The dispatcher lifecycle methods perform these jobs:
 
 1. **`DispatchTurnStart(squadIDs, round, manager)`** — for each squad in the faction, calls `ResetPerkRoundStateTurn()` then `RunTurnStartHooks()`.
 2. **`DispatchRoundEnd(manager)`** — queries every squad with `PerkSlotTag` and calls `ResetPerkRoundStateRound()`.
-3. **`DispatchAttackTracking(attackerID, defenderID, manager)`** — sets `AttackedThisTurn = true` on the attacker's round state and `WasAttackedThisTurn = true` on the defender's.
+3. **`DispatchAttackResolved(attackerID, defenderID, manager)`** — sets `AttackedThisTurn = true` on the attacker's round state and `WasAttackedThisTurn = true` on the defender's.
 4. **`DispatchMoveTracking(squadID, manager)`** — sets `MovedThisTurn = true` and resets `TurnsStationary = 0`.
 
 ### HookContext
@@ -451,8 +458,8 @@ Return `false` from the hook callback to terminate iteration early — used by `
 | Field | Type | Writer | Reader |
 |---|---|---|---|
 | `MovedThisTurn` | `bool` | `SquadPerkDispatcher.DispatchMoveTracking` | Stalwart, Fortify |
-| `AttackedThisTurn` | `bool` | `SquadPerkDispatcher.DispatchAttackTracking` | ResetPerkRoundStateTurn (snapshot) |
-| `WasAttackedThisTurn` | `bool` | `SquadPerkDispatcher.DispatchAttackTracking` | ResetPerkRoundStateTurn (snapshot) |
+| `AttackedThisTurn` | `bool` | `SquadPerkDispatcher.DispatchAttackResolved` | ResetPerkRoundStateTurn (snapshot) |
+| `WasAttackedThisTurn` | `bool` | `SquadPerkDispatcher.DispatchAttackResolved` | ResetPerkRoundStateTurn (snapshot) |
 
 **Cross-round but movement-dependent** (not reset by either method; modified explicitly):
 
@@ -548,7 +555,7 @@ DispatchTurnStart  (via powerPipeline.OnPostReset subscriber)
     dispatcher.DamageRedirect
     dispatcher.DeathOverride
     dispatcher.AttackerPostDamage / dispatcher.DefenderPostDamage
-    DispatchAttackTracking: sets AttackedThisTurn, WasAttackedThisTurn
+    DispatchAttackResolved: sets AttackedThisTurn, WasAttackedThisTurn
     DispatchMoveTracking:   sets MovedThisTurn, resets TurnsStationary
     │
     ▼
@@ -873,7 +880,7 @@ Logging only fires when the perk has an observable effect — no-op paths produc
 |---|---|
 | `tactical/powers/perks/components.go` | `PerkSlotData`, `PerkRoundState`, per-perk state structs, generic state accessors |
 | `tactical/powers/perks/hooks.go` | `HookContext` (embeds `powercore.PowerContext`); `PerkBehavior` interface; `BasePerkBehavior`; `perkBehaviorImpls` registry; `RegisterPerkBehavior`; `HookContext.LogPerk`; `HookContext.IncrementTurnsStationary` |
-| `tactical/powers/perks/dispatcher.go` | `SquadPerkDispatcher` — implements `combattypes.PerkDispatcher` (9 damage-pipeline methods) and exposes lifecycle methods (`DispatchTurnStart`, `DispatchRoundEnd`, `DispatchAttackTracking`, `DispatchMoveTracking`) |
+| `tactical/powers/perks/dispatcher.go` | `SquadPerkDispatcher` — implements `combattypes.PerkDispatcher` (9 damage-pipeline methods) and exposes lifecycle methods (`DispatchTurnStart`, `DispatchRoundEnd`, `DispatchAttackResolved`, `DispatchMoveTracking`) |
 | `tactical/powers/perks/behaviors.go` | All 21 perk behavior implementations, grouped by state lifecycle |
 | `tactical/powers/perks/unithelpers.go` | Shared unit-query helpers (`FindLowestHPUnit`, `HasWoundedUnit`, `CountTanksInRow`, …) |
 | `tactical/powers/perks/queries.go` | `HasPerk`, `GetEquippedPerkIDs`, `GetRoundState`, `ForEachFriendlySquad`, `forEachPerkBehavior`, `getSquadIDForUnit` |

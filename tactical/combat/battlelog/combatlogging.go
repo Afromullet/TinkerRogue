@@ -38,7 +38,7 @@ func snapshotUnits(squadID ecs.EntityID, squadDistance int, filterByRange bool, 
 
 		name := common.GetComponentType[*common.Name](entity, common.NameComponent)
 		gridPos := common.GetComponentType[*squadcore.GridPositionData](entity, squadcore.GridPositionComponent)
-		rangeData := common.GetComponentType[*squadcore.AttackRangeData](entity, squadcore.AttackRangeComponent)
+		attr := common.GetComponentType[*common.Attributes](entity, common.AttributeComponent)
 		roleData := common.GetComponentType[*squadcore.UnitRoleData](entity, squadcore.UnitRoleComponent)
 
 		unitName := "Unknown"
@@ -52,8 +52,8 @@ func snapshotUnits(squadID ecs.EntityID, squadDistance int, filterByRange bool, 
 		}
 
 		attackRange := 0
-		if rangeData != nil {
-			attackRange = rangeData.Range
+		if attr != nil {
+			attackRange = attr.AttackRange
 		}
 
 		roleName := "Unknown"

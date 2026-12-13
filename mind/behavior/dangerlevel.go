@@ -23,16 +23,25 @@ func NewFactionThreatLevelManager(manager *common.EntityManager, cache *combatst
 	}
 }
 
-func (ftlm *FactionThreatLevelManager) AddFaction(factionID ecs.EntityID) {
+// UpdateAllFactions recomputes threat ratings for every faction currently in
+// combat. Factions are discovered from the ECS on each call, so a faction created
+// after this manager needs no registration and a disposed faction is dropped.
+func (ftlm *FactionThreatLevelManager) UpdateAllFactions() {
+	current := combatstate.GetAllFactions(ftlm.manager)
 
-	if _, exists := ftlm.factions[factionID]; !exists {
-		ftlm.factions[factionID] = NewFactionThreatLevel(factionID, ftlm.manager, ftlm.cache)
+	live := make(map[ecs.EntityID]bool, len(current))
+	for _, factionID := range current {
+		live[factionID] = true
+		if _, exists := ftlm.factions[factionID]; !exists {
+			ftlm.factions[factionID] = NewFactionThreatLevel(factionID, ftlm.manager, ftlm.cache)
+		}
+	}
+	for factionID := range ftlm.factions {
+		if !live[factionID] {
+			delete(ftlm.factions, factionID)
+		}
 	}
 
-	ftlm.factions[factionID].UpdateThreatRatings()
-}
-
-func (ftlm *FactionThreatLevelManager) UpdateAllFactions() {
 	for _, faction := range ftlm.factions {
 		faction.UpdateThreatRatings()
 	}

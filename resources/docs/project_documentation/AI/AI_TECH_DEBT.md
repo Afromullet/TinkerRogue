@@ -123,6 +123,8 @@ The validation hook at `templates/validation.go:207` already requires the `"Bala
 
 ### 🟠 MEDIUM — `aiController` pointer leaked through SquadAction interface
 
+> **Update 2026-12-13:** the animation queue is gone. `DecideFactionTurn` returns the attacks it executed and `AttackAction` calls the unexported `recordAttack`. The pointer on `AttackAction` remains; the names below (`QueueAttack`, `QueuedAttack`) are the old ones.
+
 **Location:** `mind/ai/action_evaluator.go:48–81` (`AttackAction`), `:181–198` (`ActionContext`).
 
 `AttackAction` carries an `aiController *AIController` field for the sole purpose of calling `QueueAttack(attackerID, defenderID)` after a successful attack. The pointer is plumbed in via `ActionContext.AIController` (`ai_controller.go:193`) → `evaluateAttacks` (`action_evaluator.go:335`) → `AttackAction{aiController: ...}`.

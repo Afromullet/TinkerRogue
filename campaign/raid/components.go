@@ -45,7 +45,6 @@ type RaidStateData struct {
 type FloorStateData struct {
 	FloorNumber     int
 	ReserveSquadIDs []ecs.EntityID
-	IsComplete      bool
 }
 
 // RoomData tracks an individual room within a floor's DAG.

@@ -52,9 +52,7 @@ func NewCombatVisualizationManager(
 	cvm.threatProvider = combatService.GetThreatProvider()
 	allFactions := queries.GetAllFactions()
 	if cvm.threatProvider != nil {
-		for _, factionID := range allFactions {
-			cvm.threatProvider.AddFaction(factionID)
-		}
+		cvm.threatProvider.UpdateAllFactions()
 	}
 
 	cvm.layerEvaluators = make(map[ecs.EntityID]combatservices.ThreatLayerEvaluator)
@@ -115,16 +113,16 @@ func (cvm *CombatVisualizationManager) GetThreatVisualizer() *ThreatVisualizer {
 	return cvm.threatVisualizer
 }
 
-// RefreshFactions adds any new factions to the threat manager.
+// RefreshFactions points the threat overlay at the current battle's factions and
+// computes their initial threat data. The threat provider finds the factions
+// itself; this only keeps the overlay's own faction list and evaluators current.
 func (cvm *CombatVisualizationManager) RefreshFactions(queries *framework.GUIQueries) {
 	if cvm.threatProvider == nil {
 		return
 	}
 
 	allFactions := queries.GetAllFactions()
-	for _, factionID := range allFactions {
-		cvm.threatProvider.AddFaction(factionID)
-	}
+	cvm.threatProvider.UpdateAllFactions()
 
 	if cvm.layerEvaluators == nil {
 		cvm.layerEvaluators = make(map[ecs.EntityID]combatservices.ThreatLayerEvaluator)

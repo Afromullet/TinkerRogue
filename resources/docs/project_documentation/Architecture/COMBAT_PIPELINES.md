@@ -53,7 +53,7 @@ TinkerRogue has five distinct combat entry points, but they all funnel into one 
 1. A **trigger** (GUI button, turn-end event, or debug menu) creates a type-specific **CombatStarter** struct.
 2. `combatlifecycle.ExecuteCombatStart` calls `starter.Prepare()` (which sets up ECS factions and squad positions), then calls `encounterService.TransitionToCombat()` (which saves player state, moves the camera, and switches the UI to combat mode).
 3. `CombatMode.Enter()` initializes the turn manager and begins the battle.
-4. When the battle ends, `CombatMode.Exit()` calls `encounterService.ExitCombat()` with the outcome.
+4. When the battle is decided, `CombatTurnFlow.finishCombat()` calls `encounterService.ExitCombat()` with the outcome.
 5. `ExitCombat` runs the setup's resolver via `combatlifecycle.ExecuteResolution`, records history, calls `CombatService.TeardownCombat()` for entity disposal (which internally strips combat-only state from player squads — faction membership, perk round state, positions, IsDeployed), and fires the post-combat listener for any registered systems (e.g., `RaidRunner`).
 
 The key design decision is that all type-specific behavior is encoded in small, stateless structs (`CombatStarter` for entry, `CombatResolver` for exit), while the shared infrastructure (`ExecuteCombatStart`, `EncounterService.ExitCombat`, `CombatService.TeardownCombat`) is invariant across all combat types.
@@ -311,7 +311,7 @@ Checks that no encounter is already active and that `modeCoordinator` is not nil
 
 1. Saves the player's current overworld position to `OriginalPlayerPosition`.
 2. Calls `modeCoordinator.SetTriggeredEncounterID(encounterID)` and `ResetTacticalState()`.
-3. Sets `TacticalState.PostCombatReturnMode` to `setup.PostCombatReturnMode()` when the method returns a non-empty string (currently only raid encounters do).
+3. (The post-combat destination is not stored anywhere. It is read from the active encounter at combat end; see "Post-Combat Return Routing".)
 4. Moves the player camera to `setup.CombatPosition`.
 5. Calls `modeCoordinator.EnterCombatMode()` → `coordinator.EnterTactical("combat")`.
 6. Creates and stores the `ActiveEncounter` record from the setup data.
@@ -455,8 +455,8 @@ gui/guiraid/raidmode.go                     OnDeployConfirmed()
 
 **Step-by-step:**
 
-1. `TriggerRaidEncounter` snapshots alive unit counts per player squad before starting (stored in `preCombatAliveCounts` for the post-combat summary).
-2. It resolves which squads are deployed: if a `DeploymentData` entity exists with `DeployedSquadIDs`, those are used; otherwise all player squad IDs from `RaidStateData` are used.
+1. `RaidRunner.StartRoomEncounter` validates the room (accessible, not cleared, raid active) and snapshots alive unit counts per player squad (for the post-combat summary).
+2. It resolves which squads are deployed: if a `DeploymentData` entity exists with `DeployedSquadIDs`, those are used; otherwise it calls `AutoDeploy`.
 3. `RaidCombatStarter.Prepare` calls `SetupRaidFactions` (in `campaign/raid/raidencounter.go`) which places player squads at fixed offsets to the left (`playerOffsetX = -3`, `playerOffsetY = -2`) and garrison squads to the right (`enemyOffsetX = 3`, `enemyOffsetY = 2`) of `CombatPosition()` from config. Multiple squads are spread horizontally with `squadSpreadX = 2`.
 4. Unlike overworld encounters, raid encounters do not generate new enemy squads. The garrison squads pre-created during `GenerateGarrison` are used directly.
 
@@ -479,11 +479,10 @@ gui/guiexploration/exploration_panels_registry.go       "Start Raid" button OnCl
   → em.ModeManager.RequestTransition(raidMode, "Debug: Start Raid")
     → gui/guiraid/raidmode.go                           Enter(fromMode)
       → raidRunner.IsActive() == false
-      → gui/guiraid/raidmode.go                         autoStartRaid()
-        → raidRunner.StartRaid(commanderID, playerID, raidSquads, floorCount)
-          → campaign/raid/raidrunner.go                 StartRaid()
-            → raid.GenerateGarrison(...)                (creates all floors/rooms/garrison squads)
-        → raidRunner.EnterFloor(1)
+      → campaign/raid/raidrunner.go                     StartDefaultRaid(playerID)
+        → StartRaid(commanderID, playerID, raidSquads, floorCount)
+          → raid.GenerateGarrison(...)                  (creates all floors/rooms/garrison squads)
+          → enterFloor(1)
 ```
 
 This pathway does not immediately start combat. It transitions to `RaidMode`, which auto-generates the garrison and displays the floor map. The player then selects a room and confirms deployment (Pathway 3) to enter actual combat.
@@ -582,27 +581,22 @@ The pipeline subscribers (artifact dispatcher, perk dispatcher, then GUI handler
 
 ## Combat End Pathways
 
-Combat ends in one of three ways. All three routes pass through `CombatMode.Exit()` in `gui/guicombat/combatmode.go`.
+Combat ends in victory or defeat. Both go through one explicit call, `CombatTurnFlow.finishCombat(result)` in `gui/guicombat/combat_turn_flow.go`. `CombatMode.Exit()` does visual cleanup only.
 
 ### Victory
 
 1. All enemy squads are destroyed.
-2. `CombatTurnFlow.CheckAndHandleVictory()` detects `BattleOver = true` from `CheckVictoryCondition()`.
-3. `modeManager.RequestTransition(returnMode, ...)` is called with either `"exploration"` or `"raid"` depending on `TacticalState.PostCombatReturnMode`.
-4. The mode manager calls `CombatMode.Exit(toMode)`.
-5. In `Exit`, the victory result is retrieved from `combatService.GetExitResult()`, the reason is computed via `combatlifecycle.DetermineExitReason(combatService.IsFleeRequested(), victor.IsPlayerVictory)` — returning `ExitVictory` — and `encounterCallbacks.ExitCombat(ExitVictory, outcome, combatService)` is called.
+2. `CombatService.EndTurn()` (the headless turn driver in `tactical/combat/combatservices/turn_driver.go`) checks `CheckVictoryCondition()` after every turn it ends and returns the result in `TurnReport.Victory`. `CombatTurnFlow` replays any AI attacks from the report, then calls `finishCombat(report.Victory)`.
+3. `finishCombat` reads the destination from `EncounterController.PostCombatReturnMode()` (before the encounter is cleared), then calls `ExitCombat(ExitVictory, outcome, combatService)`: resolution, rewards, teardown and the post-combat callback all run here.
+4. It exports the battle log if recording is on, resets the GUI-side threat state, and calls `modeManager.RequestTransition(returnMode, ...)`.
+5. The transition happens at the start of the next frame. Until then `CombatTurnFlow.CombatOver()` is true and `CombatMode` skips `Update`, `Render` and input.
+
+`finishCombat` is not tied to a screen's `Exit` hook because a battle can be decided while the attack animation screen is current (the AI's last attack). The transition then goes from `combat_animation` straight to the post-combat mode and `CombatMode.Exit` never runs.
 
 ### Defeat
 
 1. All player squads are destroyed.
 2. Same flow as Victory, but `result.IsPlayerVictory = false` and `reason = ExitDefeat`.
-
-### Flee / Retreat
-
-1. Player clicks the "Flee" button (wired to `turnFlow.HandleFlee()`).
-2. `HandleFlee()` calls `combatService.MarkFleeRequested()` + `combatService.CacheVictoryResult(...)` (a synthetic retreat result) and then `modeManager.RequestTransition(returnMode, "Fled from combat")`.
-3. In `CombatMode.Exit`, `combatlifecycle.DetermineExitReason(combatService.IsFleeRequested(), ...)` returns `ExitFlee`.
-4. `encounterCallbacks.ExitCombat(ExitFlee, ...)` is called, then `combatService.ClearExitState()` resets the flags for the next battle.
 
 ---
 
@@ -684,14 +678,15 @@ Activated by `RaidRunner.ResolveEncounter` via the post-combat listener, not by 
 - Checks if the floor is complete via `IsFloorComplete`; sets `FloorStateData.IsComplete = true` if so.
 - Calculates room rewards using `calculateRoomReward` and returns a `*ResolutionResult`.
 
-**On defeat or flee (`RaidEncounterResolver.Resolve` — defeat branch):**
-- Sets `RaidStateData.Status = RaidDefeat`.
-- Returns a `*ResolutionResult` with no rewards.
+**On defeat (`RaidEncounterResolver.Resolve` — defeat branch):**
+- Returns a `*ResolutionResult` with no rewards and changes nothing. The resolver never writes the raid status.
 
-After resolution, `RaidRunner.PostEncounterProcessing` runs:
-1. Applies post-encounter HP recovery (deployed squads recover more than reserve squads).
-2. Increments the floor's alert level via `IncrementAlert`.
-3. Checks end conditions via `CheckRaidEndConditions` (all player squads destroyed → `RaidDefeat`; final floor complete → `RaidVictory`).
+After resolution, the post-combat callback reaches `RaidRunner.resolveEncounter` (only for a battle the runner itself started):
+1. Player lost the room, or has no living squad left: `endRaid(RaidDefeat)`.
+2. Otherwise: post-encounter HP recovery (deployed squads recover less than reserve squads) and `IncrementAlert`.
+3. Records `LastEncounterResult` (with `PlayerVictory` and `RaidStatus`) for the summary screen.
+
+Raid victory is not reached through combat: taking the final floor's stairs in `RaidRunner.SelectRoom` calls `endRaid(RaidVictory)`. `endRaid` is the only place a raid ends.
 
 ### Debug / No-Op Resolution
 
@@ -765,21 +760,18 @@ The garrison squads end up alive in ECS with no position and `IsDeployed = false
 
 ## Post-Combat Return Routing
 
-After `ExitCombat` completes, the UI has already transitioned to the post-combat mode (this transition was requested by `CheckAndHandleVictory` or `HandleFlee` before `Exit` was called by the mode manager). The destination mode is determined by `CombatTurnFlow.getPostCombatReturnMode`:
+The destination is derived, not stored. `finishCombat` asks the encounter port:
 
 ```go
-func (tf *CombatTurnFlow) getPostCombatReturnMode() string {
-    tacticalState := tf.context.ModeCoordinator.GetTacticalState()
-    if tacticalState.PostCombatReturnMode != "" {
-        return tacticalState.PostCombatReturnMode
-    }
-    return "exploration"
+returnModeName := "exploration"
+if mode := tf.encounter.PostCombatReturnMode(); mode != "" {
+    returnModeName = mode
 }
 ```
 
-`TacticalState.PostCombatReturnMode` is set during `TransitionToCombat` when `setup.PostCombatReturnMode()` returns a non-empty string. Currently only raid combat returns a non-empty value (`combatlifecycle.PostCombatReturnRaid`, `"raid"`), derived from `setup.Type == CombatTypeRaid`.
+`EncounterService.PostCombatReturnMode()` returns `activeEncounter.Setup.PostCombatReturnMode()`, which is derived from `setup.Type`. Currently only raid combat returns a non-empty value (`combatlifecycle.PostCombatReturnRaid`, `"raid"`). Because it is read from the active encounter, it cannot be lost during the battle; `TacticalState` holds no routing.
 
-On entering `RaidMode` from `CombatMode`, `RaidMode.Enter(fromMode)` checks `fromMode.GetModeName() == "combat"` and `raidRunner.LastEncounterResult != nil` to trigger the summary panel display.
+`RaidMode.Enter` shows the summary panel whenever `raidRunner.LastEncounterResult != nil`, whichever screen it was entered from, and clears the result once shown.
 
 ---
 
@@ -890,7 +882,6 @@ ExecuteCombatStart()                          mind/combatlifecycle/start.go
      └─→ EncounterService.TransitionToCombat(setup)
              │
              ├─→ Save OriginalPlayerPosition
-             ├─→ Set PostCombatReturnMode on TacticalState
              ├─→ Move player camera to CombatPosition
              ├─→ GameModeCoordinator.EnterCombatMode()
              │      └─→ UIModeManager.SetMode("combat")
@@ -910,19 +901,15 @@ ExecuteCombatStart()                          mind/combatlifecycle/start.go
 ### Combat End: Full Flow
 
 ```
-[Victory/Defeat detected by CombatTurnFlow]
-     OR
-[Player clicks Flee]
+[Victory/Defeat reported by CombatService.EndTurn in TurnReport.Victory]
      │
      ▼
-CombatTurnFlow: RequestTransition(returnMode)
+CombatTurnFlow.finishCombat(result)
      │
-     ▼
-UIModeManager calls CombatMode.Exit(toMode)
-     │
-     ▼
-Determine reason (ExitVictory / ExitDefeat / ExitFlee)
-     │
+     ├─→ read EncounterController.PostCombatReturnMode()
+     ├─→ determine reason (ExitVictory / ExitDefeat)
+     ├─→ (after ExitCombat) export battle log, reset threat state,
+     │   RequestTransition(returnMode)
      ▼
 EncounterService.ExitCombat(reason, outcome, combatService)
      │
@@ -985,12 +972,10 @@ ExecuteCombatExit returns *ResolutionResult
      │
      ▼
 EncounterService.ExitCombat: postCombatCallback(reason, outcome, resolution)
-     └─→ [Raid only] RaidRunner.ResolveEncounter()
+     └─→ [Raid only: a battle the runner started] RaidRunner.resolveEncounter()
             ├─→ Read RewardText from resolution (already granted in Step 1)
-            ├─→ PostEncounterProcessing()
-            │      ├─→ ApplyPostEncounterRecovery()
-            │      ├─→ IncrementAlert()
-            │      └─→ CheckRaidEndConditions()
+            ├─→ defeat → endRaid(RaidDefeat)
+            ├─→ victory → ApplyPostEncounterRecovery(), IncrementAlert()
             └─→ Build LastEncounterResult for GUI summary
 ```
 
@@ -1098,8 +1083,8 @@ Additionally, the callback itself includes a guard: it only calls `ResolveEncoun
 | `tactical/powers/powercore/pipeline.go` | `PowerPipeline` (shared subscriber lists used by `CombatService` to fan out events) |
 | `tactical/powers/artifacts/dispatcher.go` | `ArtifactDispatcher`: DispatchPostReset / DispatchOnAttackComplete / DispatchOnTurnEnd |
 | `tactical/powers/perks/dispatcher.go` | `SquadPerkDispatcher`: implements `combattypes.PerkDispatcher` + lifecycle `Dispatch*` methods |
-| `gui/guicombat/combatmode.go` | `CombatMode.Enter` (init), `CombatMode.Exit` (calls ExitCombat) |
-| `gui/guicombat/combat_turn_flow.go` | `CheckAndHandleVictory`, `HandleFlee`, `completeTurn`, `getPostCombatReturnMode` |
+| `gui/guicombat/combatmode.go` | `CombatMode.Enter` (init), `CombatMode.Exit` (visual cleanup only) |
+| `gui/guicombat/combat_turn_flow.go` | `HandleEndTurn` (calls `CombatService.EndTurn`), `presentTurn` (replays AI attacks), `finishCombat` (calls ExitCombat, requests the post-combat transition) |
 | `gui/guicombat/combatdeps.go` | `CombatModeDeps`: dependency container, holds `encounter.EncounterController` interface |
 | `gui/guioverworld/overworld_action_handler.go` | `EngageThreat`, `HandleRaid`, `StartRandomEncounter` |
 | `gui/guioverworld/overworld_panels_registry.go` | Debug panel with "Start Random Encounter" button |

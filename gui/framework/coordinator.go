@@ -165,10 +165,6 @@ func (gmc *GameModeCoordinator) GetOverworldState() *OverworldState {
 
 // === ModeCoordinator methods (satisfies encounter.ModeCoordinator) ===
 
-func (gmc *GameModeCoordinator) SetPostCombatReturnMode(mode string) {
-	gmc.tacticalState.PostCombatReturnMode = mode
-}
-
 func (gmc *GameModeCoordinator) ResetTacticalState() {
 	gmc.tacticalState.Reset()
 }

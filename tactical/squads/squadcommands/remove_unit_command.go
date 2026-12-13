@@ -3,7 +3,6 @@ package squadcommands
 import (
 	"fmt"
 	"game_main/core/common"
-	rstr "game_main/tactical/squads/roster"
 	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
@@ -53,12 +52,10 @@ func (c *RemoveUnitCommand) Validate() error {
 }
 
 func (c *RemoveUnitCommand) Execute() error {
-	roster, err := getPlayerRosterOrError(c.playerID, c.manager)
-	if err != nil {
-		return err
+	if err := squadcore.UnassignUnitFromSquad(c.unitID, c.manager); err != nil {
+		return fmt.Errorf("failed to unassign unit from squad: %w", err)
 	}
-
-	return rstr.UnassignUnitFromSquad(roster, c.unitID, c.squadID, c.manager)
+	return nil
 }
 
 func (c *RemoveUnitCommand) Description() string {

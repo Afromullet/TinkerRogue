@@ -1597,9 +1597,6 @@ type TacticalState struct {
 
     // Encounter Tracking
     TriggeredEncounterID ecs.EntityID
-
-    // Post-Combat Routing
-    PostCombatReturnMode string // Mode to return to after combat ends ("" = exploration)
 }
 ```
 
@@ -1614,8 +1611,6 @@ type TacticalState struct {
 **InArtifactMode/SelectedArtifactBehavior**: Artifact activation workflow state.
 
 **TriggeredEncounterID**: Encounter that triggered combat transition (0 if none).
-
-**PostCombatReturnMode**: Where to return after combat ends (e.g., `"raid"` for raid encounters, `""` for default exploration).
 
 **Accessing TacticalState**:
 

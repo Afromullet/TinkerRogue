@@ -145,7 +145,7 @@ func TestMagicDamageInRealCombat(t *testing.T) {
 		AttackType:  unitdefs.AttackTypeMagic,
 		TargetCells: [][2]int{{0, 0}, {0, 1}, {0, 2}}, // Target front row
 	})
-	wizard.AddComponent(squadcore.AttackRangeComponent, &squadcore.AttackRangeData{Range: 4})
+	wizardAttr.AttackRange = 4
 
 	// Create defender squad with a Fighter
 	defenderSquadID := createTestSquad(manager, "Physical Squad")
@@ -163,7 +163,6 @@ func TestMagicDamageInRealCombat(t *testing.T) {
 		AttackType:  unitdefs.AttackTypeMeleeRow,
 		TargetCells: nil,
 	})
-	fighter.AddComponent(squadcore.AttackRangeComponent, &squadcore.AttackRangeData{Range: 1})
 
 	// Execute squad attack
 	result := executeTestAttack(attackerSquadID, defenderSquadID, manager)

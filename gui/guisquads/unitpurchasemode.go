@@ -158,8 +158,8 @@ func (upm *UnitPurchaseMode) showStats() {
 		attr.Leadership,
 		attr.Armor,
 		attr.Weapon,
-		upm.selectedTemplate.AttackRange,
-		upm.selectedTemplate.MovementSpeed,
+		attr.AttackRange,
+		attr.MovementSpeed,
 		len(upm.selectedTemplate.TargetCells),
 		upm.selectedTemplate.CoverValue,
 		upm.selectedTemplate.CoverRange)

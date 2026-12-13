@@ -110,9 +110,11 @@ func HasAnyPerks(squadID ecs.EntityID, manager *common.EntityManager) bool {
 	return slotData != nil && len(slotData.PerkIDs) > 0
 }
 
-// ResetPerkRoundStateTurn resets shared tracking fields at the start of each turn.
-// Called before TurnStartHooks run. Per-perk state is NOT reset here —
-// perks manage their own per-turn state in their TurnStart hooks.
+// ResetPerkRoundStateTurn starts a new turn for a squad's perk state. It snapshots
+// the previous turn's shared tracking, clears that tracking, and clears the
+// per-perk turn state (PerkState). Called before the TurnStart hooks, which then
+// set up whatever state the new turn needs. Per-battle state (PerkBattleState)
+// is preserved.
 func ResetPerkRoundStateTurn(s *PerkRoundState) {
 	// Snapshot previous turn state for Counterpunch/Deadshot before clearing
 	s.WasAttackedLastTurn = s.WasAttackedThisTurn
@@ -122,11 +124,7 @@ func ResetPerkRoundStateTurn(s *PerkRoundState) {
 	s.MovedThisTurn = false
 	s.AttackedThisTurn = false
 	s.WasAttackedThisTurn = false
-}
 
-// ResetPerkRoundStateRound clears all per-perk round state at the start of each round.
-// Per-battle state (PerkBattleState) is preserved.
-func ResetPerkRoundStateRound(s *PerkRoundState) {
 	s.PerkState = nil
 }
 

@@ -23,7 +23,7 @@ type UnitCombatData struct {
 
 // GetUnitCombatData retrieves all combat-relevant data for a unit.
 // Returns nil if any required component is missing (entity, role, targetRow, attributes).
-// AttackRange defaults to 1 if AttackRangeComponent is missing.
+// AttackRange is read from Attributes.
 // Pre-calculates BasePower and RoleMultiplier for threat/power calculations.
 func GetUnitCombatData(unitID ecs.EntityID, manager *common.EntityManager) *UnitCombatData {
 	entity := manager.FindEntityByID(unitID)
@@ -46,16 +46,11 @@ func GetUnitCombatData(unitID ecs.EntityID, manager *common.EntityManager) *Unit
 		return nil
 	}
 
-	attackRange := 1
-	if rangeData := common.GetComponentType[*squadcore.AttackRangeData](entity, squadcore.AttackRangeComponent); rangeData != nil {
-		attackRange = rangeData.Range
-	}
-
 	return &UnitCombatData{
 		EntityID:    unitID,
 		Role:        roleData.Role,
 		AttackType:  targetRowData.AttackType,
-		AttackRange: attackRange,
+		AttackRange: attr.AttackRange,
 		Attributes:  attr,
 		IsLeader:    entity.HasComponent(squadcore.LeaderComponent),
 	}

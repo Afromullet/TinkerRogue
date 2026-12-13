@@ -165,7 +165,7 @@ func createBalancedSquad(manager *common.EntityManager, squadName string, worldP
 // createRangedSquad mirrors initialplayersquads.go:createRangedSquad.
 // Filters units by AttackRange >= 3, random selection, 3-5 units.
 func createRangedSquad(manager *common.EntityManager, squadName string, worldPos coords.LogicalPosition) ecs.EntityID {
-	pool := filterUnits(func(u unitdefs.UnitTemplate) bool { return u.AttackRange >= 3 })
+	pool := filterUnits(func(u unitdefs.UnitTemplate) bool { return u.Attributes.AttackRange >= 3 })
 	if len(pool) == 0 {
 		return createBalancedSquad(manager, squadName, worldPos)
 	}
@@ -194,7 +194,7 @@ func createMagicSquad(manager *common.EntityManager, squadName string, worldPos 
 // createMixedSquad mirrors initialplayersquads.go:createMixedSquad.
 // Alternates between ranged and magic units, 4-5 units.
 func createMixedSquad(manager *common.EntityManager, squadName string, worldPos coords.LogicalPosition) ecs.EntityID {
-	ranged := filterUnits(func(u unitdefs.UnitTemplate) bool { return u.AttackRange >= 3 })
+	ranged := filterUnits(func(u unitdefs.UnitTemplate) bool { return u.Attributes.AttackRange >= 3 })
 	magic := filterUnits(func(u unitdefs.UnitTemplate) bool { return u.AttackType == unitdefs.AttackTypeMagic })
 	if len(ranged) == 0 || len(magic) == 0 {
 		return createBalancedSquad(manager, squadName, worldPos)

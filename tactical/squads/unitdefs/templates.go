@@ -28,8 +28,6 @@ type UnitTemplate struct {
 	CoverValue     float64                        // Damage reduction provided (0.0-1.0, 0 = no cover)
 	CoverRange     int                            // Rows behind that receive cover (1-3)
 	RequiresActive bool                           // If true, dead/stunned units don't provide cover
-	AttackRange    int                            // World-based attack range (Melee=1, Ranged=3, Magic=4)
-	MovementSpeed  int                            // Movement speed on world map (1 tile per speed point)
 	Cost           int                            // Gold cost to purchase this unit
 	StatGrowths    unitprogression.StatGrowthData // Per-stat growth rates for leveling
 }
@@ -78,9 +76,15 @@ func CreateUnitTemplates(monsterData templates.JSONMonster) (UnitTemplate, error
 		Weapon:     unitprogression.GrowthGrade(monsterData.StatGrowths.Weapon),
 	}
 
+	// Attributes is the only home for movement speed and attack range, so stat
+	// effects (which modify Attributes) reach movement and targeting.
+	attributes := monsterData.Attributes.NewAttributesFromJson()
+	attributes.AttackRange = monsterData.AttackRange
+	attributes.MovementSpeed = monsterData.MovementSpeed
+
 	unit := UnitTemplate{
 		UnitType:       monsterData.UnitType,
-		Attributes:     monsterData.Attributes.NewAttributesFromJson(),
+		Attributes:     attributes,
 		EntityConfig:   entityConfig,
 		EntityData:     monsterData,
 		GridRow:        0,
@@ -94,8 +98,6 @@ func CreateUnitTemplates(monsterData templates.JSONMonster) (UnitTemplate, error
 		CoverValue:     monsterData.CoverValue,
 		CoverRange:     monsterData.CoverRange,
 		RequiresActive: monsterData.RequiresActive,
-		AttackRange:    monsterData.AttackRange,
-		MovementSpeed:  monsterData.MovementSpeed,
 		Cost:           monsterData.Cost,
 		StatGrowths:    growths,
 	}

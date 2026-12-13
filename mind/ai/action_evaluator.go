@@ -48,7 +48,7 @@ func (ma *MoveAction) Execute(manager *common.EntityManager, movementSystem *com
 type AttackAction struct {
 	attackerID   ecs.EntityID
 	targetID     ecs.EntityID
-	aiController *AIController // Reference to queue the attack for animation
+	aiController *AIController // Records the attack for the turn report
 }
 
 func (aa *AttackAction) Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem, cache *combatstate.CombatQueryCache) bool {
@@ -68,10 +68,10 @@ func (aa *AttackAction) Execute(manager *common.EntityManager, movementSystem *c
 			fmt.Printf("[AI] %s was destroyed!\n", defenderName)
 		}
 
-		// Queue this attack for animation playback after AI turn completes
+		// Report the attack so the caller can replay it.
 		// Cache invalidation for destroyed squads is handled automatically by the onAttackComplete hook.
 		if aa.aiController != nil {
-			aa.aiController.QueueAttack(aa.attackerID, aa.targetID)
+			aa.aiController.recordAttack(aa.attackerID, aa.targetID)
 		}
 	} else {
 		fmt.Printf("[AI] Attack failed: %s\n", result.Status.ErrorReason)
@@ -262,7 +262,7 @@ func (ae *ActionEvaluator) scoreApproachEnemy(pos coords.LogicalPosition) float6
 	approachScore := float64(distanceImprovement) * approachMultiplier
 
 	// Bonus for being in attack range (can attack next turn)
-	maxRange := ae.getMaxAttackRange()
+	maxRange := squadcore.GetSquadAttackRange(ae.ctx.SquadID, ae.ctx.Manager)
 	if newDistance <= maxRange {
 		approachScore += 20.0 // Strong bonus for being in attack range
 	} else if newDistance <= maxRange+2 {
@@ -317,7 +317,7 @@ func (ae *ActionEvaluator) evaluateAttacks() []ScoredAction {
 			Action: &AttackAction{
 				attackerID:   ae.ctx.SquadID,
 				targetID:     targetID,
-				aiController: ae.ctx.AIController, // Pass reference for queueing
+				aiController: ae.ctx.AIController,
 			},
 			Score: score,
 		})
@@ -361,32 +361,9 @@ func (ae *ActionEvaluator) isInAttackRange(targetID ecs.EntityID) bool {
 	distance := ae.ctx.CurrentPos.ChebyshevDistance(&targetPos)
 
 	// Get max attack range from squad's units
-	maxRange := ae.getMaxAttackRange()
+	maxRange := squadcore.GetSquadAttackRange(ae.ctx.SquadID, ae.ctx.Manager)
 
 	return distance <= maxRange
-}
-
-// getMaxAttackRange returns maximum attack range of squad's units
-func (ae *ActionEvaluator) getMaxAttackRange() int {
-	unitIDs := squadcore.GetUnitIDsInSquad(ae.ctx.SquadID, ae.ctx.Manager)
-
-	maxRange := 1 // Default melee range
-
-	for _, unitID := range unitIDs {
-		entity := ae.ctx.Manager.FindEntityByID(unitID)
-		if entity == nil {
-			continue
-		}
-
-		rangeData := common.GetComponentType[*squadcore.AttackRangeData](entity, squadcore.AttackRangeComponent)
-		if rangeData != nil {
-			if rangeData.Range > maxRange {
-				maxRange = rangeData.Range
-			}
-		}
-	}
-
-	return maxRange
 }
 
 // squadHasHealers checks if target squad contains any heal-type units

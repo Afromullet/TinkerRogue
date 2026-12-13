@@ -221,20 +221,19 @@ func TestDisposeRaidEntities_NoRaidInProgressIsANoop(t *testing.T) {
 	assertAlive(t, manager, "player units", playerUnitIDs)
 }
 
-func TestFinishRaid_DisposesEntitiesAndResetsRunner(t *testing.T) {
+func TestEndRaid_DisposesEntitiesAndRunnerIsInactive(t *testing.T) {
 	manager := testfx.NewTestEntityManager()
 	tr := buildTestRaid(manager)
 
 	runner := NewRaidRunner(manager, encounter.NewEncounterService(manager, nil))
-	runner.raidEntityID = manager.World.Query(RaidStateTag)[0].Entity.GetID()
 	if !runner.IsActive() {
 		t.Fatal("test setup: runner should report an active raid")
 	}
 
-	runner.finishRaid()
+	runner.endRaid(RaidDefeat)
 
 	if runner.IsActive() {
-		t.Error("runner still reports an active raid after finishRaid")
+		t.Error("runner still reports an active raid after endRaid")
 	}
 	assertNoRaidTagsRemain(t, manager)
 	assertDisposed(t, manager, "garrison units", tr.garrisonUnitIDs)

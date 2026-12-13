@@ -1,5 +1,8 @@
 # Save System Technical Documentation
 
+> **Updated 2026-12-13 (unit roster).** `UnitRoster` now stores only ownership: `UnitIDs []ecs.EntityID` and `MaxUnits`. A unit's type is read from its `UnitTypeComponent` and whether it is in a squad from `SquadMemberComponent` (`CountByType`, `GetAvailableUnitDetails`, `IsUnitAvailable`). `UnitRosterEntry`, `TotalOwned`, `UnitsInSquads`, `MarkUnitInSquad`/`MarkUnitAvailable`, the roster-level `AssignUnitToSquad`/`UnassignUnitFromSquad` wrappers and `GetUnitEntityForTemplate` are gone; commands call `squadcore.PlaceUnitInSquad`/`UnassignUnitFromSquad` directly and `AddUnitCommand` takes the unit's entity ID. `roster.PruneDisposed` drops disposed units and squads from every roster and runs at the end of every battle (`EncounterService.ExitCombat`). The save stores the ID list plus the units that are in no squad. Passages below that describe the per-type entries predate this.
+
+
 **Last Updated:** 2026-02-27
 **Package:** `game_main/savesystem` and `game_main/savesystem/chunks`
 
@@ -312,7 +315,7 @@ Each squad entity and its member units in a single nested structure. The squad i
 | Role | `squads.UnitRoleComponent` |
 | TargetRow | `squads.TargetRowComponent` |
 | Cover | `squads.CoverComponent` |
-| AttackRange, MovementSpeed | `squads.AttackRangeComponent`, `squads.MovementSpeedComponent` |
+| AttackRange, MovementSpeed | Fields of `common.Attributes` (saved in the attribute block; the member-level `attackRange`/`movementSpeed` keys are read from older saves only) |
 | Experience | `squads.ExperienceComponent` |
 | StatGrowth | `squads.StatGrowthComponent` |
 | Leader | `squads.LeaderComponent` |

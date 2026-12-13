@@ -126,7 +126,7 @@ func CreateInitialRosterUnits(unitRosterOwnerID ecs.EntityID, manager *common.En
 			return fmt.Errorf("failed to create roster unit %d: %w", i, err)
 		}
 		unitID := unitEntity.GetID()
-		if err := roster.AddUnit(unitID, template.UnitType); err != nil {
+		if err := roster.AddUnit(unitID); err != nil {
 			return fmt.Errorf("failed to add unit %d to roster: %w", unitID, err)
 		}
 	}
@@ -136,13 +136,7 @@ func CreateInitialRosterUnits(unitRosterOwnerID ecs.EntityID, manager *common.En
 }
 
 func registerSquadUnitsInRoster(squadID ecs.EntityID, roster *rstr.UnitRoster, manager *common.EntityManager) error {
-	unitIDs := squadcore.GetUnitIDsInSquad(squadID, manager)
-	for _, unitID := range unitIDs {
-		if err := rstr.RegisterSquadUnitInRoster(roster, unitID, squadID, manager); err != nil {
-			return fmt.Errorf("failed to register unit %d: %w", unitID, err)
-		}
-	}
-	return nil
+	return rstr.RegisterSquadUnitsInRoster(roster, squadID, manager)
 }
 
 // createBalancedSquad creates a balanced squad with mixed unit types

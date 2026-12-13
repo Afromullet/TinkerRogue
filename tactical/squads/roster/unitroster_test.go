@@ -1,256 +1,170 @@
 package roster
 
 import (
+	"testing"
+
 	"game_main/core/common"
 	"game_main/tactical/squads/squadcore"
-	"testing"
+	testfx "game_main/testing"
 
 	"github.com/bytearena/ecs"
 )
 
-func TestUnitRoster_TemplateBasedCounting(t *testing.T) {
-	manager := common.NewEntityManager()
-	if err := squadcore.InitializeSquadData(manager); err != nil {
-		t.Fatalf("Failed to initialize squad data: %v", err)
+func newUnit(manager *common.EntityManager, unitType string) ecs.EntityID {
+	unit := manager.World.NewEntity()
+	unit.AddComponent(squadcore.UnitTypeComponent, &squadcore.UnitTypeData{UnitType: unitType})
+	unit.AddComponent(common.NameComponent, &common.Name{NameStr: unitType + " unit"})
+	return unit.GetID()
+}
+
+func newSquad(manager *common.EntityManager, unitIDs ...ecs.EntityID) ecs.EntityID {
+	squad := manager.World.NewEntity()
+	squadID := squad.GetID()
+	squad.AddComponent(squadcore.SquadComponent, &squadcore.SquadData{SquadID: squadID, Name: "Squad"})
+	for _, unitID := range unitIDs {
+		manager.FindEntityByID(unitID).AddComponent(squadcore.SquadMemberComponent, &squadcore.SquadMemberData{SquadID: squadID})
+	}
+	return squadID
+}
+
+func TestUnitRoster_OwnershipAndCapacity(t *testing.T) {
+	manager := testfx.NewTestEntityManager()
+	roster := NewUnitRoster(2)
+	a, b, c := newUnit(manager, "Warrior"), newUnit(manager, "Mage"), newUnit(manager, "Warrior")
+
+	if err := roster.AddUnit(a); err != nil {
+		t.Fatalf("AddUnit: %v", err)
+	}
+	if err := roster.AddUnit(a); err == nil {
+		t.Error("added the same unit twice")
+	}
+	if err := roster.AddUnit(b); err != nil {
+		t.Fatalf("AddUnit: %v", err)
+	}
+	if roster.CanAddUnit() {
+		t.Error("CanAddUnit is true for a full roster")
+	}
+	if err := roster.AddUnit(c); err == nil {
+		t.Error("added a unit to a full roster")
+	}
+	if current, max := roster.GetUnitCount(); current != 2 || max != 2 {
+		t.Errorf("count = %d/%d, want 2/2", current, max)
 	}
 
-	// Create roster
-	roster := NewUnitRoster(10)
-
-	// Create some unit entities
-	unit1 := manager.World.NewEntity()
-	unit2 := manager.World.NewEntity()
-	unit3 := manager.World.NewEntity()
-
-	// Add warriors
-	err := roster.AddUnit(unit1.GetID(), "Warrior")
-	if err != nil {
-		t.Fatalf("Failed to add first warrior: %v", err)
+	if !roster.RemoveUnit(a) {
+		t.Error("RemoveUnit failed for an owned unit")
 	}
-
-	err = roster.AddUnit(unit2.GetID(), "Warrior")
-	if err != nil {
-		t.Fatalf("Failed to add second warrior: %v", err)
+	if roster.RemoveUnit(a) {
+		t.Error("RemoveUnit succeeded for a unit that is not owned")
 	}
-
-	// Add mage
-	err = roster.AddUnit(unit3.GetID(), "Mage")
-	if err != nil {
-		t.Fatalf("Failed to add mage: %v", err)
-	}
-
-	// Check counts
-	warriorEntry := roster.Units["Warrior"]
-	if warriorEntry == nil {
-		t.Fatal("Warrior entry not found")
-	}
-	if warriorEntry.TotalOwned != 2 {
-		t.Errorf("Expected 2 warriors, got %d", warriorEntry.TotalOwned)
-	}
-
-	mageEntry := roster.Units["Mage"]
-	if mageEntry == nil {
-		t.Fatal("Mage entry not found")
-	}
-	if mageEntry.TotalOwned != 1 {
-		t.Errorf("Expected 1 mage, got %d", mageEntry.TotalOwned)
-	}
-
-	// Check total count
-	current, max := roster.GetUnitCount()
-	if current != 3 {
-		t.Errorf("Expected 3 total units, got %d", current)
-	}
-	if max != 10 {
-		t.Errorf("Expected max 10 units, got %d", max)
+	if roster.Owns(a) || !roster.Owns(b) {
+		t.Errorf("ownership after removal is wrong: %v", roster.UnitIDs)
 	}
 }
 
-func TestUnitRoster_AvailableCount(t *testing.T) {
-	manager := common.NewEntityManager()
-
-	// Initialize components
-	if err := squadcore.InitializeSquadData(manager); err != nil {
-		t.Fatalf("Failed to initialize squad data: %v", err)
-	}
-
-	// Create roster
+// Type and availability are read from the units, so they follow squad membership
+// with nothing telling the roster.
+func TestUnitRoster_CountsFollowTheECS(t *testing.T) {
+	manager := testfx.NewTestEntityManager()
 	roster := NewUnitRoster(10)
-
-	// Add 3 warriors
-	unit1 := manager.World.NewEntity().GetID()
-	unit2 := manager.World.NewEntity().GetID()
-	unit3 := manager.World.NewEntity().GetID()
-
-	roster.AddUnit(unit1, "Warrior")
-	roster.AddUnit(unit2, "Warrior")
-	roster.AddUnit(unit3, "Warrior")
-
-	// Check available count (all should be available)
-	available := roster.GetAvailableCount("Warrior")
-	if available != 3 {
-		t.Errorf("Expected 3 available warriors, got %d", available)
-	}
-
-	// Mark one as in squad
-	squadID := ecs.EntityID(999)
-	err := roster.MarkUnitInSquad(unit1, squadID)
-	if err != nil {
-		t.Fatalf("Failed to mark unit in squad: %v", err)
-	}
-
-	// Check available count (should be 2 now)
-	available = roster.GetAvailableCount("Warrior")
-	if available != 2 {
-		t.Errorf("Expected 2 available warriors after placing one, got %d", available)
-	}
-
-	// Mark another as in squad
-	roster.MarkUnitInSquad(unit2, squadID)
-	available = roster.GetAvailableCount("Warrior")
-	if available != 1 {
-		t.Errorf("Expected 1 available warrior after placing two, got %d", available)
-	}
-
-	// Mark unit back as available
-	err = roster.MarkUnitAvailable(unit1)
-	if err != nil {
-		t.Fatalf("Failed to mark unit available: %v", err)
-	}
-
-	available = roster.GetAvailableCount("Warrior")
-	if available != 2 {
-		t.Errorf("Expected 2 available warriors after returning one, got %d", available)
-	}
-}
-
-func TestUnitRoster_GetAvailableUnits(t *testing.T) {
-	manager := common.NewEntityManager()
-
-	// Initialize components
-	if err := squadcore.InitializeSquadData(manager); err != nil {
-		t.Fatalf("Failed to initialize squad data: %v", err)
-	}
-
-	// Create roster
-	roster := NewUnitRoster(10)
-
-	// Add units
-	unit1 := manager.World.NewEntity().GetID()
-	unit2 := manager.World.NewEntity().GetID()
-	unit3 := manager.World.NewEntity().GetID()
-
-	roster.AddUnit(unit1, "Warrior")
-	roster.AddUnit(unit2, "Mage")
-	roster.AddUnit(unit3, "Archer")
-
-	// Get available units
-	available := roster.GetAvailableUnits()
-	if len(available) != 3 {
-		t.Errorf("Expected 3 available unit types, got %d", len(available))
-	}
-
-	// Mark all warriors as in squad
-	squadID := ecs.EntityID(999)
-	roster.MarkUnitInSquad(unit1, squadID)
-
-	// Should still have 2 available types (Mage and Archer)
-	available = roster.GetAvailableUnits()
-	if len(available) != 2 {
-		t.Errorf("Expected 2 available unit types after placing warrior, got %d", len(available))
-	}
-
-	// Verify warrior is not in available list
-	for _, entry := range available {
-		if entry.UnitType == "Warrior" {
-			t.Error("Warrior should not be in available list")
+	w1, w2, m1 := newUnit(manager, "Warrior"), newUnit(manager, "Warrior"), newUnit(manager, "Mage")
+	for _, id := range []ecs.EntityID{w1, w2, m1} {
+		if err := roster.AddUnit(id); err != nil {
+			t.Fatal(err)
 		}
 	}
-}
 
-func TestUnitRoster_GetUnitEntityForTemplate(t *testing.T) {
-	manager := common.NewEntityManager()
-
-	// Initialize all registered subsystems (including squads via init())
-	common.InitializeSubsystems(manager)
-
-	// Initialize squad templates
-	if err := squadcore.InitializeSquadData(manager); err != nil {
-		t.Fatalf("Failed to initialize squad data: %v", err)
+	if owned, available := roster.CountByType("Warrior", manager); owned != 2 || available != 2 {
+		t.Errorf("warriors = %d owned, %d available; want 2, 2", owned, available)
 	}
 
-	// Create roster
-	roster := NewUnitRoster(10)
-
-	// Add warriors
-	unit1Entity := manager.World.NewEntity()
-	unit2Entity := manager.World.NewEntity()
-	unit1 := unit1Entity.GetID()
-	unit2 := unit2Entity.GetID()
-
-	roster.AddUnit(unit1, "Warrior")
-	roster.AddUnit(unit2, "Warrior")
-
-	// Get entity for template — both available (no SquadMemberComponent)
-	entityID := roster.GetUnitEntityForTemplate("Warrior", manager)
-	if entityID == 0 {
-		t.Error("Expected valid entity ID for Warrior")
+	newSquad(manager, w1)
+	if owned, available := roster.CountByType("Warrior", manager); owned != 2 || available != 1 {
+		t.Errorf("after one joins a squad: %d owned, %d available; want 2, 1", owned, available)
 	}
 
-	// Simulate placing units in squad by adding SquadMemberComponent
-	squadID := ecs.EntityID(999)
-	unit1Entity.AddComponent(squadcore.SquadMemberComponent, &squadcore.SquadMemberData{SquadID: squadID})
-	unit2Entity.AddComponent(squadcore.SquadMemberComponent, &squadcore.SquadMemberData{SquadID: squadID})
-
-	// Should return 0 since both have SquadMemberComponent
-	entityID = roster.GetUnitEntityForTemplate("Warrior", manager)
-	if entityID != 0 {
-		t.Errorf("Expected 0 entity ID when no warriors available, got %d", entityID)
+	details := roster.GetAvailableUnitDetails(manager)
+	if len(details) != 2 || details[0].ID != w2 || details[1].ID != m1 {
+		t.Errorf("available units = %+v, want [w2, m1] in roster order", details)
+	}
+	if details[0].TemplateName != "Warrior" || details[1].TemplateName != "Mage" {
+		t.Errorf("unit types in details = %q, %q", details[0].TemplateName, details[1].TemplateName)
 	}
 
-	// Get entity for non-existent template
-	entityID = roster.GetUnitEntityForTemplate("NonExistent", manager)
-	if entityID != 0 {
-		t.Errorf("Expected 0 entity ID for non-existent template, got %d", entityID)
+	// Leaving the squad makes it available again
+	manager.FindEntityByID(w1).RemoveComponent(squadcore.SquadMemberComponent)
+	if _, available := roster.CountByType("Warrior", manager); available != 2 {
+		t.Errorf("after leaving the squad: %d available, want 2", available)
+	}
+
+	if owned, available := roster.CountByType("Knight", manager); owned != 0 || available != 0 {
+		t.Errorf("unknown type = %d, %d; want 0, 0", owned, available)
 	}
 }
 
-func TestUnitRoster_RemoveUnit(t *testing.T) {
-	manager := common.NewEntityManager()
-
-	// Initialize components
-	if err := squadcore.InitializeSquadData(manager); err != nil {
-		t.Fatalf("Failed to initialize squad data: %v", err)
-	}
-
-	// Create roster
+func TestRegisterSquadUnitsInRoster_AddsOnlyUnownedUnits(t *testing.T) {
+	manager := testfx.NewTestEntityManager()
 	roster := NewUnitRoster(10)
-
-	// Add warriors
-	unit1 := manager.World.NewEntity().GetID()
-	unit2 := manager.World.NewEntity().GetID()
-
-	roster.AddUnit(unit1, "Warrior")
-	roster.AddUnit(unit2, "Warrior")
-
-	// Remove one warrior
-	removed := roster.RemoveUnit(unit1)
-	if !removed {
-		t.Error("Expected unit to be removed")
+	a, b := newUnit(manager, "Warrior"), newUnit(manager, "Mage")
+	squadID := newSquad(manager, a, b)
+	if err := roster.AddUnit(a); err != nil {
+		t.Fatal(err)
 	}
 
-	// Check count
-	entry := roster.Units["Warrior"]
-	if entry.TotalOwned != 1 {
-		t.Errorf("Expected 1 warrior after removal, got %d", entry.TotalOwned)
+	for i := 0; i < 2; i++ { // idempotent
+		if err := RegisterSquadUnitsInRoster(roster, squadID, manager); err != nil {
+			t.Fatalf("RegisterSquadUnitsInRoster: %v", err)
+		}
+	}
+	if len(roster.UnitIDs) != 2 || !roster.Owns(a) || !roster.Owns(b) {
+		t.Errorf("roster = %v, want both squad units exactly once", roster.UnitIDs)
+	}
+}
+
+// Bug R1: units and squads disposed by combat used to stay in the rosters, taking
+// up capacity and showing as ghost entries.
+func TestPruneDisposed_DropsDeadUnitsAndSquads(t *testing.T) {
+	manager := testfx.NewTestEntityManager()
+
+	player := manager.World.NewEntity()
+	units := NewUnitRoster(3)
+	player.AddComponent(UnitRosterComponent, units)
+	alive, dead, spare := newUnit(manager, "Warrior"), newUnit(manager, "Warrior"), newUnit(manager, "Mage")
+	for _, id := range []ecs.EntityID{alive, dead, spare} {
+		if err := units.AddUnit(id); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	// Remove last warrior
-	roster.RemoveUnit(unit2)
+	commanderEntity := manager.World.NewEntity()
+	squads := NewSquadRoster(2)
+	commanderEntity.AddComponent(SquadRosterComponent, squads)
+	livingSquad, destroyedSquad := newSquad(manager, alive), newSquad(manager, dead)
+	for _, id := range []ecs.EntityID{livingSquad, destroyedSquad} {
+		if err := squads.AddSquad(id); err != nil {
+			t.Fatal(err)
+		}
+	}
 
-	// Entry should be removed entirely
-	_, exists := roster.Units["Warrior"]
-	if exists {
-		t.Error("Expected Warrior entry to be removed after last unit removed")
+	if units.CanAddUnit() || squads.CanAddSquad() {
+		t.Fatal("test setup: both rosters should be full")
+	}
+
+	squadcore.DisposeSquadAndUnits(destroyedSquad, manager)
+
+	if got := PruneDisposed(manager); got != 2 {
+		t.Errorf("PruneDisposed dropped %d IDs, want 2 (one unit, one squad)", got)
+	}
+	if units.Owns(dead) || !units.Owns(alive) || !units.Owns(spare) {
+		t.Errorf("unit roster = %v, want the dead unit gone and the others kept", units.UnitIDs)
+	}
+	if len(squads.OwnedSquads) != 1 || squads.OwnedSquads[0] != livingSquad {
+		t.Errorf("squad roster = %v, want only the living squad", squads.OwnedSquads)
+	}
+	if !units.CanAddUnit() || !squads.CanAddSquad() {
+		t.Error("capacity was not freed by pruning")
+	}
+	if PruneDisposed(manager) != 0 {
+		t.Error("a second prune dropped something")
 	}
 }

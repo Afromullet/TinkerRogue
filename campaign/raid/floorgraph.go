@@ -82,8 +82,8 @@ func updateRoomAccessibility(manager *common.EntityManager, nodeID, floorNumber 
 	}
 }
 
-// IsFloorComplete returns true if the stairs room is cleared or accessible
-// (meaning the player has fought through to the exit).
+// IsFloorComplete returns true if the floor's stairs room is cleared. This is the
+// only definition of a finished floor; nothing stores it.
 func IsFloorComplete(manager *common.EntityManager, floorNumber int) bool {
 	rooms := GetAllRoomsForFloor(manager, floorNumber)
 	for _, room := range rooms {

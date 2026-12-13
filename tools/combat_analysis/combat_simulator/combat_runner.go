@@ -4,22 +4,32 @@ import (
 	"fmt"
 	"game_main/core/common"
 	"game_main/core/coords"
+	"game_main/mind/ai"
 	"game_main/tactical/combat/battlelog"
 	"game_main/tactical/combat/combatservices"
-	"game_main/tactical/combat/combatstate"
-	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )
 
+// maxRounds bounds a battle that never resolves (for example two squads that
+// cannot damage each other). Counted in combat rounds, as the turn manager counts them.
 const maxRounds = 100
 
-// RunBattle executes a full combat simulation between two sides.
-// Both sides are AI-controlled. No movement - squads are adjacent and trade blows.
-// Returns the completed BattleRecord for export.
+// RunBattle executes a full combat simulation between two sides and returns the
+// completed BattleRecord for export.
+//
+// Both sides are AI-controlled and the battle runs on the game's own code paths:
+// the real AI (mind/ai) decides every action, and CombatService.EndTurn sequences
+// the turns exactly as it does for the combat screen. Anything measured here is
+// therefore a measurement of the game, not of a simulator-only rule set.
 func RunBattle(manager *common.EntityManager, sideASquadIDs, sideBSquadIDs []ecs.EntityID) *battlelog.BattleRecord {
-	// 1. Create CombatService
+	// 1. Create CombatService with the AI wired in, as setup/gamesetup does
 	combatService := combatservices.NewCombatService(manager)
+	aiSetup := ai.SetupCombatAI(
+		manager, combatService.TurnManager, combatService.MovementSystem,
+		combatService.CombatActSystem, combatService.CombatCache,
+	)
+	combatService.AI.Install(aiSetup.Controller, aiSetup.ThreatProvider, aiSetup.EvalFactory)
 
 	// 2. Create factions (both AI-controlled)
 	factionA := combatService.FactionManager.CreateCombatFaction("Side A", false)
@@ -50,46 +60,22 @@ func RunBattle(manager *common.EntityManager, sideASquadIDs, sideBSquadIDs []ecs
 	// 5. Enable battle recorder
 	combatService.BattleRecorder.SetEnabled(true)
 	combatService.BattleRecorder.Start()
+	combatService.BattleRecorder.SetCurrentRound(combatService.TurnManager.GetCurrentRound())
 
-	// 6. Combat loop
+	// 6. Combat loop. The faction that is first in the turn order plays before any
+	// EndTurn; after that each EndTurn call ends a turn and plays the AI factions
+	// that follow, returning once per round or when the battle is decided.
+	combatService.PlayAITurn()
+
 	var victory *combatservices.VictoryCheckResult
-
-	for round := 0; round < maxRounds; round++ {
-		combatService.BattleRecorder.SetCurrentRound(combatService.TurnManager.GetCurrentRound())
-		currentFaction := combatService.TurnManager.GetCurrentFaction()
-		if currentFaction == 0 {
-			break
-		}
-
-		// Determine enemy faction
-		enemyFaction := factionB
-		if currentFaction == factionB {
-			enemyFaction = factionA
-		}
-
-		// Get alive squads for current faction
-		aliveSquads := combatService.GetAliveSquadsInFaction(currentFaction)
-
-		for _, squadID := range aliveSquads {
-			// Find best enemy target
-			targetID := selectBestTarget(squadID, enemyFaction, combatService, manager)
-			if targetID == 0 {
-				continue
-			}
-
-			// Execute attack
-			combatService.CombatActSystem.ExecuteAttackAction(squadID, targetID)
-		}
-
-		// Check victory
-		victory = combatService.CheckVictoryCondition()
-		if victory.BattleOver {
-			break
-		}
-
-		// End turn (advances to next faction, resets action states)
-		if err := combatService.TurnManager.EndTurn(); err != nil {
+	for combatService.TurnManager.GetCurrentRound() <= maxRounds {
+		report, err := combatService.EndTurn()
+		if err != nil {
 			fmt.Printf("  WARNING: EndTurn error: %v\n", err)
+			break
+		}
+		if report.Victory != nil {
+			victory = report.Victory
 			break
 		}
 	}
@@ -107,32 +93,4 @@ func RunBattle(manager *common.EntityManager, sideASquadIDs, sideBSquadIDs []ecs
 
 	record := combatService.BattleRecorder.Finalize(victorInfo)
 	return record
-}
-
-// selectBestTarget picks the best enemy squad to attack.
-// Priority: most damaged first (focus fire), then smallest squad.
-func selectBestTarget(attackerID ecs.EntityID, enemyFactionID ecs.EntityID, cs *combatservices.CombatService, manager *common.EntityManager) ecs.EntityID {
-	enemySquads := combatstate.GetActiveSquadsForFaction(enemyFactionID, manager)
-	if len(enemySquads) == 0 {
-		return 0
-	}
-
-	bestTarget := ecs.EntityID(0)
-	lowestHP := 2.0 // HP percent is 0.0-1.0, so 2.0 means "not set"
-
-	for _, enemyID := range enemySquads {
-		if squadcore.IsSquadDestroyed(enemyID, manager) {
-			continue
-		}
-
-		hp := squadcore.GetSquadHealthPercent(enemyID, manager)
-
-		// Prefer most damaged (lowest HP %)
-		if hp < lowestHP {
-			lowestHP = hp
-			bestTarget = enemyID
-		}
-	}
-
-	return bestTarget
 }

@@ -126,10 +126,5 @@ func createTestUnit(manager *common.EntityManager, squadID ecs.EntityID, row, co
 		TargetCells: nil,                         // Not used for MeleeRow
 	})
 
-	// Add attack range component (default to melee range 1)
-	unit.AddComponent(squadcore.AttackRangeComponent, &squadcore.AttackRangeData{
-		Range: 1,
-	})
-
 	return unit
 }

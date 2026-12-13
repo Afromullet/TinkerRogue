@@ -176,7 +176,7 @@ func TestCalculateUnitDamageByID_MagicDamageUsesMagicFormula(t *testing.T) {
 		AttackType:  unitdefs.AttackTypeMagic,
 		TargetCells: [][2]int{{0, 0}},
 	})
-	attacker.AddComponent(squadcore.AttackRangeComponent, &squadcore.AttackRangeData{Range: 4})
+	attackerAttr.AttackRange = 4
 
 	// Create defender with low magic defense
 	defender := manager.World.NewEntity()
@@ -250,7 +250,7 @@ func TestCalculateUnitDamageByID_MagicDefenseApplied(t *testing.T) {
 		AttackType:  unitdefs.AttackTypeMagic,
 		TargetCells: [][2]int{{0, 0}},
 	})
-	attacker.AddComponent(squadcore.AttackRangeComponent, &squadcore.AttackRangeData{Range: 4})
+	attackerAttr.AttackRange = 4
 
 	// Create magic defender: Sorcerer with Magic=14
 	defender := manager.World.NewEntity()

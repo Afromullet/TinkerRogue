@@ -6,19 +6,19 @@ import (
 	"github.com/bytearena/ecs"
 )
 
-// QueuedAttack represents an attack queued for animation.
-type QueuedAttack struct {
+// ExecutedAttack is an attack that has already been resolved. Reported so a
+// presentation layer can replay it.
+type ExecutedAttack struct {
 	AttackerID ecs.EntityID
 	DefenderID ecs.EntityID
 }
 
-// AITurnController handles AI decision-making for a faction turn.
-// Used by combat_turn_flow.go to avoid importing mind/ai directly.
+// AITurnController handles AI decision-making for a faction turn. Implemented by
+// mind/ai; defined here so CombatService can drive the AI without importing it.
 type AITurnController interface {
-	DecideFactionTurn(factionID ecs.EntityID) bool
-	HasQueuedAttacks() bool
-	GetQueuedAttacks() []QueuedAttack
-	ClearAttackQueue()
+	// DecideFactionTurn plays the faction's whole turn and returns the attacks it
+	// executed, in order. The controller keeps no record of them afterwards.
+	DecideFactionTurn(factionID ecs.EntityID) []ExecutedAttack
 	// Reset drops per-combat threat evaluator state at teardown.
 	Reset()
 }
@@ -27,7 +27,8 @@ type AITurnController interface {
 // Implemented by behavior.FactionThreatLevelManager; defined here so tactical/gui
 // layers can use threat data without importing mind/behavior.
 type ThreatProvider interface {
-	AddFaction(factionID ecs.EntityID)
+	// UpdateAllFactions recomputes threat for every faction currently in combat.
+	// The provider finds the factions itself; nothing has to register them.
 	UpdateAllFactions()
 	GetSquadThreatAtRange(factionID, squadID ecs.EntityID, distance int) (float64, bool)
 	// Reset drops all tracked faction threat state at combat teardown.

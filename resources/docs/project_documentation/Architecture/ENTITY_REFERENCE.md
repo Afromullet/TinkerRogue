@@ -1,5 +1,8 @@
 # TinkerRogue Entity & Component Reference
 
+> **Updated 2026-12-13 (unit roster).** `UnitRoster` now stores only ownership: `UnitIDs []ecs.EntityID` and `MaxUnits`. A unit's type is read from its `UnitTypeComponent` and whether it is in a squad from `SquadMemberComponent` (`CountByType`, `GetAvailableUnitDetails`, `IsUnitAvailable`). `UnitRosterEntry`, `TotalOwned`, `UnitsInSquads`, `MarkUnitInSquad`/`MarkUnitAvailable`, the roster-level `AssignUnitToSquad`/`UnassignUnitFromSquad` wrappers and `GetUnitEntityForTemplate` are gone; commands call `squadcore.PlaceUnitInSquad`/`UnassignUnitFromSquad` directly and `AddUnitCommand` takes the unit's entity ID. `roster.PruneDisposed` drops disposed units and squads from every roster and runs at the end of every battle (`EncounterService.ExitCombat`). The save stores the ID list plus the units that are in no squad. Passages below that describe the per-type entries predate this.
+
+
 **Last Updated:** 2026-04-21
 
 This document is the definitive reference for every ECS entity type in TinkerRogue. It documents the exact components attached to each entity at creation time, including field names, types, and purposes. Component definitions are sourced directly from the codebase; do not use this document as a substitute for reading source, but use it to quickly understand what data lives on any given entity.
@@ -385,8 +388,7 @@ A unit entity is built from three cooperating functions:
 | `squadcore.UnitRoleComponent` | — | `*squadcore.UnitRoleData` | `Role unitdefs.UnitRole` | `RoleTank`, `RoleDPS`, or `RoleSupport`; drives combat targeting |
 | `squadcore.TargetRowComponent` | — | `*squadcore.TargetRowData` | `AttackType`, `TargetCells [][2]int` | Attack targeting mode; `TargetCells` only used for `AttackTypeMagic` and `AttackTypeHeal` |
 | `squadcore.CoverComponent` | — | `*squadcore.CoverData` | `CoverValue float64`, `CoverRange int`, `RequiresActive bool` | **Optional.** Only added when `template.CoverValue > 0` |
-| `squadcore.AttackRangeComponent` | — | `*squadcore.AttackRangeData` | `Range int` | World-tile attack range: Melee=1, Ranged=3, Magic=4 |
-| `squadcore.MovementSpeedComponent` | — | `*squadcore.MovementSpeedData` | `Speed int` | Tiles per turn; squad speed = minimum of all member speeds |
+| *(in `common.Attributes`)* | — | — | `AttackRange int`, `MovementSpeed int` | Set from the monster template. Attack range in world tiles (Melee=1, Ranged=3, Magic=4); squad speed = minimum of living members' `MovementSpeed`. Stat effects modify these fields directly |
 | `unitprogression.ExperienceComponent` | — | `*unitprogression.ExperienceData` | `Level`, `CurrentXP`, `XPToNextLevel` | XP tracking; starts at Level 1 |
 | `unitprogression.StatGrowthComponent` | — | `*unitprogression.StatGrowthData` | `Strength`, `Dexterity`, `Magic`, `Leadership`, `Armor`, `Weapon` (each `GrowthGrade`) | Per-stat level-up growth rates: S=90%, A=75%, B=60%, C=45%, D=30%, E=15%, F=5% |
 | `squadcore.LeaderComponent` | `squadcore.LeaderTag` | `*squadcore.LeaderData` | `Leadership int`, `Experience int` | **Optional / Leader only.** Added by `AddLeaderComponents()` for the first unit or when `IsLeader = true` |
@@ -919,12 +921,10 @@ Alphabetical listing of every component variable with the entity types that use 
 | `spells.ManaComponent` | `tactical/powers/spells` | Squad Entity (optional, when leader has spells) |
 | `spells.SpellBookComponent` | `tactical/powers/spells` | Squad Entity (optional, when leader has spells) |
 | `squadcore.AbilitySlotComponent` | `tactical/squads/squadcore` | Unit Entity (leader only) |
-| `squadcore.AttackRangeComponent` | `tactical/squads/squadcore` | Unit Entity |
 | `squadcore.CooldownTrackerComponent` | `tactical/squads/squadcore` | Unit Entity (leader only) |
 | `squadcore.CoverComponent` | `tactical/squads/squadcore` | Unit Entity (optional, when `CoverValue > 0`) |
 | `squadcore.GridPositionComponent` | `tactical/squads/squadcore` | Unit Entity |
 | `squadcore.LeaderComponent` | `tactical/squads/squadcore` | Unit Entity (leader only) |
-| `squadcore.MovementSpeedComponent` | `tactical/squads/squadcore` | Unit Entity |
 | `squadcore.SquadComponent` | `tactical/squads/squadcore` | Squad Entity, Garrison Squad Entity |
 | `squadcore.SquadMemberComponent` | `tactical/squads/squadcore` | Unit Entity (when in a squad) |
 | `squadcore.TargetRowComponent` | `tactical/squads/squadcore` | Unit Entity |

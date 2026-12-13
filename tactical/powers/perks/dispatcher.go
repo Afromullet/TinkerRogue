@@ -176,7 +176,12 @@ func (d *SquadPerkDispatcher) DamageRedirect(defenderID, defenderSquadID ecs.Ent
 // Lifecycle dispatch methods
 // ========================================
 
-// DispatchTurnStart resets per-turn state and runs TurnStart hooks for all squads in a faction.
+// DispatchTurnStart begins a turn for the given squads: it snapshots and clears
+// the shared per-turn tracking, clears the per-perk turn state, then runs the
+// TurnStart hooks, which set up the state for the turn that is starting.
+//
+// Per-perk turn state therefore lives from one of its owner's turn starts to the
+// next: through the owner's own turn and the enemy turns that follow it.
 func (d *SquadPerkDispatcher) DispatchTurnStart(squadIDs []ecs.EntityID, roundNumber int, manager *common.EntityManager) {
 	for _, squadID := range squadIDs {
 		roundState := GetRoundState(squadID, manager)
@@ -188,28 +193,28 @@ func (d *SquadPerkDispatcher) DispatchTurnStart(squadIDs []ecs.EntityID, roundNu
 	}
 }
 
-// DispatchRoundEnd resets per-round state for all squads with perks.
-func (d *SquadPerkDispatcher) DispatchRoundEnd(manager *common.EntityManager) {
-	for _, result := range manager.World.Query(PerkSlotTag) {
-		squadID := result.Entity.GetID()
-		roundState := GetRoundState(squadID, manager)
-		if roundState != nil {
-			ResetPerkRoundStateRound(roundState)
-		}
-	}
-}
-
-// DispatchAttackTracking updates perk round state after an attack resolves.
+// DispatchAttackResolved runs once after a squad attack action has been applied.
+// It records the shared attack tracking and runs the AttackResolved hook for the
+// perks of both squads, which is where "next attack" bonuses are used up and
+// per-attack counters advance.
 // attackerSquadID and defenderSquadID must be squad entity IDs; PerkRoundStateComponent is on squads, not units.
-func (d *SquadPerkDispatcher) DispatchAttackTracking(attackerSquadID, defenderSquadID ecs.EntityID, manager *common.EntityManager) {
-	attackerState := GetRoundState(attackerSquadID, manager)
-	if attackerState != nil {
+func (d *SquadPerkDispatcher) DispatchAttackResolved(attackerSquadID, defenderSquadID ecs.EntityID, manager *common.EntityManager) {
+	if attackerState := GetRoundState(attackerSquadID, manager); attackerState != nil {
 		attackerState.AttackedThisTurn = true
 	}
-
-	defenderState := GetRoundState(defenderSquadID, manager)
-	if defenderState != nil {
+	if defenderState := GetRoundState(defenderSquadID, manager); defenderState != nil {
 		defenderState.WasAttackedThisTurn = true
+	}
+
+	for _, ownerID := range []ecs.EntityID{attackerSquadID, defenderSquadID} {
+		d.run(ownerID, manager, HookContext{
+			AttackerSquadID: attackerSquadID,
+			DefenderSquadID: defenderSquadID,
+			SquadID:         ownerID,
+		}, func(ctx *HookContext, b PerkBehavior) bool {
+			b.AttackResolved(ctx)
+			return true
+		})
 	}
 }
 

@@ -128,7 +128,7 @@ func (ups *UnitPurchaseService) PurchaseUnit(playerID ecs.EntityID, template uni
 	unitID := unitEntity.GetID()
 
 	// Step 2: Add to roster (with rollback on failure)
-	if err := roster.AddUnit(unitID, template.UnitType); err != nil {
+	if err := roster.AddUnit(unitID); err != nil {
 		// Rollback: Dispose entity
 		pos := common.GetComponentType[*coords.LogicalPosition](unitEntity, common.PositionComponent)
 		ups.entityManager.CleanDisposeEntity(unitEntity, pos)
@@ -185,70 +185,5 @@ func (ups *UnitPurchaseService) GetUnitOwnedCount(playerID ecs.EntityID, unitTyp
 		return 0, 0
 	}
 
-	entry, exists := roster.Units[unitType]
-	if !exists {
-		return 0, 0
-	}
-
-	available = roster.GetAvailableCount(unitType)
-	return entry.TotalOwned, available
-}
-
-// RefundResult contains information about a refund transaction
-type RefundResult struct {
-	Success        bool
-	Error          string
-	GoldRefunded   int
-	RemainingGold  int
-	RosterCount    int
-	RosterCapacity int
-}
-
-// RefundUnitPurchase refunds a purchased unit and returns gold to player
-// This is used for undo operations in the command pattern
-func (ups *UnitPurchaseService) RefundUnitPurchase(playerID ecs.EntityID, unitID ecs.EntityID, costPaid int) *RefundResult {
-	result := &RefundResult{}
-
-	// Get player resources
-	resources := common.GetResourceStockpile(playerID, ups.entityManager)
-	if resources == nil {
-		result.Error = "player resources not found"
-		return result
-	}
-
-	// Get player roster
-	roster := rstr.GetPlayerRoster(playerID, ups.entityManager)
-	if roster == nil {
-		result.Error = "player roster not found"
-		return result
-	}
-
-	// Find the unit entity
-	unitEntity := ups.entityManager.FindEntityByID(unitID)
-	if unitEntity == nil {
-		result.Error = fmt.Sprintf("unit %d not found", unitID)
-		return result
-	}
-
-	// Step 1: Remove from roster
-	removed := roster.RemoveUnit(unitID)
-	if !removed {
-		result.Error = "failed to remove unit from roster"
-		return result
-	}
-
-	// Step 2: Refund gold
-	resources.AddGold(costPaid)
-
-	// Step 3: Dispose unit entity
-	pos := common.GetComponentType[*coords.LogicalPosition](unitEntity, common.PositionComponent)
-	ups.entityManager.CleanDisposeEntity(unitEntity, pos)
-
-	// Transaction successful - populate result
-	result.Success = true
-	result.GoldRefunded = costPaid
-	result.RemainingGold = resources.Gold
-	result.RosterCount, result.RosterCapacity = roster.GetUnitCount()
-
-	return result
+	return roster.CountByType(unitType, ups.entityManager)
 }

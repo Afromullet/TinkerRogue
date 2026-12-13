@@ -6,7 +6,7 @@ This document is the plan and its evidence in one file. Sections 1 to 7 are the 
 
 It replaces two earlier documents, both deleted on 2026-11-28: the full design review (4,368 lines; its synthesis sections 1 to 9 are superseded by Sections 1 to 7 here, and its evidence sections 10 to 20 are Appendix C unchanged), and an action plan (2026-11-08) that transcribed the review into about 170 equal-weight checkboxes with the instruction "work top to bottom"; its items are all here, re-ordered into tiers.
 
-**State of the tree (rechecked 2026-12-13).** HEAD is `5af54da`; Tier 1 items 1 and 2 are finished but sit uncommitted in the working tree (300 files, 17 deleted; see Section 0). On that tree `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass, `staticcheck ./...` reports nothing, `gofmt -l` prints nothing, and `deadcode -test ./...` reports only `campaign/overworld/victory` and `threat.CountHighIntensityThreats` (kept for Tier 1 item 14). Gone since the review: `SquadDeploymentMode`, `HandleFlee` and the flee path, `CommandHistory`, the GUI render caches and `SquadInfoCache`, `WorldTags`, the garrison tile generator, the fog-of-war and stairs leftovers. Still true, so the findings behind Tier 1 items 3 to 17 still describe the code: `campaign/overworld/victory` is imported by nothing; `Queries.ECSManager` reach-throughs remain in `gui/`; `CombatQueryCache` is still threaded through combat; six gamedata files are still loaded by hand outside `templates`; the combat simulator has its own `RunBattle` loop and `selectBestTarget`; the turn sequence lives in `gui/guicombat/combat_turn_flow.go`; `TacticalState.PostCombatReturnMode` still exists. Appendix C was written against `d99ffdd`: its line numbers, line counts and dead-code lists predate the item 2 deletions.
+**State of the tree (rechecked 2026-12-13).** Tier 1 items 1 and 2 were committed as `b35957e`; items 4 to 8 are finished and uncommitted on top of it (see Section 0). On that tree `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass, `staticcheck ./...` reports nothing, `gofmt -l` prints nothing, and `deadcode -test ./...` reports only `campaign/overworld/victory` and `threat.CountHighIntensityThreats` (kept for Tier 1 item 14). Gone since the review: `SquadDeploymentMode`, `HandleFlee` and the flee path, `CommandHistory`, the GUI render caches and `SquadInfoCache`, `WorldTags`, the garrison tile generator, the fog-of-war and stairs leftovers. Still true, so the findings behind Tier 1 items 3 to 17 still describe the code: `campaign/overworld/victory` is imported by nothing; `Queries.ECSManager` reach-throughs remain in `gui/`; `CombatQueryCache` is still threaded through combat; six gamedata files are still loaded by hand outside `templates`. Appendix C was written against `d99ffdd`: its line numbers, line counts and dead-code lists predate the item 2 deletions.
 
 ---
 
@@ -33,6 +33,7 @@ Defaults acted on without asking, because the review and the plan agreed: D5 (de
 ### Session log
 
 - **2026-11-28, session 1.** Tier 1 item 1 done except the gofmt pass (question 4). Tier 1 item 2 done except the three decision-gated deletions (questions 1 to 3). Net change in the working tree: 251 files, +1,184 / −5,723 lines, 14 files deleted, 2 added (`staticcheck.conf`, `setup/gamesetup/debug_artifacts.go`). Verification on the final tree: `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass; `staticcheck ./...` reports zero findings; `deadcode -test ./...` reports only `campaign/overworld/victory` (D1, rewired in item 14) and `world/garrisongen.NewGarrisonRaidGenerator` (D2). Documentation updated: `CLAUDE.md`, `.claude/agents/gui-architect.md`, `DOCUMENTATION.md`, `PROJECT_LAYOUT.md`, `PACKAGE_DEPENDENCIES.md`, stale-section banners on `GUI_DOCUMENTATION.md` and `CACHING_OVERVIEW.md`, `COMBAT_PIPELINES.md`. Save compatibility: every removed persistent field is simply an ignored JSON key on load; `RaidStatus` numbering and `savedLeader` were kept so old saves still load. Note for test runs on this Mac: `go test ./...` without `-p 1` intermittently crashes in Ebitengine's GLFW init when several test binaries start at once; serial runs are clean. Next: answer questions 1 to 5, commit, run the gofmt pass, then Tier 1 item 3 (confirm the traced bugs in a running game) and item 4.
+- **2026-12-13, session 3.** Tier 1 item 4 done (C4 removed; see the item). Item 5 done, all three changes (L4, L5, C25; see the item): explicit combat exit, the headless turn driver `CombatService.EndTurn`, and the combat simulator running on the real AI and the driver. Item 6 done (L1, L2, L3, G11; see the item): raid progression is owned by `RaidRunner`. Item 7 done (C1, C2, C3, C9, C10, C11, C20, C23; see the item), with D7 applied at its default and three small perk rule changes listed there. Item 8 done (R1, R3, S1, S5; see the item): the roster stores only ownership. Item 3 was skipped because it needs a person playing the game; it is still open and nothing after it depends on it. Rechecked the "State of the tree" paragraph at the top. `go build`, `go vet`, `go test -p 1 ./...`, `staticcheck`, `gofmt -l` clean; `deadcode -test` unchanged. Stale but untouched: `ECS_BEST_PRACTICES.md` still uses `AttackRangeComponent` in three illustrative snippets. Items 1 and 2 were committed as `b35957e` during this session; items 4 to 8 are uncommitted. Next: item 3 (yours, now also covering L4/L5 and the speed effects), then item 9 (one way to build a unit and a squad; `templates` becomes pure data).
 - **2026-11-28, session 2 (interview).** Decisions D2, D3, D4 answered and executed; commit policy and deprecation timing settled. Tier 1 items 1 and 2 are now complete. Final tree: 300 files changed against `8ab5495`, +1,360 / −7,355 lines, 17 files deleted. `go build ./...`, `go vet ./...`, `go test -p 1 ./...` pass; `staticcheck ./...` zero findings; `deadcode -test ./...` reports only `campaign/overworld/victory` and `threat.CountHighIntensityThreats` (both D1, rewired in Tier 1 item 14); `gofmt -l` prints nothing. Next: Tier 1 item 3 (confirm the traced bugs in a running game), then item 4.
 
 ---
@@ -71,7 +72,7 @@ Product decisions that determine whether code is deleted or finished. Defaults a
 | D4 | Should the squad editor have undo? | **No.** Editor and unit-purchase undo deleted with `CommandHistory` and the Ctrl+Z text; this also removes bug R2. Combat move undo (`ActionUndoMove`, `MoveSquadCommand.Undo`) is a reachable, bound feature outside this question and stays; `SquadCommand` lost `Undo`, and the one undoable command implements `UndoableCommand`. | **Decided: delete (2026-11-28).** Done. |
 | D5 | Keep the squad deployment mode? | **Delete.** Never reachable; about 530 lines. | Default (review agrees) |
 | D6 | Is "attack mode" a real combat state? | **Remove** the flag, button and 1/2/3 target hotkeys. | Default (review agrees) |
-| D7 | Can healing save a unit that took lethal damage in the same exchange? | **No.** Resolve all damage of an attack, determine deaths once, then heal survivors only. One rule, easiest to explain in the UI, and it makes "did this unit die" a single computed fact (Tier 1 item 7). Today the code does both. | Default; confirm |
+| D7 | Can healing save a unit that took lethal damage in the same exchange? | **No.** Resolve all damage of an attack, determine deaths once, then heal survivors only. One rule, easiest to explain in the UI, and it makes "did this unit die" a single computed fact (Tier 1 item 7). Today the code does both. | **Default applied 2026-12-13** (Tier 1 item 7); still yours to confirm or reverse |
 | D8 | What happens when a squad leader dies? | **Promote the surviving unit with the highest Leadership**, inside `SetSquadLeader`, and nowhere else. | Default; confirm |
 | D9 | Do perk role restrictions restrict equipping? | Your call. If yes, enforce in `EquipPerk`; if no, delete the field from data and UI. | Open |
 | D10 | Are `Formation`, `Morale`, `SquadLevel`, `TurnCount` planned mechanics? | **Delete** the fields, the formation parameter at nine call sites, and the save fields; re-add with the feature. | Default (review agrees) |
@@ -150,7 +151,7 @@ The review traced these in code only; nothing was executed. Confirm them against
 
 ### 4. Movement speed and attack range have one home (S)
 
-- [ ] Done.
+- [x] Done. *Done 2026-12-13: `common.Attributes` is the owner. `squadcore.AttackRangeComponent`/`MovementSpeedComponent` and their data types are deleted, `UnitTemplate` lost its two duplicate fields, and combat, AI, evaluation, the battle log and the purchase screen read `Attributes`. New `squadcore.GetSquadAttackRange` replaces the two private copies in `combatcore` and `mind/ai`. `GetSquadMovementSpeedOrDefault` falls back only for a squad with no living units, so a squad slowed to 0 stays at 0 instead of getting the default. Save: both stats are written once, in the attribute block; the member-level keys are read from older saves only. Tests: `TestSpeedAndRangeEffects_ReachSquadQueries`, `TestRoundTrip_SquadChunk_SpeedAndRange`. Not confirmed in a running game. Left for item 12: effects still reverse with clamped inverse arithmetic (C15)*
 
 Effects write the `common.Attributes` copy and combat reads the `squadcore` component, so eleven gamedata effects do nothing on squad units. Pick the owner (§10, §12 name it) and derive the other. Removes C4.
 
@@ -158,17 +159,17 @@ Effects write the `common.Attributes` copy and combat reads the `squadcore` comp
 
 ### 5. The combat turn sequence is a headless operation, and combat exit is explicit (L)
 
-- [ ] First change (S, independently valuable): combat exit is an explicit `finishCombat` call, not a side effect of `CombatMode.Exit`, which keeps only visual cleanup (L4). The post-combat destination is derived from the active encounter's combat type, not stored in `TacticalState.PostCombatReturnMode` where `Reset()` clears it on every End Turn (L5). (§3.1, §19)
-- [ ] Second change: the turn sequence (end turn, victory check, AI turn, next turn) is one headless operation on `combatservices.CombatService` that returns what happened; `CombatTurnFlow` in the GUI calls it and decides only what to animate (§3.1). The AI returns the attacks it executed; the playback queue leaves `mind/ai` (§15). The AI discovers factions itself instead of depending on the visualization manager registering them (C25, §15).
-- [ ] Third change: the combat simulator's `RunBattle` calls the driver and the real AI instead of its own loop and `selectBestTarget`; make at least one simulator scenario a `go test` in `tools/combat_analysis`, so a change to the turn sequence fails a test.
+- [x] *Done 2026-12-13: `CombatTurnFlow.finishCombat` does exit, log export, threat-state reset and the transition request; `CombatMode.Exit` only clears visuals. The destination comes from the new `EncounterController.PostCombatReturnMode()`; `TacticalState.PostCombatReturnMode`, `ModeCoordinator.SetPostCombatReturnMode` and the cached victory result on `CombatExitController` are deleted. `RaidMode.Enter` shows the summary on a pending `LastEncounterResult` instead of on `fromMode == "combat"`, which the animation-screen path would have missed. Test: `mind/encounter/encounter_service_test.go`. The GUI path itself is not covered by a test and was not run in the game; confirm L4 and L5 under item 3. Not done from §19: `TriggeredEncounterID` was already gone; `Reset()` is now selection state only.* First change (S, independently valuable): combat exit is an explicit `finishCombat` call, not a side effect of `CombatMode.Exit`, which keeps only visual cleanup (L4). The post-combat destination is derived from the active encounter's combat type, not stored in `TacticalState.PostCombatReturnMode` where `Reset()` clears it on every End Turn (L5). (§3.1, §19)
+- [x] *Done 2026-12-13: `CombatService.EndTurn()` in `tactical/combat/combatservices/turn_driver.go` runs end turn, victory check and every following AI faction, and returns a `TurnReport` (AI turns with their attacks, victory, current faction, round). `CombatTurnFlow` is now `HandleEndTurn` → `presentTurn` → `showTurnResult`; it replays the reported attacks and calls `finishCombat`. `AITurnController.DecideFactionTurn` returns `[]ExecutedAttack`; the queue methods and `GetAIController` are deleted. `ThreatProvider.AddFaction` is deleted: `FactionThreatLevelManager.UpdateAllFactions` discovers factions from the ECS and drops disposed ones. C25 fixed (`AIController.Reset` clears the evaluator map in place). The driver also keeps the battle recorder's round in step, so the GUI no longer pushes it. Behaviour differences: with more than one AI faction, all AI logic now runs before any animation plays; the next faction's turn-start reset and the turn-end hook run before the animations rather than after. Tests: `turn_sequence_test.go` now drives `EndTurn` (14 tests). The animation chaining was not run in the game.* Second change: the turn sequence (end turn, victory check, AI turn, next turn) is one headless operation on `combatservices.CombatService` that returns what happened; `CombatTurnFlow` in the GUI calls it and decides only what to animate (§3.1). The AI returns the attacks it executed; the playback queue leaves `mind/ai` (§15). The AI discovers factions itself instead of depending on the visualization manager registering them (C25, §15).
+- [x] *Done 2026-12-13: `RunBattle` installs the real AI (`ai.SetupCombatAI`) and loops on `CombatService.EndTurn`; `selectBestTarget` is deleted. `tools/combat_analysis/combat_simulator/simulator_test.go` runs a melee duel and a melee-vs-ranged duel as `go test`. All 495 scenarios complete. Against the old stand-still loop (seed 1): Side A 255 → 246, Side B 204 → 194, undecided at the round cap 36 → 55. The new undecided battles are mostly ones where the AI stops engaging on an open field (healer squads, some ranged matchups: a handful of attacks, then nothing for the rest of 100 rounds). That is the game AI's behaviour and worth a look when AI tuning is next done (D17); the simulator has no map bounds or terrain, which may exaggerate it. Still not loaded by the simulator: `combatbalanceconfig.json` (C21, item 13). Runs are not yet reproducible from the seed (item 16).* Third change: the combat simulator's `RunBattle` calls the driver and the real AI instead of its own loop and `selectBestTarget`; make at least one simulator scenario a `go test` in `tools/combat_analysis`, so a change to the turn sequence fails a test.
 
 **What it unblocks:** every rule moved into the simulation later (items 7, 11, 12) is immediately exercised headlessly; AI spell and artifact use (in your todo) has a place to be driven and tested; balance runs measure the real game.
 
-**Safety net:** before the second change, write characterization tests for the current end-turn behavior through `CombatService` (who acts, when victory is detected, what state is reset). `combatcore` already has 2,472 test lines to build from.
+**Safety net:** before the second change, write characterization tests for the current end-turn behavior through `CombatService` (who acts, when victory is detected, what state is reset). `combatcore` already has 2,472 test lines to build from. *Done 2026-12-13: `tactical/combat/combatservices/turn_sequence_test.go`, ten tests. They passed unchanged when their hand-written copy of the GUI's control flow was replaced by a call to `CombatService.EndTurn`. Not covered: the animation chaining in the GUI.*
 
 ### 6. Raid progression is owned by `RaidRunner` (M)
 
-- [ ] Done.
+- [x] Done. *Done 2026-12-13: `RaidRunner` has the verbs `StartRaid` (enters floor 1), `StartDefaultRaid`, `Resume`, `Retreat`, `SelectRoom` (validates every room kind; resolves rest rooms and stairs; returns a `RoomOutcome`) and `StartRoomEncounter` (auto-deploys if needed). One `endRaid(status)` ends every raid. The resolver no longer writes the raid status. The post-combat callback is registered once and kept; the runner ignores battles it did not start (`encounterInProgress`). `IsActive` reads the ECS, so `raidEntityID`, `RestoreFromSave` and the restore code in `game_main/setup.go` are gone. `FloorStateData.IsComplete` and its save field are deleted (`IsFloorComplete` is the one definition; old saves load, and `Resume` moves on a raid saved on cleared stairs). `RaidMode` lost `autoStartRaid`, `checkFloorAdvancement`, its room-type switch, its deployment fallback and its direct status write. The summary shows victory or defeat and whether the raid ended; final-floor stairs show a raid-complete summary. Tests: `campaign/raid/raidrunner_test.go` (12, headless, through the real encounter service and combat teardown). The raid screen was not run in the game. Not done here (Tier 2): the four redundant squad ID lists, the deploy panel (D16), the config fallbacks (item 13).*
 
 Resume, start, room selection, floor advance, defeat and the final floor's stairs become verbs on `RaidRunner`; `gui/guiraid` calls them and stops carrying its own copy of the progression rules, which today contradict the runner's (§16, §19). Specifically: raid defeat is processed (the resolver currently sets `RaidDefeat` before the callback whose guard then skips it, L1); the final floor's stairs end the raid (L2); the post-combat callback is registered per raid so a second raid in one session is processed (L3); the summary panel reads the outcome instead of always saying "Room Cleared" (G11).
 
@@ -176,16 +177,16 @@ Resume, start, room selection, floor advance, defeat and the final floor's stair
 
 ### 7. Combat resolution has one path and one notion of death (M)
 
-- [ ] Pending-HP model inside `processAttack`: all hits accumulate, deaths are determined once, and `AttackEvent.WasKilled`, `DamageRecord.UnitsKilled`, `WouldSquadSurvive` and disposal agree. After D7. Removes C2, C3, C10, C11 (§13).
-- [ ] Spell damage goes through the same apply, resolve, dispose and notify step as attacks, instead of writing HP directly (C20, §14).
-- [ ] Perk per-turn state resets at turn start, not at round end where it is wiped right after TurnStart hooks set it (C1, C23, §14).
-- [ ] Perk modifier hooks are read-only; "next attack" bonuses are consumed per squad attack, not by the first unit's first hit (C9, §14).
+- [x] *Done 2026-12-13: `combatcore.settleDamage` is the one place a death is decided, from pending HP (current HP minus damage recorded so far in the exchange); `settleHit` applies the redirect first and writes the event from the settled result. Resolute is asked only on the damage that would actually kill, and also for a redirect target. `RecordDamageToUnit`, `applyDeathOverride` and the per-hit kill prediction in `CalculateDamage` are deleted. Per D7 (default applied, not confirmed by you): damage first, then healing for survivors only; a lethally hit unit is not a heal target and applied healing skips dead units. Tests: `combatcore/death_model_test.go`.* Pending-HP model inside `processAttack`: all hits accumulate, deaths are determined once, and `AttackEvent.WasKilled`, `DamageRecord.UnitsKilled`, `WouldSquadSurvive` and disposal agree. After D7. Removes C2, C3, C10, C11 (§13).
+- [x] *Done 2026-12-13, partly: attacks and spells now share the casualty step `combatdisposal.ResolveSquadCasualties` (destroyed squad removed, dead units in a surviving squad disposed), which fixes C20. Spells still write HP themselves, are not recorded by the battle recorder and fire no completion event; that needs the validated spell entry point of item 11. Tests: `spells/spells_test.go`.* Spell damage goes through the same apply, resolve, dispose and notify step as attacks, instead of writing HP directly (C20, §14).
+- [x] *Done 2026-12-13: per-perk turn state is cleared in `ResetPerkRoundStateTurn` at the owner's turn start, before the TurnStart hooks; `DispatchRoundEnd`/`ResetPerkRoundStateRound` are deleted. `CombatService.InitializeCombat` runs the perk turn-start step for the factions that do not act first (C23). Side effect to know: those factions' Fortify counter starts one higher than before, matching what the first faction has when it is first attacked.* Perk per-turn state resets at turn start, not at round end where it is wiped right after TurnStart hooks set it (C1, C23, §14).
+- [x] *Done 2026-12-13: new `PerkBehavior.AttackResolved` hook, run once per squad attack action for both squads by `DispatchAttackResolved` (was `DispatchAttackTracking`). Counterpunch, Deadshot's Patience, Opening Salvo, Reckless Assault, Adaptive Armor and Grudge Bearer no longer write state in modifier hooks. Rule changes that came with it: Counterpunch and Deadshot's Patience no longer apply to counterattacks (so a counterattack cannot spend them); Reckless Assault's vulnerability now lasts until the owner's next turn and still applies to the counterattack answering its attack. Tests updated and added in `perks_test.go`.* Perk modifier hooks are read-only; "next attack" bonuses are consumed per squad attack, not by the first unit's first hit (C9, §14).
 
 **Why here:** this is the heart of the game, the record-then-apply structure in `ExecuteAttackAction` is already sound, and the simulator from item 5 now verifies it.
 
 ### 8. The roster stores only ownership (M)
 
-- [ ] Done.
+- [x] Done. *Done 2026-12-13: `UnitRoster` is `UnitIDs` + `MaxUnits`; type, counts and availability are queries (`CountByType`, `GetAvailableUnitDetails`, `IsUnitAvailable`). Deleted: `UnitRosterEntry`, the per-squad map, the private index, `MarkUnitInSquad`/`MarkUnitAvailable`, the roster-level assign/unassign wrappers with their rollback, `GetUnitEntityForTemplate`, and the unreferenced `RefundUnitPurchase`. `AddUnitCommand` takes the unit's entity ID (R3). `roster.PruneDisposed` runs at the end of every battle in `EncounterService.ExitCombat` and drops disposed units and squads from all rosters (R1). Save: the player chunk writes the ID list and the units that are in no squad (S1); nothing needs rebuilding after load (S5); the old per-type format is still read, and IDs it cannot resolve are dropped instead of loading as unit 0. The editor's roster list now shows units in the order they were acquired instead of Go map order. Tests: `roster/unitroster_test.go` (rewritten), `squadcommands/unit_commands_test.go`, two save round-trip tests, `TestExitCombat_PrunesRosters`. The squad editor was not run in the game.*
 
 `UnitRoster` becomes a list of owned unit IDs; counts, the per-squad map and the private index are queries against the ECS. Rosters are pruned when units and squads die (R1). `AddUnitCommand` places the unit the player picked, not the first unit of a type (R3). Undoing a purchase cannot dispose a unit that is in a squad, because "is this unit in a squad" becomes a query rather than a cached flag (R2). The save gaps for unassigned roster units (S1) and the unusable roster after load (S5) disappear with the derived data instead of being patched. (§12, §18)
 
@@ -202,7 +203,7 @@ Resume, start, room selection, floor advance, defeat and the final floor's stair
 
 - [ ] Done.
 
-Action state becomes a component on the squad entity instead of a separate entity reached through a threaded cache. Delete `CombatQueryCache` (56 references, one leaked ECS view per combat), `CombatFactionManager`, and the AI's split evaluator cache (`AIController.Reset` uses `clear` instead of replacing the map the factory closure holds). "Has moved" and "movement remaining" become one fact. Add mutators for `ActionStateData` so artifacts, AI, undo and the GUI stop writing its fields directly. Removes C22, C25. (§13, §15)
+Action state becomes a component on the squad entity instead of a separate entity reached through a threaded cache. Delete `CombatQueryCache` (56 references, one leaked ECS view per combat), `CombatFactionManager`, and the AI's split evaluator cache (`AIController.Reset` uses `clear` instead of replacing the map the factory closure holds; that part was done with item 5). "Has moved" and "movement remaining" become one fact. Add mutators for `ActionStateData` so artifacts, AI, undo and the GUI stop writing its fields directly. Removes C22 (C25 was fixed with item 5). (§13, §15)
 
 If `squadcommands` is opened here, move `MoveSquadCommand` to combat and dissolve `squadservices` into `roster` in the same change; it removes the `squads → combat` import (§4).
 
@@ -402,11 +403,11 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 
 | ID | Bug | Confidence | § |
 |---|---|---|---|
-| L1 | Raid defeat is never processed: the resolver sets `RaidDefeat` before the callback, whose guard then skips it | High | 16 |
-| L2 | Taking the final floor's stairs does not end the raid | High | 16, 19 |
-| L3 | A second raid in one session has no post-combat processing (callback cleared, never re-registered) | High, conditional | 16 |
-| L4 | A battle that ends during the AI animation chain skips combat exit; the encounter stays active and the next combat fails to start | High | 19 |
-| L5 | Raid battles lasting past the first End Turn return to exploration, not the raid (`Reset()` clears the return mode) | High | 19 |
+| L1 | ~~Raid defeat is never processed: the resolver sets `RaidDefeat` before the callback, whose guard then skips it~~ Fixed in code 2026-12-13 (Tier 1 item 6); not yet confirmed in game | High | 16 |
+| L2 | ~~Taking the final floor's stairs does not end the raid~~ Fixed in code 2026-12-13 (Tier 1 item 6); not yet confirmed in game | High | 16, 19 |
+| L3 | ~~A second raid in one session has no post-combat processing (callback cleared, never re-registered)~~ Fixed in code 2026-12-13 (Tier 1 item 6); not yet confirmed in game | High, conditional | 16 |
+| L4 | ~~A battle that ends during the AI animation chain skips combat exit; the encounter stays active and the next combat fails to start~~ Fixed in code 2026-12-13 (Tier 1 item 5, first change); not yet confirmed in game | High | 19 |
+| L5 | ~~Raid battles lasting past the first End Turn return to exploration, not the raid (`Reset()` clears the return mode)~~ Fixed in code 2026-12-13 (Tier 1 item 5, first change); not yet confirmed in game | High | 19 |
 | L6 | The player cannot flee: ESC is swallowed, no button, `HandleFlee` has no callers | High | 19 |
 | L7 | Winning an overworld fight never weakens the threat: `CountDeadUnits` is always 0 because dead units are disposed mid-combat | High | 15 |
 | L8 | An NPC-garrisoned node becomes unattackable after one fight (stale squad IDs in `GarrisonData`) | High / medium-high | 16, 15 |
@@ -421,17 +422,17 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 
 | ID | Bug | Confidence | § |
 |---|---|---|---|
-| C1 | Perk per-round state is wiped on every `EndTurn` right after TurnStart hooks set it: Counterpunch and Deadshot's Patience never fire after the first turn change; Reckless Assault's downside never applies on the enemy turn | High | 14 |
-| C2 | Kills from accumulated hits are not seen as kills (per-hit events use stale HP): Resolute and kill hooks miss them; kill counts wrong | High | 13 |
-| C3 | A unit already lethally hit is "killed" again by each later hit | High | 13 |
-| C4 | Movement-speed and attack-range effects do nothing on squad units (11 gamedata entries) | High | 10, 12 |
+| C1 | ~~Perk per-round state is wiped on every `EndTurn` right after TurnStart hooks set it: Counterpunch and Deadshot's Patience never fire after the first turn change; Reckless Assault's downside never applies on the enemy turn~~ Fixed 2026-12-13 (Tier 1 item 7) | High | 14 |
+| C2 | ~~Kills from accumulated hits are not seen as kills (per-hit events use stale HP): Resolute and kill hooks miss them; kill counts wrong~~ Fixed 2026-12-13 (Tier 1 item 7) | High | 13 |
+| C3 | ~~A unit already lethally hit is "killed" again by each later hit~~ Fixed 2026-12-13 (Tier 1 item 7) | High | 13 |
+| C4 | ~~Movement-speed and attack-range effects do nothing on squad units (11 gamedata entries)~~ Fixed 2026-12-13 (Tier 1 item 4) | High | 10, 12 |
 | C5 | Buff spells (War Cry, Arcane Shield) can only be cast on enemies | High | 18 |
 | C6 | AoE shapes are not bounds-clipped: they wrap across map edges and can hit squads on the opposite edge; a negative index reaches the tile slice (panic path) | High | 20 |
 | C7 | Cone spells hit exactly the same tiles as Line spells; even rectangle sizes round up to odd | High | 20 |
 | C8 | Guardian Protocol only works if the attacked squad also has the perk | High | 14 |
-| C9 | "Next attack" perk bonuses are consumed by the first unit's first hit; Adaptive Armor and Grudge Bearer cap inside one attack | High | 14 |
-| C10 | Healing can revive a unit recorded as killed; a squad whose last unit would have been healed is disposed anyway | Medium-high | 13 |
-| C11 | Damage redirect leaves the event stale and can spend the once-per-battle Resolute charge needlessly | Medium-high | 13 |
+| C9 | ~~"Next attack" perk bonuses are consumed by the first unit's first hit; Adaptive Armor and Grudge Bearer cap inside one attack~~ Fixed 2026-12-13 (Tier 1 item 7) | High | 14 |
+| C10 | ~~Healing can revive a unit recorded as killed; a squad whose last unit would have been healed is disposed anyway~~ Settled 2026-12-13 (Tier 1 item 7) by rule D7: healing never revives; the squad is disposed by design | Medium-high | 13 |
+| C11 | ~~Damage redirect leaves the event stale and can spend the once-per-battle Resolute charge needlessly~~ Fixed 2026-12-13 (Tier 1 item 7) | Medium-high | 13 |
 | C12 | Leader `Leadership = 20` override is dropped for every template-built squad (the simulator behaves differently) | High | 12 |
 | C13 | Generated enemy squads silently lose units: slot rows fall outside the 3×3 grid; multi-cell units block following slots | High | 15 |
 | C14 | Multi-cell units can be placed overlapping or off-grid from the squad editor | High | 12 |
@@ -440,31 +441,31 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 | C17 | Zone of control is not enforced in `MoveSquad`, only when listing tiles | High | 13 |
 | C18 | Newly unlocked spells never become castable for existing squads; squads created later get no spells | High | 14 |
 | C19 | Artifacts on a destroyed player squad become permanently stuck | Medium-high | 14 |
-| C20 | Units killed by a spell in a surviving squad are not disposed until the next physical attack | Medium | 14 |
+| C20 | ~~Units killed by a spell in a surviving squad are not disposed until the next physical attack~~ Fixed 2026-12-13 (Tier 1 item 7) | Medium | 14 |
 | C21 | `combatbalanceconfig.json` fails silently; the combat simulator never loads it, so simulated counterattacks deal 1 damage | High | 13 |
 | C22 | Every squad gets two action-state entities; one ECS view is leaked per combat | High | 13 |
-| C23 | Resolute cannot trigger during the opening enemy turn | Medium-high | 14 |
+| C23 | ~~Resolute cannot trigger during the opening enemy turn~~ Fixed 2026-12-13 (Tier 1 item 7) | Medium-high | 14 |
 | C24 | Rotated line spells play their visual effect on the unrotated tiles; AoE rotation is never bound to a key | High | 20, 17 |
-| C25 | AI evaluator cache splits after the first combat (`Reset` replaces the map the factory closure still holds): leak plus double computation | High | 15 |
+| C25 | ~~AI evaluator cache splits after the first combat (`Reset` replaces the map the factory closure still holds): leak plus double computation~~ Fixed 2026-12-13 (Tier 1 item 5) | High | 15 |
 | C26 | "Clear all" in deployment moves every squad in the world to (0,0) (unreachable today) | Medium-high | 12 |
 
 ### Save and load
 
 | ID | Bug | Confidence | § |
 |---|---|---|---|
-| S1 | Roster units not assigned to a squad are not saved; their IDs load as 0 | High | 10 |
+| S1 | ~~Roster units not assigned to a squad are not saved; their IDs load as 0~~ Fixed 2026-12-13 (Tier 1 item 8) | High | 10 |
 | S2 | Equipped perks are not saved | High | 10, 14 |
 | S3 | Raid garrison squad data is attached to orphan entities on load; reserves never activate and garrison squads leak | High | 10 |
 | S4 | `RaidStateData.PlayerEntityID` is not saved (reward target is 0 after load) | High | 10 |
-| S5 | After loading, roster units cannot be assigned or unassigned (private index not rebuilt) | High | 12 |
+| S5 | ~~After loading, roster units cannot be assigned or unassigned (private index not rebuilt)~~ Fixed 2026-12-13 (Tier 1 item 8) | High | 12 |
 
 ### Roster and editing
 
 | ID | Bug | Confidence | § |
 |---|---|---|---|
-| R1 | Casualties leave ghost roster entries and leak roster and squad capacity | High / medium | 12 |
+| R1 | ~~Casualties leave ghost roster entries and leak roster and squad capacity~~ Fixed 2026-12-13 (Tier 1 item 8) | High / medium | 12 |
 | R2 | Undoing a purchase after the unit was placed in a squad disposes a live squad member | Medium-high | 18 |
-| R3 | `AddUnitCommand` places the first unit of a type, not the unit the player picked | High | 12 |
+| R3 | ~~`AddUnitCommand` places the first unit of a type, not the unit the player picked~~ Fixed 2026-12-13 (Tier 1 item 8) | High | 12 |
 | R4 | Two squads with the same name: clicking the second selects the first | High | 18 |
 
 ### GUI and rendering
@@ -481,7 +482,7 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 | G8 | Attack animation can highlight units other than those that attacked or were hit | Medium | 19 |
 | G9 | Multi-cell units are mis-rotated on the attack-animation grid | Medium-high | 20 |
 | G10 | Cloud effect layers ignore the scale factor; pulse speed scales with AoE size | High | 20 |
-| G11 | Raid summary always says "Room Cleared", including after a defeat | High | 19 |
+| G11 | ~~Raid summary always says "Room Cleared", including after a defeat~~ Fixed in code 2026-12-13 (Tier 1 item 6); not yet confirmed in game | High | 19 |
 | G12 | Overworld "Age: N ticks" shows the creation tick | High | 19 |
 | G13 | Spell preview and threat overlay erase each other (one tint slot per tile) | Medium | 19, 20 |
 | G14 | Stale tile tints after switching between the full-map and viewport renderers | Medium | 20 |
@@ -567,18 +568,6 @@ Every non-test file in these packages was read in full. "Unused" claims were che
 
 #### Design findings
 
-##### [High] Movement speed and attack range are stored twice, and the two copies have different readers and writers
-- Evidence:
-  - `core/common/commoncomponents.go:31-32` (`Attributes.MovementSpeed`, `Attributes.AttackRange`), with getters at `:154-167`.
-  - `tactical/squads/squadcore/units.go:105-111` adds separate `AttackRangeComponent` / `MovementSpeedComponent` to every unit.
-  - Combat reads the components: `tactical/squads/squadcore/squadqueries.go:344`, `tactical/combat/combatcore/combatactionsystem.go:229-230` ("correct source for attack range").
-  - Commanders read the attribute: `tactical/commander/system.go:15` ("Attributes.MovementSpeed is the canonical source of truth"), `tactical/commander/turnstate.go:68`.
-  - Effects write the attribute: `tactical/powers/effects/system.go:186-189`.
-  - The save file stores both for every unit: `setup/savesystem/chunks/shared_types.go:25-26` and `squad_chunk.go:85-86`.
-- Problem: two fields claim to be canonical. Which one is live depends on whether the entity is a commander or a unit, and nothing in the types says so. See Probable bugs: speed/range effects on units write the copy combat never reads.
-- Direction: pick one home. The simplest is to delete `MovementSpeed` and `AttackRange` from `Attributes` users on units (or delete the two squadcore components and read `Attributes` everywhere), then make effects, combat, commanders and the save chunk all use the survivor. Whichever is chosen, the save struct should carry it once.
-- Effort: M. Risk: medium (touches combat, effects, save format).
-
 ##### [Medium] The shared RNG is one mutable global with inconsistent seeding
 - Evidence:
   - `core/common/randnumgen.go:8` seeds with the constants `(1, 2)`; no production code path seeds it from entropy at boot (the only non-test callers of `SetRNGSeed` are the combat simulator and two generators).
@@ -626,7 +615,6 @@ Every non-test file in these packages was read in full. "Unused" claims were che
 - `Leadership` exists on `Attributes` and again on `squadcore.LeaderData` (both saved: `squad_chunk.go:125-128`, `shared_types.go:22`). Only `Attributes.Leadership` feeds capacity (`commoncomponents.go:136`).
 
 #### Probable bugs
-- **Speed and range effects do nothing for squad units** (confidence: medium-high). `effects/system.go:186-189` adds the modifier to `Attributes.MovementSpeed` / `AttackRange`; squad movement and targeting read `MovementSpeedData.Speed` / `AttackRangeData.Range` (`squadqueries.go:344`, `combatactionsystem.go:230`). I did not check whether any spell or perk currently uses those two stat types.
 - **Gameplay rolls start from the same RNG state on every launch** (confidence: high that the global is never entropy-seeded; medium that the repeat is visible, because map generation consumes a variable number of draws first).
 
 #### Dead code
@@ -1362,27 +1350,12 @@ unitprogression  <- unitdefs <- squadcore <- roster <- squadservices <- squadcom
 
 #### Design findings
 
-##### [High] `UnitRoster` duplicates ECS state in three derived structures that drift
-- Evidence: `roster/unitroster.go:17-33`: per type `TotalOwned` (always equals `len(UnitEntities)`), `UnitsInSquads map[squadID]int` (a count of units that have `SquadMemberComponent`), and the unexported index `entryByEntity`. Availability is answered two different ways in the same file: count-based `GetAvailableCount` (`:121-133`) and ECS-based `isUnitAvailable` (`:221-223`, used by `GetUnitEntityForTemplate` and `GetAvailableUnitDetails`). `MarkUnitAvailable` (`:146-161`) ignores which squad the unit was in and decrements whichever squad the map iterator yields first. To keep the copies aligned the package needs `AssignUnitToSquad`/`UnassignUnitFromSquad` wrappers with manual rollback (`:254-297`), and the GUI needs `backfillRosterWithSquadUnits` (`gui/guisquads/squadeditor_roster.go:300-345`) to repair it on entry.
-- Problem: Every unit membership change must be mirrored by hand; any path that forgets (combat disposal, save load, squads created by setup) desyncs it. Probable bugs 1-3 below are all this. The per-squad breakdown in `UnitsInSquads` is never read per squad by anyone, only summed.
-- Direction: Reduce `UnitRoster` to the one fact the ECS does not have: which unit entities the player owns (`UnitIDs []ecs.EntityID`, `MaxUnits`). Derive everything else on demand: type from `UnitTypeComponent`, availability from absence of `SquadMemberComponent`, counts by iterating. This deletes `UnitRosterEntry`, `TotalOwned`, `UnitsInSquads`, `entryByEntity`, `MarkUnitInSquad`, `MarkUnitAvailable`, both roster-level assign/unassign wrappers (commands call `squadcore.PlaceUnitInSquad`/`UnassignUnitFromSquad` directly), the remap code in `player_chunk.go:207-221`, and the GUI backfill's nested scan. Roster size is tens of units, so derived counts are free.
-- Effort: M. Risk: medium (roster has tests that pin the current bookkeeping API and will need rewriting; save chunk changes).
-
-##### [High] Nothing removes dead units or destroyed squads from the rosters
-- Evidence: `UnitRoster.RemoveUnit` is called only from the purchase rollback/refund (`squadservices/unit_purchase_service.go:142,234`). `SquadRoster.RemoveSquad` (`squadroster.go:50-59`) has no callers. Combat disposes units and whole squads (`tactical/combat/combatcore/combatactionsystem.go:194-207`, `tactical/combat/combatdisposal/squad_removal.go:38`) and nothing in `mind/combatlifecycle` touches either roster.
-- Problem: Ownership lists accumulate IDs of disposed entities (see probable bug 2).
-- Direction: One "unit died / squad destroyed" cleanup step owned by the combat teardown path that prunes both rosters, or make the rosters self-healing (prune IDs whose entity no longer exists when read). With the simplified roster above, pruning is a single filter. See also `mind/combatlifecycle` and `tactical/combat/combatdisposal`.
-- Effort: S after the rework. Risk: low.
-
 ##### [Low] `SquadRoster` API is larger than its use
 - Evidence: `GetReserveSquads` (no callers), `RemoveSquad` (no callers), `GetSquadCount` (one GUI caller). 21 external sites read `OwnedSquads` directly.
 - Direction: Fine as a plain data component; delete the unused methods once squad-destruction cleanup exists (it will need `RemoveSquad`, so keep that one).
 - Effort: S. Risk: low.
 
 #### Probable bugs
-1. **After loading a save, roster units cannot be assigned or unassigned.** Confidence: high. The loader builds entries and writes `roster.Units[...] = entry` directly (`setup/savesystem/chunks/player_chunk.go:156-171`); `entryByEntity` is unexported, is only filled by `AddUnit` (`unitroster.go:77`), and no other file references it. After load `entryForUnit` returns nil, so `MarkUnitInSquad`/`MarkUnitAvailable` fail with "unit not found in roster": `AssignUnitToSquad` places then rolls back, `UnassignUnitFromSquad` fails before touching the ECS, `RemoveUnit` returns false. The GUI backfill does not repair it because it sees the IDs already in `UnitEntities`.
-2. **Casualties leak roster capacity and leave ghost entries.** Confidence: high for the stale data, medium for the visible symptoms. A unit killed in combat stays in `UnitEntities`/`TotalOwned`/`UnitsInSquads`. `GetUnitCount` stays inflated, so `CanAddUnit` (and purchasing) eventually reports the roster full. `isUnitAvailable` is true for a disposed ID (`HasComponent` returns false for a missing entity, `core/common/ecsutil.go:51-66`), so `GetAvailableUnitDetails` lists the dead unit as "Unknown (Type)" in the editor, while count-based `AddUnitCommand.Validate` says none are available. Destroyed player squads likewise stay in `SquadRoster.OwnedSquads` and keep consuming `MaxSquads`; consumers that iterate `OwnedSquads` (`mind/encounter/encounter_service.go:219-221`, `gui/guiraid/raidmode.go:153`) receive IDs of disposed squads.
-3. **`MarkUnitAvailable` decrements an arbitrary squad's count** (`unitroster.go:151-158`). Confidence: high that it is wrong per squad; low impact today because only the sum is read.
 
 #### Dead code
 - `UnitRoster.GetAvailableUnits` (tests only), `SquadRoster.GetReserveSquads`, `SquadRoster.RemoveSquad`.
@@ -1808,10 +1781,6 @@ Net: 7 packages to 5, no new files, fewer files overall.
 - Eliminated factions still receive turns (`turnmanager.go:137-163`). Harmless with two factions.
 
 #### Probable bugs
-1. **Kills from accumulated hits are not seen as kills** (confidence: high). Two units each deal 6 to a 10 HP unit: neither event has `WasKilled` (each is computed as 10 - 6), but `DamageByUnit` is 12 and the unit dies. Consequences: `applyDeathOverride` returns early (`combatprocessing.go:137`) so the Resolute perk never triggers; post-damage hooks get `wasKill=false` (`:57`); per-unit kill counts in the battle summary and balance aggregator are 0. Multiple units hitting the same target is the normal case for row attacks.
-2. **A unit already lethally hit is "killed" again by each later hit** (confidence: high). If the first hit is lethal on its own, every later hit on that unit in the same attack also reports `WasKilled=true`, firing kill hooks and incrementing summary kill counts once per hit.
-3. **Damage redirect leaves the event stale** (confidence: medium-high). After Guardian Protocol reduces the damage (`combatprocessing.go:120-123`), `event.FinalDamage`, `DefenderHPAfter` and `WasKilled` keep the pre-redirect values. A hit that was lethal before redirect still calls `DeathOverride` (`:137-145`), which can spend the once-per-battle Resolute charge on a unit that was not going to die. The redirect target gets no event and no death-override check.
-4. **Healing can revive a unit recorded as killed, or be ignored when it would save the squad** (confidence: medium-high on the code path; whether intended is unclear). Heal targets are not filtered by predicted death. Example: a pre-wounded defender takes lethal damage in the main phase, a surviving healer in its squad heals it in the counter phase, damage then healing are applied (`combatactionsystem.go:182-183`), and it ends above 0 HP. It is in `UnitsKilled`, perks were told it died, yet `DisposeDeadUnitsInSquad` keeps it. In the opposite direction, `attackerDestroyed`/`defenderDestroyed` are computed from damage alone (`:175-176`) before healing, so a squad whose last unit would have been healed above 0 is disposed anyway.
 5. **`CounterMod` runs even when no counterattack will happen** (confidence: medium; depends on perk side effects). `combatactionsystem.go:126` calls the hook before checking `defenderWouldSurvive` at `:128`. Any perk that tracks state in `CounterMod` is affected. Checked afterwards: the only two implementers, Riposte and Stalwart, only change modifiers and write a log line, so today the effect is a spurious log entry.
 6. **Combat movement has no terrain or map-bounds check** (confidence: medium; not verified in play). `CanMoveTo` consults only the position system (`combatmovementsystem.go:42-56`), which holds entities, not tiles; the comment "Occupied by terrain/obstacle" assumes otherwise. `GridMovement.ValidTilesInRange` (`core/common/grid_movement.go:23-34`) generates coordinates without bounds, so tiles off the map edge pass. Commander movement does check walkability (`tactical/commander/movement.go:77`). The AI picks from this tile list by score.
 7. `TurnManager.InitializeCombat` indexes `turnOrder[0]` with no empty check (`turnmanager.go:70`); the GUI guards with `len(factionIDs) > 0`, the simulator always passes two (confidence: high, low impact).
@@ -2021,11 +1990,8 @@ The layering is sound and should be kept. The problems are in three other places
 - Enemy squads never receive perks (no assignment in spawning/encounter code), so the system is currently player-only.
 
 #### Probable bugs
-- **Counterpunch and Deadshot's Patience never fire after the first turn change** (confidence: high). TurnStart arms them via `SetPerkState`, then `DispatchRoundEnd` wipes `PerkState` in the same `EndTurn` call. Trace: `turnmanager.go:153` → `power_orchestrator.go:91` → `perks/dispatcher.go:186-187`, then `turnmanager.go:158-159` → `power_orchestrator.go:110` → `perks/dispatcher.go:197`.
-- **Reckless Assault's downside never applies on the enemy turn** (confidence: high). `Vulnerable` is set during the owner's turn and wiped at that turn's end, same path as above. It only affects the immediate counterattack.
 - **Guardian Protocol only works if the attacked squad also has the perk** (confidence: high). `DamageRedirect` is dispatched over the *defender* squad's equipped perks (`perks/dispatcher.go:155-173`), then the behavior additionally requires the neighbour to have it (`perks/behaviors_stateless.go:237-240`). The description says the guardian protects adjacent squads.
 - **Equipped perks are lost on save/load** (confidence: high). No file under `setup/savesystem` references `PerkSlotComponent` / `PerkSlotData` (grep over the repo); only the commander's unlocked list is saved.
-- **Resolute cannot trigger during the opening enemy turn** (confidence: medium-high). The HP snapshot is taken in the owner's TurnStart; `TurnManager.InitializeCombat` only resets the first faction (`turnmanager.go:69-71`), so if the enemy acts first there is no snapshot and `DeathOverride` returns false (`perks/behaviors_per_battle.go:84-87`).
 - **Fortify's `MovedThisTurn` branch is unreachable** (confidence: high, harmless). `ResetPerkRoundStateTurn` clears the flag before TurnStart hooks run (`perks/dispatcher.go:186-187`), so `perks/behaviors_per_round.go:88-89` never executes; the reset actually happens in `DispatchMoveTracking`.
 - **Available-perk list order changes on every refresh** (confidence: high, cosmetic). `GetAllPerkIDs` returns map order (`perks/registry.go:84-90`) and `gui/guisquads/squadeditor_perks.go:83` does not sort. Sort inside `GetAllPerkIDs`, as `artifacts.AllBehaviors` does.
 
@@ -2353,12 +2319,6 @@ After this, `mind` = `ai` + `behavior` + `evaluation` + `spawning`, it imports o
 **Verdict:** Needs attention. The layer structure is clear, but the AI's inputs are only populated because a GUI object registers factions, two of the three layers cannot affect decisions at their current scale, and there is a fair amount of dead surface.
 
 #### Design findings
-
-##### [High] The AI's base threat data is populated only by the GUI
-- Evidence: `mind/behavior/dangerlevel.go:26-33` (`AddFaction`) is called only from `gui/guicombat/combatvisualization/manager.go:56,127`. The AI path (`mind/ai/ai_controller.go:132-135`) calls `UpdateAllFactions`, which iterates only already-registered factions (`dangerlevel.go:35-39`). `mind/behavior/threat_combat.go:62-65` silently skips squads whose faction is unknown.
-- Problem: If `CombatMode.Enter` did not call `RefreshFactions` (`gui/guicombat/combatmode.go:102`), the melee and ranged layers would be empty and the AI would move on approach bonuses alone, with no error. Simulation correctness depends on a visualization object, and the AI cannot run headless. `ThreatProvider.AddFaction` is in the tactical-layer interface purely to support this.
-- Direction: `UpdateAllFactions` discovers factions itself from `combatstate.GetAllFactions` each update (it already re-queries squads per faction every time). Remove `AddFaction` from `combatservices.ThreatProvider` and from the GUI manager.
-- Effort: S. Risk: low.
 
 ##### [Medium] Three stateful types for a table that is rebuilt from scratch every update
 - Evidence: `mind/behavior/dangerlevel.go:12-141`: `FactionThreatLevelManager` → `FactionThreatLevel` → `SquadThreatLevel`, each copying `manager` and `cache`, to hold `map[squadID]map[range]float64`. `CalculateThreatLevels` (`:137-141`) replaces the whole map on each call. Destroyed squads stay in `squadThreatLevels` until `Reset`.
@@ -2956,12 +2916,6 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 
 #### Design findings
 
-##### [High] Raid status transitions are split across resolver, callback guard, runner, and GUI
-- Evidence: `RaidEncounterResolver.Resolve` sets `Status = RaidDefeat` (raid/resolvers.go:22-26). The post-combat callback only proceeds when `Status == RaidActive` (raid/raidrunner.go:55-60). `PostEncounterProcessing` has a `Status != RaidActive → finishRaid` branch (280-283) and calls `CheckRaidEndConditions` (292). `AdvanceFloor` has a victory branch (306-312). `gui/guiraid/raidmode.go:341-361` decides whether to call `AdvanceFloor`. `finishRaid` takes a `status` it never uses (352) and clears the callback registered once in the constructor (354).
-- Problem: No single function owns "the raid ended". Each piece assumes another will act, and the combination produces the three bugs listed below. `FloorStateData.IsComplete` vs `IsFloorComplete()` (resolvers.go:54-58, 93; raidrunner.go:207; floorgraph.go:93) is the same split for floors.
-- Direction: `RaidRunner` owns all transitions through one `endRaid(status)`; the resolver reports the outcome and does not write `Status`; the callback guard tests for "not retreated" rather than "active"; the callback is registered in `StartRaid`/on restore (or never cleared and guarded by `IsActive`); final-floor stairs go through the same advance path as other floors so victory is reached in the runner, not inferred by the GUI.
-- Effort: M. Risk: medium (tests cover disposal only).
-
 ##### [Medium] Room/floor/squad relations and progress are stored redundantly
 - Evidence: A garrison squad's room is recorded in `RoomData.GarrisonSquadIDs`, `FloorStateData.GarrisonSquadIDs`, `FloorStateData.ReserveSquadIDs`, and `GarrisonSquadData.{FloorNumber, RoomNodeID, IsReserve}` (raid/components.go:61-97; written together at garrison.go:95-132 and alert.go:53-56). `FloorStateData.GarrisonSquadIDs` has no reader outside the save chunk; `RoomsCleared`/`RoomsTotal` are written (floorgraph.go:58, garrison.go:127) and never read; `GarrisonSquadData.IsDestroyed` is written (resolvers.go:47) and never read; `ArchetypeName` is only saved. The doc on `DisposeRaidEntities` (garrison.go:48-52) already notes the ID lists go stale after combat teardown and works around it by querying the tag.
 - Problem: Multiple sources of truth that the code itself no longer trusts, all of which are also serialized and remapped in `setup/savesystem/chunks/raid_chunk.go`.
@@ -2973,11 +2927,6 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 - Problem: Two sources of truth for every tuning value, a boot path that contradicts the project rule that `LoadGameData` is the single fatal point, and behaviour that differs by which nil check you hit (no recovery, zero rewards, alert frozen). A bad archetype name yields `GetArchetype → nil → InstantiateGarrisonSquad → 0` (garrison.go:96-97, 140-142), leaving a combat room with no squads that `TriggerRaidEncounter` refuses to start (raidrunner.go:153-155) and that can therefore never be cleared.
 - Direction: Move both files to `templates` with `Loader[T]` and validators (names resolve, monster types resolve, alert levels ordered, pools non-empty); fail at boot. Delete every fallback and every `RaidConfig == nil` check; accessors that only added a fallback go away.
 - Effort: M. Risk: low.
-
-##### [Low] `RaidRunner` keeps state that the ECS already has
-- Evidence: `raidEntityID` (raidrunner.go:31) is "does a `RaidStateTag` entity exist" and needs `RestoreFromSave` plus a `WorldTags["raidstate"]` lookup in game_main/setup.go:220-224 to stay in sync after load. `preCombatAliveCounts` and `currentRoomNodeID` are per-encounter scratch.
-- Direction: `IsActive()` returns `GetRaidState(manager) != nil`; delete `raidEntityID` and `RestoreFromSave`. Put the pre-combat counts and room ID on the `RaidCombatStarter`/resolver that already travels with the encounter.
-- Effort: S. Risk: low.
 
 ##### [Low] Small inconsistencies
 - `RaidEncounterResolver` holds a `*RaidStateData` captured at `Prepare` and also re-queries `GetRaidState` in the same method (resolvers.go:17, 23, 32).
@@ -2993,9 +2942,6 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 - **The raid's room graph and the `garrison_raid` map are generated independently.** `raid.generateFloor` and `garrisongen.GarrisonRaidGenerator.Generate` each call `BuildGarrisonDAG` (raid/garrison.go:74, world/garrisongen/generator.go:56), producing two unrelated random DAGs, and every room fight happens at one fixed config position (config.go:122-127, raidencounter.go:15-21).
 
 #### Probable bugs
-- **Raid defeat is never processed** (high). Order is resolver → callback (mind/encounter/encounter_service.go:157-162). The resolver sets `RaidDefeat` (resolvers.go:25); the callback guard then sees `Status != RaidActive` and skips `ResolveEncounter` (raidrunner.go:57). Result: no `finishRaid`, no entity disposal, no summary (`LastEncounterResult` was nil'd at 175), `IsActive()` stays true, and `RaidMode.Enter` shows the floor map of a raid whose status is `RaidDefeat` (gui/guiraid/raidmode.go:112-130). Every later combat in that raid also skips post-processing (no recovery, no alert, no end check). The `Status != RaidActive` branch in `PostEncounterProcessing` (280-283) is unreachable.
-- **Clearing the final floor's stairs does not end the raid** (high). `processStairsRoom` sets `IsComplete` (raidrunner.go:202-209); `checkFloorAdvancement` only calls `AdvanceFloor` when `CurrentFloor < TotalFloors` and otherwise just sets status text (gui/guiraid/raidmode.go:351-360). `AdvanceFloor`'s victory branch is therefore unreachable from the GUI, and `CheckRaidEndConditions` runs only after a combat. The raid stays `RaidActive` with all entities alive unless the player then wins another leftover room on that floor.
-- **Second raid in a session has no post-combat processing** (high, conditional on a raid ever finishing). The callback is registered only in `NewRaidRunner` (raidrunner.go:55), which runs once per session (game_main/setup.go:137, 215). `finishRaid` clears it (354). `StartRaid` does not re-register. A subsequent `autoStartRaid` runs with no callback.
 - **Rest rooms do nothing if config failed to load** (low): raidrunner.go:192.
 
 #### Dead code
@@ -3582,7 +3528,6 @@ Scope: `gui/guicombat` (+ `combatbase`, `combatinput`, `combatanimation`, `comba
 |---|---|---|
 | End turn -> victory check -> run AI -> chain animations -> next turn | `gui/guicombat/combat_turn_flow.go` | nowhere; `tools/combat_analysis/combat_simulator/combat_runner.go:57-95` has its own second loop |
 | Combat exit (resolution, rewards, teardown) | triggered from `CombatMode.Exit`, `gui/guicombat/combatmode.go:129-171` | `combatlifecycle.ExecuteCombatExit` (fine, but only reachable through a mode hook) |
-| Post-combat destination | `TacticalState.PostCombatReturnMode`, a GUI struct written by `mind/encounter` | `CombatSetup.PostCombatReturnMode()` already derives it |
 | Recruit a commander (capacity, location, cost, creation, refund) | `gui/guioverworld/overworld_action_handler.go:273-370` | `setup/gamesetup/initial_commanders.go:26-56` repeats the creation half |
 | Raid: resume, auto-start, floor advancement, auto-deploy fallback, combat-vs-non-combat room | `gui/guiraid/raidmode.go` | `campaign/raid/raidrunner.go` has overlapping versions of most of these |
 | Regenerate the world map | `gui/guiexploration/exploration_panels_registry.go:49-79` | `setup/gamesetup/bootstrap.go:96` + `helpers.go:18` |
@@ -3609,16 +3554,11 @@ Scope: `gui/guicombat` (+ `combatbase`, `combatinput`, `combatanimation`, `comba
 #### Design findings
 
 ##### [High] Combat teardown is a side effect of `CombatMode.Exit`, and the turn loop lives in the GUI
+- Status 2026-12-13: both steps of the direction are done (`CombatTurnFlow.finishCombat`, `CombatService.EndTurn`); kept for the record until the item is confirmed in game. The line references below predate the change.
 - Evidence: `gui/guicombat/combatmode.go:129-171` (Exit runs `ExitCombat`, battle-log export, `ClearExitState`, `ResetThreatState`, guarded by a mode-name string check at `:130`); `gui/guicombat/combat_turn_flow.go:63-74,116-137,152-196,200-220` (end turn, AI turn, animation chaining, victory); `gui/framework/modemanager.go:64-69` (`RequestTransition` holds one pending transition and silently overwrites it).
 - Problem: Ending a battle is not an operation anyone calls; it happens only if the mode manager happens to call `Exit` on the right mode with the right destination. The flow reaches that point through recursive callbacks (`playNextAIAttack` -> `SetOnComplete` -> `advanceAfterAITurn` -> `executeAITurnIfNeeded`) that issue several `RequestTransition` calls in one frame. Because the queue is a single slot, the result depends on call order. The headless simulator cannot reuse any of it and has its own loop.
 - Direction: (1) Introduce one explicit `finishCombat(result)` in the turn flow that performs exit, export and state reset and then requests the transition; `Exit` keeps only visual cleanup. (2) Move the sequencing itself (end turn, victory check, run AI faction, report queued attacks) into a non-GUI turn driver next to `combatservices`, returning "what happened" so the GUI only decides what to animate; the simulator then uses the same driver. Step 1 is small and fixes the bugs; step 2 is the structural fix.
 - Effort: S for step 1, L for step 2. Risk: medium (no tests).
-
-##### [High] `TacticalState` mixes per-click UI flags with per-battle routing state, and one `Reset()` clears both
-- Evidence: `gui/framework/contextstate.go:17-44,75-101`; `gui/guicombat/combat_turn_flow.go:70` (reset on every player End Turn); `mind/encounter/encounter_service.go:185-192` (sim layer writes `TriggeredEncounterID` and `PostCombatReturnMode` into it); `gui/guicombat/combat_turn_flow.go:225-233`.
-- Problem: The struct's own comment says it is transient UI state, but it carries where the game goes after the battle. `Reset()` is documented as "for starting a new battle" and is called each turn. `TriggeredEncounterID` is set and then zeroed by the very next line (`encounter_service.go:185-186`) and is never read anywhere in the repo.
-- Direction: Remove `PostCombatReturnMode` and `TriggeredEncounterID` from `TacticalState`. The return mode is already derivable from the active encounter (`CombatSetup.PostCombatReturnMode()`); expose it on the `EncounterController` port and read it at combat end. Split `Reset()` into a selection reset (per turn) and nothing else. This also shrinks `encounter.ModeCoordinator` by two methods.
-- Effort: S. Risk: low.
 
 ##### [Medium] Three dependency-wiring styles inside one mode
 - Evidence: `combatbase/deps.go:10-32` (deps struct); `combatinput/handler.go:49-72` (six setters: `SetPlayerPosition`, `SetCurrentFactionID`, `SetSpellPanel`, `SetArtifactPanel`, `SetInspectPanel`, `SetVisualization`); `combat_turn_flow.go:31-60` (seven-argument constructor plus `SetUIComponents`); `combatmode.go:219-220` (two of the setters are called every frame).
@@ -3643,8 +3583,6 @@ Scope: `gui/guicombat` (+ `combatbase`, `combatinput`, `combatanimation`, `comba
 - **Health-bar toggle resets every turn** because `TacticalState.Reset()` clears `ShowHealthBars` (`contextstate.go:83`, called from `combat_turn_flow.go:70`).
 
 #### Probable bugs
-- **A battle that ends during the AI's animation chain never runs combat exit.** Confidence: high by trace, not reproduced. In `playNextAIAttack`'s terminal branch (`combat_turn_flow.go:153-161`) the code requests a transition to `combat` and then calls `advanceAfterAITurn`; if `CheckAndHandleVictory` (`:96-113`) finds the battle over it requests the return mode, overwriting the pending transition (`modemanager.go:64-69`). The current mode is still `combat_animation`, so the manager runs `animation.Exit` then `exploration.Enter` (`modemanager.go:72-88`); `CombatMode.Exit` is skipped. Consequence: no `ExitCombat`, no resolution or rewards, no teardown, and `EncounterService.activeEncounter` stays set so the next `TransitionToCombat` fails with "encounter already in progress" (`mind/encounter/encounter_service.go:169-171`). The typical trigger is the player being wiped out by AI attacks. `RaidMode.Enter` also checks `fromMode == "combat"` (`gui/guiraid/raidmode.go:103`), which would be `combat_animation` here.
-- **Raid battles that last past the first End Turn return to exploration instead of raid.** Confidence: high by trace, not reproduced. `HandleEndTurn` calls `TacticalState.Reset()` (`combat_turn_flow.go:70`), which sets `PostCombatReturnMode = ""` (`contextstate.go:100`). It is only ever set once, in `TransitionToCombat` (`encounter_service.go:190-192`). Any later victory resolves to `"exploration"` (`combat_turn_flow.go:225-233`), so `RaidMode.Enter` never sees `fromMode == "combat"`, the encounter summary is never shown, and `LastEncounterResult` stays stale. A battle won on turn one (for example with the debug kill-all key) hides this.
 - **The player cannot flee.** Confidence: high. `HandleInput` swallows ESC with the comment "use the Flee button instead" (`combatmode.go:225-228`); there is no Flee button in `combat_mode_panels.go:32-48` or anywhere under `gui/`; `HandleFlee` (`combat_turn_flow.go:77-91`) has no callers in the repo. The whole `ExitFlee` path (`combatlifecycle.DetermineExitReason`, `EncounterExitHooks.restoreEncounterSprite`, raid retreat-on-flee) is unreachable from the game.
 - **Two AI factions in a row: the second faction's first animation loses auto-play and colours.** Confidence: medium, latent (standard encounters spawn two factions). The chain requests `combat_animation` while already in it; the self-transition runs `Exit`, which nils the colour maps and clears `autoPlay` (`combatanimation/mode.go:173-180`) after `SetCombatants`/`SetAutoPlay(true)` were already applied (`combat_turn_flow.go:169-178`).
 
@@ -3876,17 +3814,6 @@ Scope: `gui/guicombat` (+ `combatbase`, `combatinput`, `combatanimation`, `comba
 
 #### Design findings
 
-##### [High] Raid progression rules live in `RaidMode` and duplicate or contradict `RaidRunner`
-- Evidence:
-  - Resume: `raidmode.go:112-118` flips `raidState.Status` from `RaidRetreated` to `RaidActive` directly on the component; `RaidRunner` has `Retreat()` but no resume (`campaign/raid/raidrunner.go:322-330`).
-  - Start: `raidmode.go:135-170` picks the first commander, truncates the squad list to `raid.MaxPlayerSquads()`, starts the raid and enters floor 1.
-  - Room kind: `raidmode.go:272-281` switches on rest room/stairs; `raidrunner.go:128-135` has the same switch. For combat rooms the GUI never calls `SelectRoom`, so its accessibility/cleared validation (`raidrunner.go:120-126`) is bypassed and re-implemented in the click handler (`floormap_panel.go:119`).
-  - Deployment fallback: `raidmode.go:295-303` auto-deploys when nothing is deployed; `TriggerRaidEncounter` has its own fallback to all squads (`raidrunner.go:164-169`).
-  - Floor advancement: `raidmode.go:342-361` decides when to call `AdvanceFloor`, from two call sites (`:279,338`).
-- Problem: The GUI is the orchestrator of the raid, so the sequence cannot run headless, and the two halves disagree (see the final-floor bug below). The mode also mutates ECS game state directly.
-- Direction: Give `RaidRunner` the missing verbs and let the mode call them and redraw: `Resume()`, `StartDefaultRaid(playerID)` (or move the debug auto-start out of `Enter`), `SelectRoom` returning whether deployment is needed, and floor advancement performed inside the runner when a room clear completes a floor. `checkFloorAdvancement` and the room-type switch then leave the GUI.
-- Effort: M. Risk: medium (no tests in `guiraid`; `campaign/raid` has some).
-
 ##### [Medium] `RaidUIState` holds redundant and unused state, and selection is stored twice
 - Evidence: `raidstate.go:15-21`. `ShowingSummary` duplicates `CurrentPanel == PanelSummary`; `SummaryData`, `ShowingSummary` and `HoveredRoomID` are written (`raidmode.go:317-318,326-327,366-367`, `floormap_panel.go:114`) and never read. The selected and hovered room are also kept in the renderer (`floormap_renderer.go:62-63`), synced only on `Refresh` (`floormap_panel.go:102`).
 - Direction: Reduce `RaidUIState` to `CurrentPanel` and `SelectedRoomID` (or inline them into `RaidMode`); let the renderer own hover.
@@ -3914,8 +3841,6 @@ Scope: `gui/guicombat` (+ `combatbase`, `combatinput`, `combatanimation`, `comba
 - "Floor complete" has two definitions in `campaign/raid`: the stored flag `FloorStateData.IsComplete` (read by the GUI, `raidmode.go:348`) and the computed `IsFloorComplete()` (used for victory, `campaign/raid/resolvers.go:93`). See `campaign/raid`.
 
 #### Probable bugs
-- **Taking the stairs on the final floor never finishes the raid.** Confidence: medium-high by trace. Every floor's critical path ends in a non-combat stairs room (`world/garrisongen/dag.go:132-137`). Clearing it goes through `OnRoomSelected` -> `SelectRoom` -> `processStairsRoom` (`campaign/raid/raidrunner.go:202-210`), then `checkFloorAdvancement`. On the last floor that takes the `else` branch and only sets a status string (`raidmode.go:358-360`). The victory transition lives in `AdvanceFloor` (`raidrunner.go:306-311`) and in `CheckRaidEndConditions`, which only runs after a combat encounter (`raidrunner.go:274-298`). The raid stays active with its entities until the player retreats or fights another room.
-- **The summary always says "Room Cleared", including after a defeat.** Confidence: high. `summary_panel.go:58` is unconditional; `RaidEncounterResult.IsVictory` (`campaign/raid/raidrunner.go:22,268`) is never read anywhere.
 - See also the `guicombat` bug that returns raid battles to exploration; `RaidMode.Enter`'s summary path (`raidmode.go:103-109`) depends on arriving from `"combat"`.
 
 #### Dead code

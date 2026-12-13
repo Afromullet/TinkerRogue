@@ -21,14 +21,14 @@ func init() {
 	RegisterPerkBehavior(&GrudgeBearerBehavior{})
 }
 
-// Opening Salvo: +35% damage on first attack of combat.
+// Opening Salvo: +35% damage on the squad's first attack of the combat (every hit of it).
 
 type OpeningSalvoBehavior struct{ BasePerkBehavior }
 
 func (b *OpeningSalvoBehavior) PerkID() PerkID { return PerkOpeningSalvo }
 
-// AttackerDamageMod: +35% damage on the squad's first attack of the combat.
-// State: reads/writes OpeningSalvoState via GetBattleState/SetBattleState (per-battle).
+// AttackerDamageMod: +35% damage until the squad has completed an attack.
+// State: reads OpeningSalvoState via GetBattleState (per-battle).
 func (b *OpeningSalvoBehavior) AttackerDamageMod(ctx *HookContext, modifiers *combattypes.DamageModifiers) {
 	if modifiers.IsCounterattack {
 		return
@@ -38,8 +38,15 @@ func (b *OpeningSalvoBehavior) AttackerDamageMod(ctx *HookContext, modifiers *co
 		return
 	}
 	modifiers.DamageMultiplier *= PerkBalance.OpeningSalvo.DamageMult
-	SetBattleState(ctx.RoundState, PerkOpeningSalvo, &OpeningSalvoState{HasAttackedThisCombat: true})
 	ctx.LogPerk(PerkOpeningSalvo, ctx.AttackerSquadID, fmt.Sprintf("+%d%% damage (opening attack)", int((PerkBalance.OpeningSalvo.DamageMult-1)*100)))
+}
+
+// AttackResolved: the owner's first attack spends the bonus for the rest of the combat.
+// State: writes OpeningSalvoState via SetBattleState (per-battle).
+func (b *OpeningSalvoBehavior) AttackResolved(ctx *HookContext) {
+	if ctx.OwnerAttacked() {
+		SetBattleState(ctx.RoundState, PerkOpeningSalvo, &OpeningSalvoState{HasAttackedThisCombat: true})
+	}
 }
 
 // Resolute: Prevents death once per combat if unit had >50% HP at round start.
@@ -94,25 +101,48 @@ func (b *ResoluteBehavior) DeathOverride(ctx *HookContext) bool {
 	return false
 }
 
-// Grudge Bearer: +damage per grudge stack from enemy squad damage.
+// Grudge Bearer: +damage per grudge stack. One stack per squad attack action in
+// which an enemy squad damaged the owner.
 
 type GrudgeBearerBehavior struct{ BasePerkBehavior }
 
 func (b *GrudgeBearerBehavior) PerkID() PerkID { return PerkGrudgeBearer }
 
-// DefenderPostDamage: tracks damage received from enemy squads.
-// State: writes GrudgeBearerState.Stacks via GetBattleState/SetBattleState (per-battle).
+// DefenderPostDamage: notes which enemy squad hurt the owner in this exchange.
+// (A post-damage hook, not a modifier hook, so it may write state.)
+// State: writes GrudgeBearerState.HurtBy via GetOrInitBattleState (per-battle).
 func (b *GrudgeBearerBehavior) DefenderPostDamage(ctx *HookContext, damageDealt int, wasKill bool) {
 	if damageDealt <= 0 {
 		return
 	}
-	state := GetOrInitBattleState(ctx.RoundState, PerkGrudgeBearer, func() *GrudgeBearerState {
+	state := grudgeState(ctx)
+	if state.HurtBy == nil {
+		state.HurtBy = make(map[ecs.EntityID]bool)
+	}
+	state.HurtBy[ctx.AttackerSquadID] = true
+}
+
+// AttackResolved: each squad that hurt the owner in this exchange adds one stack,
+// up to the cap. Stacks are not added mid-exchange, so they do not cap out inside
+// a single attack.
+// State: writes GrudgeBearerState via GetBattleState (per-battle).
+func (b *GrudgeBearerBehavior) AttackResolved(ctx *HookContext) {
+	state := GetBattleState[*GrudgeBearerState](ctx.RoundState, PerkGrudgeBearer)
+	if state == nil {
+		return
+	}
+	for squadID := range state.HurtBy {
+		if state.Stacks[squadID] < PerkBalance.GrudgeBearer.MaxStacks {
+			state.Stacks[squadID]++
+		}
+	}
+	state.HurtBy = nil
+}
+
+func grudgeState(ctx *HookContext) *GrudgeBearerState {
+	return GetOrInitBattleState(ctx.RoundState, PerkGrudgeBearer, func() *GrudgeBearerState {
 		return &GrudgeBearerState{Stacks: make(map[ecs.EntityID]int)}
 	})
-	current := state.Stacks[ctx.AttackerSquadID]
-	if current < PerkBalance.GrudgeBearer.MaxStacks {
-		state.Stacks[ctx.AttackerSquadID] = current + 1
-	}
 }
 
 // AttackerDamageMod: applies +20% damage per grudge stack (max +40%).

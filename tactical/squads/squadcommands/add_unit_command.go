@@ -4,35 +4,38 @@ import (
 	"fmt"
 	"game_main/core/common"
 	rstr "game_main/tactical/squads/roster"
+	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )
 
-// AddUnitCommand adds a unit from the player's roster to a squad at a specific grid position
+// AddUnitCommand places one specific unit from the player's roster into a squad
+// at a grid position. The unit is named by entity ID, so the unit placed is the
+// unit that was chosen.
 type AddUnitCommand struct {
-	manager      *common.EntityManager
-	playerID     ecs.EntityID
-	squadID      ecs.EntityID
-	templateName string
-	gridRow      int
-	gridCol      int
+	manager  *common.EntityManager
+	playerID ecs.EntityID
+	squadID  ecs.EntityID
+	unitID   ecs.EntityID
+	gridRow  int
+	gridCol  int
 }
 
 func NewAddUnitCommand(
 	manager *common.EntityManager,
 	playerID ecs.EntityID,
 	squadID ecs.EntityID,
-	templateName string,
+	unitID ecs.EntityID,
 	gridRow int,
 	gridCol int,
 ) *AddUnitCommand {
 	return &AddUnitCommand{
-		manager:      manager,
-		playerID:     playerID,
-		squadID:      squadID,
-		templateName: templateName,
-		gridRow:      gridRow,
-		gridCol:      gridCol,
+		manager:  manager,
+		playerID: playerID,
+		squadID:  squadID,
+		unitID:   unitID,
+		gridRow:  gridRow,
+		gridCol:  gridCol,
 	}
 }
 
@@ -48,10 +51,12 @@ func (c *AddUnitCommand) Validate() error {
 		return err
 	}
 
-	// Check template exists and is available
-	availableCount := roster.GetAvailableCount(c.templateName)
-	if availableCount == 0 {
-		return fmt.Errorf("no available units of type '%s'", c.templateName)
+	// Check the unit is the player's and is free
+	if !roster.Owns(c.unitID) {
+		return fmt.Errorf("unit %d is not in the roster", c.unitID)
+	}
+	if !rstr.IsUnitAvailable(c.manager, c.unitID) {
+		return fmt.Errorf("unit %d is not available (already in a squad, or no longer exists)", c.unitID)
 	}
 
 	// Validate grid position
@@ -64,20 +69,12 @@ func (c *AddUnitCommand) Validate() error {
 }
 
 func (c *AddUnitCommand) Execute() error {
-	roster, err := getPlayerRosterOrError(c.playerID, c.manager)
-	if err != nil {
-		return err
+	if err := squadcore.PlaceUnitInSquad(c.squadID, c.unitID, c.manager, c.gridRow, c.gridCol); err != nil {
+		return fmt.Errorf("failed to place unit in squad: %w", err)
 	}
-
-	// Get an available (not in any squad) unit entity from roster
-	unitEntityID := roster.GetUnitEntityForTemplate(c.templateName, c.manager)
-	if unitEntityID == 0 {
-		return fmt.Errorf("no available unit entity for template '%s'", c.templateName)
-	}
-
-	return rstr.AssignUnitToSquad(roster, unitEntityID, c.squadID, c.gridRow, c.gridCol, c.manager)
+	return nil
 }
 
 func (c *AddUnitCommand) Description() string {
-	return fmt.Sprintf("Add unit '%s' to squad at [%d,%d]", c.templateName, c.gridRow, c.gridCol)
+	return fmt.Sprintf("Add %s to squad at [%d,%d]", common.GetEntityName(c.manager, c.unitID, "unit"), c.gridRow, c.gridCol)
 }

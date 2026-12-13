@@ -115,24 +115,29 @@ func (cs *CombatService) InitializeCombat(factionIDs []ecs.EntityID) error {
 		perks.InitializePerkRoundStatesForFaction(factionSquads, cs.EntityManager)
 	}
 
-	return cs.TurnManager.InitializeCombat(factionIDs)
+	if err := cs.TurnManager.InitializeCombat(factionIDs); err != nil {
+		return err
+	}
+
+	// The turn manager started the first faction's turn, which set up that
+	// faction's perks. Do the same for every other faction now: perks that
+	// prepare at turn start (Resolute's HP snapshot, for one) must be ready
+	// before the opening enemy turn, not only from the squad's own first turn.
+	first := cs.TurnManager.GetCurrentFaction()
+	for _, factionID := range factionIDs {
+		if factionID == first {
+			continue
+		}
+		squads := combatstate.GetSquadsForFaction(factionID, cs.EntityManager)
+		cs.Powers.StartPerkTurnFor(squads, cs.TurnManager.GetCurrentRound(), cs.EntityManager)
+	}
+	return nil
 }
 
 // GetAliveSquadsInFaction returns all alive squads for a faction
 func (cs *CombatService) GetAliveSquadsInFaction(factionID ecs.EntityID) []ecs.EntityID {
 	return combatstate.GetActiveSquadsForFaction(factionID, cs.EntityManager)
 }
-
-// CacheVictoryResult delegates to the exit controller.
-func (cs *CombatService) CacheVictoryResult(result *VictoryCheckResult) {
-	cs.exit.CacheVictoryResult(result)
-}
-
-// GetExitResult delegates to the exit controller.
-func (cs *CombatService) GetExitResult() *VictoryCheckResult { return cs.exit.GetExitResult() }
-
-// ClearExitState delegates to the exit controller.
-func (cs *CombatService) ClearExitState() { cs.exit.ClearExitState() }
 
 // CheckVictoryCondition delegates to the exit controller.
 func (cs *CombatService) CheckVictoryCondition() *VictoryCheckResult {
@@ -146,9 +151,6 @@ func (cs *CombatService) GetThreatEvaluator(factionID ecs.EntityID) ThreatLayerE
 
 // GetThreatProvider delegates to the AICoordinator.
 func (cs *CombatService) GetThreatProvider() ThreatProvider { return cs.AI.ThreatProvider() }
-
-// GetAIController delegates to the AICoordinator.
-func (cs *CombatService) GetAIController() AITurnController { return cs.AI.Controller() }
 
 // ================================
 // Combat Lifecycle Methods
@@ -198,7 +200,7 @@ func (cs *CombatService) TeardownCombat(enemySquadIDs []ecs.EntityID) {
 
 	// Drop per-combat threat/AI state now that the factions it was keyed on are
 	// disposed. The GUI's visualization manager holds a parallel evaluator cache
-	// and resets itself in CombatMode.Exit.
+	// and resets itself in CombatTurnFlow.finishCombat.
 	cs.AI.Reset()
 
 	cs.Powers.Logger().Log("service", 0, "=== Combat Teardown Complete ===")

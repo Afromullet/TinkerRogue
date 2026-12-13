@@ -45,7 +45,6 @@ type savedFloorState struct {
 	EntityID        ecs.EntityID   `json:"entityID"`
 	FloorNumber     int            `json:"floorNumber"`
 	ReserveSquadIDs []ecs.EntityID `json:"reserveSquadIDs"`
-	IsComplete      bool           `json:"isComplete"`
 }
 
 type savedRoomData struct {
@@ -115,7 +114,6 @@ func (c *RaidChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 				EntityID:        entity.GetID(),
 				FloorNumber:     data.FloorNumber,
 				ReserveSquadIDs: copyEntityIDs(data.ReserveSquadIDs),
-				IsComplete:      data.IsComplete,
 			})
 		}
 	}
@@ -209,7 +207,6 @@ func (c *RaidChunk) Load(em *common.EntityManager, data json.RawMessage, idMap *
 		entity.AddComponent(raid.FloorStateComponent, &raid.FloorStateData{
 			FloorNumber:     sf.FloorNumber,
 			ReserveSquadIDs: sf.ReserveSquadIDs, // remapped later
-			IsComplete:      sf.IsComplete,
 		})
 		idMap.Register(sf.EntityID, entity.GetID())
 	}

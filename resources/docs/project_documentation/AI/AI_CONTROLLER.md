@@ -419,9 +419,9 @@ For each squad with actions remaining:
 ## AI Turn Execution Flow
 
 ```
-GUI Calls AIController.DecideFactionTurn(factionID)
+CombatService.PlayAITurn calls AIController.DecideFactionTurn(factionID)
 |
-+- 1. Clear attack queue
++- 1. Start an empty list of executed attacks
 |
 +- 2. Update threat layers (ONCE per faction turn)
 |  +- FactionThreatLevelManager.UpdateAllFactions()
@@ -467,10 +467,10 @@ GUI Calls AIController.DecideFactionTurn(factionID)
 |     +- Execute Action
 |        +- MoveAction: MovementSystem.MoveSquad() via MoveSquadCommand
 |        +- AttackAction: CombatActionSystem.ExecuteAttackAction()
-|        |  +- Queue attack for animation via AIController.QueueAttack()
+|        |  +- Record the attack via AIController.recordAttack()
 |        +- WaitAction: Mark HasMoved and HasActed via ActionState
 |
-+- 4. Return queued attacks to GUI for animation
++- 4. Return the executed attacks (CombatService puts them in the TurnReport)
 ```
 
 ---
@@ -604,7 +604,7 @@ For additional troubleshooting:
 
 | File | Purpose | Key Functions |
 |------|---------|---------------|
-| `mind/ai/ai_controller.go` | Turn orchestration | `DecideFactionTurn()`, `NewActionContext()`, `QueueAttack()`, `GetQueuedAttacks()` |
+| `mind/ai/ai_controller.go` | Turn orchestration | `DecideFactionTurn()` (returns the executed attacks), `NewActionContext()` |
 | `mind/ai/action_evaluator.go` | Action generation and scoring | `EvaluateAllActions()`, `scoreMovementPosition()`, `scoreAttackTarget()`, `scoreApproachEnemy()` |
 
 ### Combat System Files

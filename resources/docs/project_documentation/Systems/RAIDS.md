@@ -61,8 +61,8 @@ The raid system spans three architectural layers:
 +-------------------------------------------------------------------+
 |                    Orchestration Layer (mind/raid/)                |
 |  RaidRunner (controller / coordinator)                            |
-|  - StartRaid, EnterFloor, SelectRoom, TriggerRaidEncounter        |
-|  - ResolveEncounter, PostEncounterProcessing, AdvanceFloor        |
+|  - StartRaid, StartDefaultRaid, Resume, Retreat                   |
+|  - SelectRoom, StartRoomEncounter; endRaid ends every raid        |
 +-------------------------------------------------------------------+
         |           |            |             |           |
         v           v            v             v           v
@@ -142,7 +142,7 @@ gui/guiraid/
 | `mind/encounter/encounter_service.go` | `BeginRaidCombat()` and `ExitCombat()` integration |
 | `mind/encounter/types.go` | `ActiveEncounter.IsRaidCombat` flag |
 | `gui/specs/layout.go` | Raid panel size constants |
-| `gui/guicombat/combat_turn_flow.go` | `PostCombatReturnMode` handling |
+| `gui/guicombat/combat_turn_flow.go` | `finishCombat`: reads the post-combat destination from the active encounter |
 
 ---
 
@@ -588,30 +588,27 @@ Multiple squads are spread horizontally using `squadSpreadX = 2`.
 
 ### Combat Mode Transition
 
-`RaidRunner.TriggerRaidEncounter()` orchestrates the transition:
+`RaidRunner.StartRoomEncounter(nodeID)` orchestrates the transition:
 
-1. Snapshots living unit counts for morale penalty calculation.
-2. Gets deployed squad IDs from the deployment entity.
-3. Calls `SetupRaidFactions()` to create factions and position squads.
-4. Calls `encounterService.BeginRaidCombat()` which:
-   - Saves the player's original position.
-   - Sets `TacticalState.PostCombatReturnMode = "raid"` (so combat returns to raid mode, not exploration).
-   - Creates `ActiveEncounter` with `IsRaidCombat = true` (skips overworld resolution).
-   - Transitions to "combat" mode via `modeCoordinator.EnterTactical("combat")`.
+1. Validates the room: the raid is active and the room is accessible and not cleared.
+2. Uses the current deployment, or calls `AutoDeploy()` if none has been chosen.
+3. Snapshots living unit counts for the post-encounter summary.
+4. Runs `combatlifecycle.ExecuteCombatStart` with a `RaidCombatStarter`, which calls `SetupRaidFactions()` and hands the setup to `EncounterService.TransitionToCombat`. The raid combat type makes `EncounterService.PostCombatReturnMode()` return `"raid"`.
 
 ### Post-Combat Callback
 
-When combat ends, the `EncounterService.ExitCombat()` method fires `PostCombatCallback`, which was registered by `RaidRunner` at construction time:
+`RaidRunner` registers one post-combat callback in `NewRaidRunner` and keeps it for its lifetime. Every combat type reports through that callback, so the runner sets a flag when it starts a room encounter and ignores any battle it did not start:
 
 ```go
-encounterService.PostCombatCallback = func(reason encounter.CombatExitReason, result *encounter.CombatResult) {
-    if rr.raidEntityID != 0 {
-        rr.ResolveEncounter(reason, result)
+encounterService.SetPostCombatCallback(func(reason, result, resolution) {
+    if !rr.encounterInProgress {
+        return
     }
-}
+    rr.resolveEncounter(result, resolution)
+})
 ```
 
-The combat mode then transitions to the "raid" mode (via `PostCombatReturnMode`), where `RaidMode.Enter()` detects the return from combat and shows the encounter summary panel.
+`CombatTurnFlow.finishCombat` then requests the transition to the "raid" mode, where `RaidMode.Enter()` sees the pending `LastEncounterResult` and shows the encounter summary panel.
 
 ### IsRaidCombat Flag
 
@@ -641,26 +638,29 @@ The `ActiveEncounter.IsRaidCombat` flag is critical. When true:
 
 `ProcessDefeat()` sets `RaidStatus = RaidDefeat` and applies morale penalties to all player squads. The raid ends immediately.
 
-### End Condition Checks
+### How a Raid Ends
 
-`CheckRaidEndConditions()` evaluates whether the raid should end:
-- **Defeat**: All player squads are destroyed.
-- **Victory**: Current floor is the last floor AND it is complete.
-- **Active**: Otherwise, the raid continues.
+`RaidRunner.endRaid(status)` is the only place a raid ends. It records the status and disposes every raid entity. It is reached from:
+
+- **Defeat**: the player loses a room, or has no living squad left after one (`resolveEncounter`).
+- **Victory**: the final floor's stairs are taken (`SelectRoom` → `advanceFloor`).
+
+Retreat does not end the raid: `Retreat()` sets `RaidRetreated` and keeps everything so `Resume()` can continue it.
 
 ### Post-Encounter Processing
 
-`RaidRunner.PostEncounterProcessing()` runs after every encounter resolution:
+After a room is won, `resolveEncounter`:
 
-1. Apply differentiated HP recovery (deployed vs. reserve).
-2. Increment alert level and potentially activate reserves.
-3. Check end conditions.
+1. Applies differentiated HP recovery (deployed vs. reserve).
+2. Increments the alert level, which may activate reserves.
 
 ### Between-Floor Recovery
 
-When advancing to a new floor via `AdvanceFloor()`:
+Taking the stairs on any floor but the last (`SelectRoom` → `advanceFloor`):
 - All player squads receive `deployedHPPercent` HP recovery.
-- All player squads receive `betweenFloorMoraleBonus` morale.
+- The raid enters the next floor.
+
+A floor is finished when its stairs room is cleared (`IsFloorComplete`); nothing stores that separately.
 
 ### HP Recovery Implementation
 
@@ -851,102 +851,93 @@ This section traces the complete lifecycle of a raid from initiation to completi
 
 ```
 1. Player triggers raid (currently via debug menu -> raid mode)
-2. RaidMode.Enter() -> autoStartRaid()
-3. Find commander and squads
-4. RaidRunner.StartRaid(commanderID, squadIDs, floorCount)
+2. RaidMode.Enter()
+   -> raid exists: RaidRunner.Resume()
+   -> no raid:     RaidRunner.StartDefaultRaid(playerID)
+3. StartDefaultRaid picks the first commander and its squads (up to the raid limit)
+4. RaidRunner.StartRaid(commanderID, playerID, squadIDs, floorCount)
    -> GenerateGarrison() creates all ECS entities:
       - RaidStateData (singleton)
       - Per floor: FloorStateData, AlertData, RoomData entities, GarrisonSquad entities
-5. RaidRunner.EnterFloor(1) sets CurrentFloor
-6. FloorMapPanel.Refresh() displays floor 1 rooms
+   -> enters floor 1
+5. FloorMapPanel.Refresh() displays floor 1 rooms
 ```
 
 ### Phase 2: Room Selection
 
 ```
-7. Player sees room list with accessibility status
-8. Player clicks room button (or presses number key)
-9. RaidMode.OnRoomSelected(nodeID)
-   -> If rest room: RaidRunner.SelectRoom() applies recovery, marks cleared
-   -> If stairs: marks cleared, sets floor complete
-   -> If combat room: show DeployPanel
+6. Player clicks a room card (or presses a number key)
+7. RaidMode.OnRoomSelected(nodeID) -> RaidRunner.SelectRoom(nodeID)
+   The runner validates the room and returns what happened:
+   -> RoomRested:          rest room applied recovery and is cleared
+   -> RoomFloorAdvanced:   stairs taken, raid is on the next floor
+   -> RoomRaidWon:         final floor's stairs taken, raid over (victory)
+   -> RoomNeedsDeployment: combat room; the GUI shows the DeployPanel
 ```
 
 ### Phase 3: Deployment
 
 ```
-10. DeployPanel.Refresh() shows squad list with HP/morale
-11. Player optionally clicks "Auto Deploy"
-    -> AutoDeploy() sorts by power, selects top N
-12. Player clicks "Start Battle"
-13. RaidMode.OnDeployConfirmed()
-    -> If no deployment set, AutoDeploy() is called
-    -> RaidRunner.TriggerRaidEncounter(nodeID)
+8. DeployPanel.Refresh() shows the squad list
+9. Player optionally clicks "Auto Deploy"
+   -> AutoDeploy() sorts by power, selects top N
+10. Player clicks "Start Battle"
+11. RaidMode.OnDeployConfirmed() -> RaidRunner.StartRoomEncounter(nodeID)
+    (auto-deploys if no deployment was chosen)
 ```
 
 ### Phase 4: Combat Setup
 
 ```
-14. Snapshot pre-combat alive counts
-15. Get deployed squad IDs from DeploymentData
-16. SetupRaidFactions() creates factions, positions squads
-17. encounterService.BeginRaidCombat()
-    -> Save player position
-    -> Set PostCombatReturnMode = "raid"
-    -> Create ActiveEncounter (IsRaidCombat = true)
-    -> EnterTactical("combat") -> combat mode starts
+12. Snapshot pre-combat alive counts
+13. ExecuteCombatStart with RaidCombatStarter
+    -> SetupRaidFactions() creates factions, positions squads
+    -> EncounterService.TransitionToCombat() enters combat mode
 ```
 
 ### Phase 5: Combat
 
 ```
-18. Standard tactical combat plays out (turns, attacks, movement)
-19. Victory/defeat determined by CombatService
-20. CombatTurnFlow calls encounterService.ExitCombat()
-    -> EndEncounter() skips overworld resolution (IsRaidCombat)
-    -> RecordEncounterCompletion() saves history
-    -> PostCombatCallback fires -> RaidRunner.ResolveEncounter()
-21. Combat mode transitions to "raid" (PostCombatReturnMode)
+14. Standard tactical combat plays out (turns, attacks, movement)
+15. CombatService.EndTurn reports the outcome; CombatTurnFlow.finishCombat calls
+    encounterService.ExitCombat()
+    -> RaidEncounterResolver: on a win, marks the room cleared and returns its reward
+    -> teardown disposes the room's garrison squads
+    -> post-combat callback -> RaidRunner.resolveEncounter()
+16. finishCombat requests the transition to "raid"
 ```
 
 ### Phase 6: Resolution
 
 ```
-22. RaidRunner.ResolveEncounter(reason, result)
+17. RaidRunner.resolveEncounter(outcome, resolution)
     -> Calculate units lost (pre vs. post alive counts)
-    -> If victory: ProcessVictory() marks room cleared, morale bonus, rewards
-    -> If defeat: ProcessDefeat() sets RaidDefeat status
-    -> PostEncounterProcessing():
-       a. ApplyPostEncounterRecovery() (deployed vs. reserve differentiation)
-       b. IncrementAlert() (may activate reserves)
-       c. CheckRaidEndConditions()
-    -> Build RaidEncounterResult for GUI display
+    -> Lost the room, or no living squad left: endRaid(RaidDefeat)
+    -> Otherwise: ApplyPostEncounterRecovery(), IncrementAlert()
+    -> Record RaidEncounterResult (PlayerVictory, RaidStatus) for the GUI
 ```
 
 ### Phase 7: Summary and Continuation
 
 ```
-23. RaidMode.Enter() detects return from combat
-24. OnCombatComplete() shows SummaryPanel with encounter results
-25. Player clicks "Continue" or presses Enter
-26. OnSummaryDismissed() returns to FloorMapPanel
-    -> If floor complete and not last floor: AdvanceFloor()
-       - ApplyBetweenFloorRecovery()
-       - EnterFloor(nextFloor)
-    -> If floor complete and last floor: "Raid complete!"
-    -> Otherwise: continue on current floor
-27. Loop back to Phase 2 (room selection)
+18. RaidMode.Enter() sees the pending LastEncounterResult
+19. OnCombatComplete() shows SummaryPanel: "Room Cleared" or "Defeated in",
+    plus a line if the raid ended
+20. Player clicks "Continue" or presses Enter
+21. OnSummaryDismissed()
+    -> raid over: back to exploration
+    -> otherwise: FloorMapPanel, loop back to Phase 2
 ```
 
 ### Phase 8: Termination
 
-The raid ends when any of these conditions are met:
+Every ending goes through `RaidRunner.endRaid`, except retreat, which keeps the raid:
 
 | Condition | Status | Trigger |
 |-----------|--------|---------|
-| All player squads destroyed | `RaidDefeat` | `CheckRaidEndConditions()` |
-| Player loses a combat encounter | `RaidDefeat` | `ProcessDefeat()` |
-| Final floor stairs cleared | `RaidVictory` | `AdvanceFloor()` or `CheckRaidEndConditions()` |
+| Player loses a combat encounter | `RaidDefeat` | `resolveEncounter()` |
+| All player squads destroyed | `RaidDefeat` | `resolveEncounter()` |
+| Final floor stairs taken | `RaidVictory` | `SelectRoom()` |
 | Player clicks Retreat | `RaidRetreated` | `RaidRunner.Retreat()` |
 
 When the raid finishes:
@@ -985,7 +976,7 @@ The encounter service acts as the bridge between the raid system and the combat 
 - `BeginRaidCombat()` -- Initiates combat with raid-specific state.
 - `ExitCombat()` -- Fires the `PostCombatCallback` that the raid runner listens on.
 - `ActiveEncounter.IsRaidCombat` -- Flag that prevents overworld resolution.
-- `PostCombatReturnMode` -- Directs the combat exit to return to "raid" mode instead of "exploration".
+- `PostCombatReturnMode()` -- Derived from the active encounter's combat type; directs the combat exit to "raid" mode instead of "exploration".
 
 ### Commander (`tactical/commander/`)
 
@@ -1015,7 +1006,6 @@ The worldmap package provides the DAG generation infrastructure:
 - `framework.UIMode` interface -- `RaidMode` implements this.
 - `framework.PanelType` / `framework.RegisterPanel()` -- Panel registration.
 - `framework.UIModeManager` -- Mode switching.
-- `framework.TacticalState.PostCombatReturnMode` -- Controls post-combat destination.
 
 ---
 
@@ -1211,5 +1201,5 @@ Instead, `RaidRunner` is a service that reads/writes ECS state while managing th
 | `game_main/setup_roguelike.go` | `RaidRunner` creation, mode registration |
 | `mind/encounter/encounter_service.go` | `BeginRaidCombat()`, `PostCombatCallback` |
 | `mind/encounter/types.go` | `ActiveEncounter.IsRaidCombat` |
-| `gui/guicombat/combat_turn_flow.go` | `PostCombatReturnMode` handling |
+| `gui/guicombat/combat_turn_flow.go` | `finishCombat`: reads the post-combat destination from the active encounter |
 | `gui/specs/layout.go` | `RaidFloorMapWidth/Height`, `RaidDeployWidth/Height`, `RaidSummaryWidth/Height` |

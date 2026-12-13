@@ -190,12 +190,11 @@ func applyDamageSpell(
 			result.AffectedSquadIDs = append(result.AffectedSquadIDs, squadID)
 		}
 
-		// Check if squad was destroyed
-		if squadcore.IsSquadDestroyed(squadID, manager) {
+		// Same casualty step as attacks: a destroyed squad leaves the map, and
+		// units killed in a surviving squad are disposed now rather than lingering
+		// until the squad is next attacked.
+		if combatdisposal.ResolveSquadCasualties(squadID, manager) {
 			result.SquadsDestroyed = append(result.SquadsDestroyed, squadID)
-			if err := combatdisposal.RemoveSquadFromMap(squadID, manager); err != nil {
-				log.Printf("[SPELL] failed to remove destroyed squad %d from map: %v", squadID, err)
-			}
 		}
 	}
 

@@ -150,18 +150,8 @@ func (cas *CombatActionSystem) executeCounterattack(attackerID, defenderID ecs.E
 
 // wouldUnitSurviveDamage checks if a unit would survive the damage already recorded against it.
 func (cas *CombatActionSystem) wouldUnitSurviveDamage(unitID ecs.EntityID, result *combattypes.CombatResult) bool {
-	damageToUnit := result.Damage.DamageByUnit[unitID]
-	if damageToUnit <= 0 {
-		return true
-	}
-
-	entity := cas.manager.FindEntityByID(unitID)
-	if entity == nil {
-		return false
-	}
-
-	attr := common.GetComponentType[*common.Attributes](entity, common.AttributeComponent)
-	return attr != nil && attr.CurrentHealth-damageToUnit > 0
+	hp, ok := pendingHP(unitID, result, cas.manager)
+	return ok && hp > 0
 }
 
 // applyPostCombatEffects finalizes the combat log, applies damage/healing, handles squad
@@ -178,7 +168,7 @@ func (cas *CombatActionSystem) applyPostCombatEffects(attackerID, defenderID ecs
 	result.Status.TargetDestroyed = defenderDestroyed
 	result.Status.AttackerDestroyed = attackerDestroyed
 
-	// Apply all recorded damage and healing (STATE MODIFICATION STARTS HERE)
+	// Apply all recorded damage, then heal the survivors (STATE MODIFICATION STARTS HERE)
 	combatmath.ApplyRecordedDamage(result, cas.manager)
 	combatmath.ApplyRecordedHealing(result, cas.manager)
 
@@ -190,21 +180,11 @@ func (cas *CombatActionSystem) applyPostCombatEffects(attackerID, defenderID ecs
 		cas.battleRecorder.RecordEngagement(result.Log)
 	}
 
-	// Remove destroyed squads from map
-	if attackerDestroyed {
-		combatdisposal.RemoveSquadFromMap(attackerID, cas.manager)
-	}
-	if defenderDestroyed {
-		combatdisposal.RemoveSquadFromMap(defenderID, cas.manager)
-	}
-
-	// Dispose dead units for surviving squads
-	if !attackerDestroyed {
-		squadcore.DisposeDeadUnitsInSquad(attackerID, cas.manager)
-	}
-	if !defenderDestroyed {
-		squadcore.DisposeDeadUnitsInSquad(defenderID, cas.manager)
-	}
+	// Remove destroyed squads from the map and dispose dead units in surviving
+	// ones. This is the same step spells run; it agrees with the destruction
+	// status above because healing never revives a unit.
+	combatdisposal.ResolveSquadCasualties(attackerID, cas.manager)
+	combatdisposal.ResolveSquadCasualties(defenderID, cas.manager)
 
 	result.Status.Success = true
 
@@ -212,34 +192,6 @@ func (cas *CombatActionSystem) applyPostCombatEffects(attackerID, defenderID ecs
 	if cas.onAttackComplete != nil {
 		cas.onAttackComplete(attackerID, defenderID, result)
 	}
-}
-
-// getSquadAttackRange returns the maximum attack range of any unit in the squad
-func (cas *CombatActionSystem) getSquadAttackRange(squadID ecs.EntityID) int {
-	unitIDs := squadcore.GetUnitIDsInSquad(squadID, cas.manager)
-
-	maxRange := 1 // Default melee
-	for _, unitID := range unitIDs {
-
-		entity := cas.manager.FindEntityByID(unitID)
-		if entity == nil {
-			continue
-		}
-
-		// Read from AttackRangeComponent (correct source for attack range)
-		rangeData := common.GetComponentType[*squadcore.AttackRangeData](entity, squadcore.AttackRangeComponent)
-		if rangeData == nil {
-			continue
-		}
-
-		unitRange := rangeData.Range
-
-		if unitRange > maxRange {
-			maxRange = unitRange
-		}
-	}
-
-	return maxRange // Squad can attack at max range of any unit
 }
 
 // getUnitsInRange returns units that can reach the target based on their range
@@ -271,14 +223,8 @@ func (cas *CombatActionSystem) getUnitsInRange(squadID, targetID ecs.EntityID, c
 			continue
 		}
 
-		// Read from AttackRangeComponent (correct source for attack range)
-		rangeData := common.GetComponentType[*squadcore.AttackRangeData](entity, squadcore.AttackRangeComponent)
-		if rangeData == nil {
-			continue
-		}
-
 		// Check if this unit can reach the target
-		if rangeData.Range >= distance {
+		if attr.AttackRange >= distance {
 			unitsInRange = append(unitsInRange, unitID)
 		}
 	}
@@ -332,7 +278,7 @@ func (cas *CombatActionSystem) canSquadAttackWithReason(squadID, targetID ecs.En
 	distance := attackerPos.ChebyshevDistance(&defenderPos)
 
 	// Check range
-	maxRange := cas.getSquadAttackRange(squadID)
+	maxRange := squadcore.GetSquadAttackRange(squadID, cas.manager)
 	if distance > maxRange {
 		return fmt.Sprintf("Target out of range: %d tiles away (max range %d)", distance, maxRange), false
 	}

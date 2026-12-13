@@ -55,11 +55,10 @@ func TestCombatThreatLayer_Compute(t *testing.T) {
 
 	// Create two factions
 	faction1 := fm.CreateCombatFaction("Player", true)
-	faction2 := fm.CreateCombatFaction("Enemy", false)
+	fm.CreateCombatFaction("Enemy", false)
 
-	// Add factions to threat manager
-	baseThreatMgr.AddFaction(faction1)
-	baseThreatMgr.AddFaction(faction2)
+	// Compute base threat for the factions in combat
+	baseThreatMgr.UpdateAllFactions()
 
 	// Create unified combat threat layer for faction1 (viewing threats FROM faction2)
 	combatLayer := NewCombatThreatLayer(faction1, manager, cache, baseThreatMgr)
@@ -90,7 +89,7 @@ func TestCompositeThreatEvaluator_Update(t *testing.T) {
 	fm := combatstate.NewCombatFactionManager(manager, cache)
 
 	faction1 := fm.CreateCombatFaction("Player", true)
-	baseThreatMgr.AddFaction(faction1)
+	baseThreatMgr.UpdateAllFactions()
 
 	// Create composite evaluator
 	evaluator := NewCompositeThreatEvaluator(faction1, manager, cache, baseThreatMgr)
@@ -137,7 +136,7 @@ func TestGetOptimalPositionForRole(t *testing.T) {
 	fm := combatstate.NewCombatFactionManager(manager, cache)
 
 	faction1 := fm.CreateCombatFaction("Player", true)
-	baseThreatMgr.AddFaction(faction1)
+	baseThreatMgr.UpdateAllFactions()
 
 	evaluator := NewCompositeThreatEvaluator(faction1, manager, cache, baseThreatMgr)
 	evaluator.Update()
@@ -226,7 +225,7 @@ func BenchmarkPositionalRiskLayer_Compute(b *testing.B) {
 	baseThreatMgr := NewFactionThreatLevelManager(manager, cache)
 	fm := combatstate.NewCombatFactionManager(manager, cache)
 	factionID := fm.CreateCombatFaction("Bench", true)
-	baseThreatMgr.AddFaction(factionID)
+	baseThreatMgr.UpdateAllFactions()
 
 	combatLayer := NewCombatThreatLayer(factionID, manager, cache, baseThreatMgr)
 	clusters := []coords.LogicalPosition{

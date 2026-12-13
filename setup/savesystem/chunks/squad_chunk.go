@@ -68,20 +68,22 @@ func stringsToSpellIDs(ids []string) []templates.SpellID {
 }
 
 type savedSquadMember struct {
-	EntityID      ecs.EntityID      `json:"entityID"`
-	SquadID       ecs.EntityID      `json:"squadID"`
-	Name          string            `json:"name"`
-	UnitType      string            `json:"unitType"`
-	Attrs         savedAttributes   `json:"attributes"`
-	GridPos       savedGridPosition `json:"gridPosition"`
-	Role          int               `json:"role"`
-	TargetRow     *savedTargetRow   `json:"targetRow,omitempty"`
-	Cover         *savedCover       `json:"cover,omitempty"`
-	AttackRange   int               `json:"attackRange"`
-	MovementSpeed int               `json:"movementSpeed"`
-	Experience    *savedExperience  `json:"experience,omitempty"`
-	StatGrowth    *savedStatGrowth  `json:"statGrowth,omitempty"`
-	Leader        *savedLeader      `json:"leader,omitempty"`
+	EntityID  ecs.EntityID      `json:"entityID"`
+	SquadID   ecs.EntityID      `json:"squadID"`
+	Name      string            `json:"name"`
+	UnitType  string            `json:"unitType"`
+	Attrs     savedAttributes   `json:"attributes"`
+	GridPos   savedGridPosition `json:"gridPosition"`
+	Role      int               `json:"role"`
+	TargetRow *savedTargetRow   `json:"targetRow,omitempty"`
+	Cover     *savedCover       `json:"cover,omitempty"`
+	// Legacy: saves written before 2026-12-13 kept the real values here and only
+	// defaults in Attrs. New saves carry both stats in Attrs alone.
+	AttackRange   int              `json:"attackRange,omitempty"`
+	MovementSpeed int              `json:"movementSpeed,omitempty"`
+	Experience    *savedExperience `json:"experience,omitempty"`
+	StatGrowth    *savedStatGrowth `json:"statGrowth,omitempty"`
+	Leader        *savedLeader     `json:"leader,omitempty"`
 }
 
 type savedGridPosition struct {
@@ -213,14 +215,6 @@ func saveSquadMember(entity *ecs.Entity, entityID ecs.EntityID, em *common.Entit
 		}
 	}
 
-	if arData := common.GetComponentType[*squadcore.AttackRangeData](entity, squadcore.AttackRangeComponent); arData != nil {
-		sm.AttackRange = arData.Range
-	}
-
-	if msData := common.GetComponentType[*squadcore.MovementSpeedData](entity, squadcore.MovementSpeedComponent); msData != nil {
-		sm.MovementSpeed = msData.Speed
-	}
-
 	if expData := common.GetComponentType[*unitprogression.ExperienceData](entity, unitprogression.ExperienceComponent); expData != nil {
 		sm.Experience = &savedExperience{
 			Level: expData.Level, CurrentXP: expData.CurrentXP,
@@ -292,16 +286,31 @@ func (c *SquadChunk) Load(em *common.EntityManager, data json.RawMessage, idMap 
 	return nil
 }
 
+// loadSquadMember recreates a unit and makes it a member of newSquadID.
 func loadSquadMember(em *common.EntityManager, sm savedSquadMember, newSquadID ecs.EntityID, idMap *savesystem.EntityIDMap) {
+	entity := loadUnit(em, sm, idMap)
+	entity.AddComponent(squadcore.SquadMemberComponent, &squadcore.SquadMemberData{
+		SquadID: newSquadID, // Already new ID
+	})
+}
+
+// loadUnit recreates a unit entity from its saved form and registers its ID. The
+// unit belongs to no squad; callers add membership. Used for squad members and
+// for roster units that are not in any squad.
+func loadUnit(em *common.EntityManager, sm savedSquadMember, idMap *savesystem.EntityIDMap) *ecs.Entity {
 	attr := savedToAttributes(sm.Attrs)
+	// Old saves: the member-level fields were the values combat used.
+	if sm.AttackRange > 0 {
+		attr.AttackRange = sm.AttackRange
+	}
+	if sm.MovementSpeed > 0 {
+		attr.MovementSpeed = sm.MovementSpeed
+	}
 
 	entity := em.World.NewEntity()
 	newUnitID := entity.GetID()
 
 	entity.
-		AddComponent(squadcore.SquadMemberComponent, &squadcore.SquadMemberData{
-			SquadID: newSquadID, // Already new ID
-		}).
 		AddComponent(common.NameComponent, &common.Name{NameStr: sm.Name}).
 		AddComponent(common.AttributeComponent, &attr).
 		AddComponent(squadcore.GridPositionComponent, &squadcore.GridPositionData{
@@ -310,12 +319,6 @@ func loadSquadMember(em *common.EntityManager, sm savedSquadMember, newSquadID e
 		}).
 		AddComponent(squadcore.UnitRoleComponent, &squadcore.UnitRoleData{
 			Role: unitdefs.UnitRole(sm.Role),
-		}).
-		AddComponent(squadcore.AttackRangeComponent, &squadcore.AttackRangeData{
-			Range: sm.AttackRange,
-		}).
-		AddComponent(squadcore.MovementSpeedComponent, &squadcore.MovementSpeedData{
-			Speed: sm.MovementSpeed,
 		}).
 		AddComponent(squadcore.UnitTypeComponent, &squadcore.UnitTypeData{
 			UnitType: sm.UnitType,
@@ -358,6 +361,7 @@ func loadSquadMember(em *common.EntityManager, sm savedSquadMember, newSquadID e
 	}
 
 	idMap.Register(sm.EntityID, newUnitID)
+	return entity
 }
 
 // --- RemapIDs ---

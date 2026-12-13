@@ -86,16 +86,6 @@ func CreateTestUnit(manager *common.EntityManager, squadID ecs.EntityID, index i
 		CellHeight: 1,
 	})
 
-	// Add attack range component (matches production code in units.go)
-	unitEntity.AddComponent(squadcore.AttackRangeComponent, &squadcore.AttackRangeData{
-		Range: 1, // Melee range
-	})
-
-	// Add movement speed component (matches production code in units.go)
-	unitEntity.AddComponent(squadcore.MovementSpeedComponent, &squadcore.MovementSpeedData{
-		Speed: 5, // Default movement speed (matches Attributes.MovementSpeed above)
-	})
-
 	return unitID
 }
 
@@ -131,11 +121,6 @@ func CreateTestRangedUnit(manager *common.EntityManager, squadID ecs.EntityID, i
 		AnchorCol:  col,
 		CellWidth:  1,
 		CellHeight: 1,
-	})
-
-	// Add attack range component (matches production code in units.go)
-	unitEntity.AddComponent(squadcore.AttackRangeComponent, &squadcore.AttackRangeData{
-		Range: attackRange,
 	})
 
 	return unitID

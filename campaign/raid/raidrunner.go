@@ -6,6 +6,8 @@ import (
 	"game_main/core/common"
 	"game_main/mind/combatlifecycle"
 	"game_main/mind/encounter"
+	"game_main/tactical/commander"
+	rstr "game_main/tactical/squads/roster"
 	"game_main/tactical/squads/squadcore"
 	"game_main/world/garrisongen"
 
@@ -19,51 +21,80 @@ type RaidEncounterResult struct {
 	UnitsLost  int
 	AlertLevel int
 	RewardText string
+
+	// PlayerVictory is false when the player lost the room, which ends the raid.
+	PlayerVictory bool
+	// RaidStatus is the raid's status after this encounter: RaidActive if the raid
+	// goes on, RaidDefeat or RaidVictory if this encounter ended it.
+	RaidStatus RaidStatus
 }
 
-// RaidRunner coordinates the raid loop: floor progression, room selection,
-// encounter triggering, and post-combat combatlifecycle.
-// It is NOT an ECS system — it's a service/controller that orchestrates ECS state.
+// RoomOutcome says what selecting a room did.
+type RoomOutcome int
+
+const (
+	// RoomNeedsDeployment: a combat room. Nothing has happened yet; confirm the
+	// deployment and call StartRoomEncounter.
+	RoomNeedsDeployment RoomOutcome = iota
+	// RoomRested: a rest room was used and is now cleared.
+	RoomRested
+	// RoomFloorAdvanced: the stairs were taken and the raid is on the next floor.
+	RoomFloorAdvanced
+	// RoomRaidWon: the final floor's stairs were taken. The raid is over and its
+	// entities are gone.
+	RoomRaidWon
+)
+
+// RaidRunner owns raid progression: starting and resuming a raid, room
+// selection, starting room encounters, post-combat processing, floor advance,
+// and every way a raid ends. The GUI calls these verbs and redraws; it holds no
+// progression rules of its own.
+//
+// It is NOT an ECS system — it's a service that orchestrates ECS state. Whether a
+// raid exists is read from the ECS (the raid state entity), not stored here.
 type RaidRunner struct {
 	manager          *common.EntityManager
 	encounterService *encounter.EncounterService
-	raidEntityID     ecs.EntityID
-	// preCombatAliveCounts stores living unit counts per player squad before an encounter.
-	// Used to calculate units lost for the post-encounter summary display.
-	preCombatAliveCounts map[ecs.EntityID]int
 
-	// currentRoomNodeID tracks which room is being fought in (set by TriggerRaidEncounter).
-	currentRoomNodeID int
+	// Scratch for the room encounter in progress. encounterInProgress is what lets
+	// the post-combat callback tell a raid battle from any other battle.
+	encounterInProgress  bool
+	currentRoomNodeID    int
+	preCombatAliveCounts map[ecs.EntityID]int // living units per player squad before the encounter
 
 	// LastEncounterResult holds the outcome of the most recent encounter for GUI display.
 	// Read by RaidMode when entering after combat to build the summary panel.
 	LastEncounterResult *RaidEncounterResult
 }
 
-// NewRaidRunner creates a new RaidRunner.
+// NewRaidRunner creates a new RaidRunner and registers it as the post-combat
+// listener. The registration lasts for the runner's lifetime: every combat type
+// reports through this one callback, and the runner ignores battles it did not
+// start, so nothing needs to re-register between raids.
 func NewRaidRunner(manager *common.EntityManager, encounterService *encounter.EncounterService) *RaidRunner {
 	rr := &RaidRunner{
 		manager:          manager,
 		encounterService: encounterService,
 	}
 
-	// Register as post-combat listener.
-	// Guard: only process results when raid is active AND not retreated.
-	// Without this guard, retreating from a raid and then triggering an overworld
-	// encounter would cause the listener to process the overworld result as a raid.
 	encounterService.SetPostCombatCallback(func(reason combatlifecycle.CombatExitReason, result *combatlifecycle.EncounterOutcome, resolution *combatlifecycle.ResolutionResult) {
-		raidState := GetRaidState(rr.manager)
-		if rr.raidEntityID != 0 && raidState != nil && raidState.Status == RaidActive {
-			rr.ResolveEncounter(reason, result, resolution)
+		if !rr.encounterInProgress {
+			return
 		}
+		rr.resolveEncounter(result, resolution)
 	})
 
 	return rr
 }
 
-// StartRaid generates the garrison and initializes the raid state.
+// IsActive returns true if a raid exists (in progress or retreated from).
+func (rr *RaidRunner) IsActive() bool {
+	return GetRaidState(rr.manager) != nil
+}
+
+// StartRaid generates the garrison, initializes the raid state and enters floor 1.
 func (rr *RaidRunner) StartRaid(commanderID ecs.EntityID, playerEntityID ecs.EntityID, playerSquadIDs []ecs.EntityID, floorCount int) error {
-	if rr.raidEntityID != 0 {
+	if rr.IsActive() {
 		return fmt.Errorf("raid already in progress")
 	}
 
@@ -76,243 +107,58 @@ func (rr *RaidRunner) StartRaid(commanderID ecs.EntityID, playerEntityID ecs.Ent
 		return fmt.Errorf("too many squads: %d (max %d)", len(playerSquadIDs), maxSquads)
 	}
 
-	rr.raidEntityID = GenerateGarrison(rr.manager, floorCount, commanderID, playerEntityID, playerSquadIDs)
-
-	return nil
-}
-
-// EnterFloor transitions to a new floor and resets floor-specific state.
-func (rr *RaidRunner) EnterFloor(floorNumber int) error {
-	raidState := GetRaidState(rr.manager)
-	if raidState == nil {
-		return fmt.Errorf("no active raid")
-	}
-
-	if floorNumber < 1 || floorNumber > raidState.TotalFloors {
-		return fmt.Errorf("invalid floor number: %d (total: %d)", floorNumber, raidState.TotalFloors)
-	}
-
-	raidState.CurrentFloor = floorNumber
-
-	floorState := GetFloorState(rr.manager, floorNumber)
-	if floorState == nil {
-		return fmt.Errorf("floor state not found for floor %d", floorNumber)
-	}
-
-	return nil
-}
-
-// SelectRoom validates a room selection and handles non-combat rooms directly.
-// For combat rooms, call TriggerRaidEncounter after deployment is confirmed.
-func (rr *RaidRunner) SelectRoom(nodeID int) error {
-	raidState := GetRaidState(rr.manager)
-	if raidState == nil {
-		return fmt.Errorf("no active raid")
-	}
-
-	room := GetRoomData(rr.manager, nodeID, raidState.CurrentFloor)
-	if room == nil {
-		return fmt.Errorf("room %d not found on floor %d", nodeID, raidState.CurrentFloor)
-	}
-
-	if !room.IsAccessible {
-		return fmt.Errorf("room %d is not accessible", nodeID)
-	}
-
-	if room.IsCleared {
-		return fmt.Errorf("room %d is already cleared", nodeID)
-	}
-
-	// Handle non-combat rooms
-	switch room.RoomType {
-	case garrisongen.GarrisonRoomRestRoom:
-		rr.processRestRoom(raidState, room)
-		return nil
-	case garrisongen.GarrisonRoomStairs:
-		rr.processStairsRoom(raidState, room)
-		return nil
-	}
-
-	return nil
-}
-
-// TriggerRaidEncounter sets up combat for a garrison room and transitions to combat mode.
-// Call this after deployment is confirmed (via OnDeployConfirmed).
-func (rr *RaidRunner) TriggerRaidEncounter(nodeID int) error {
-	raidState := GetRaidState(rr.manager)
-	if raidState == nil {
-		return fmt.Errorf("no active raid")
-	}
-
-	room := GetRoomData(rr.manager, nodeID, raidState.CurrentFloor)
-	if room == nil {
-		return fmt.Errorf("room %d not found", nodeID)
-	}
-
-	if len(room.GarrisonSquadIDs) == 0 {
-		return fmt.Errorf("room %d has no garrison squads", nodeID)
-	}
-
-	// Snapshot alive counts for post-encounter summary
-	rr.preCombatAliveCounts = make(map[ecs.EntityID]int)
-	for _, squadID := range raidState.PlayerSquadIDs {
-		rr.preCombatAliveCounts[squadID] = squadcore.CountLivingUnitsInSquad(rr.manager, squadID)
-	}
-
-	// Get deployed squads (use deployment if available, otherwise all player squads)
-	deployedIDs := raidState.PlayerSquadIDs
-	deployment := GetDeployment(rr.manager)
-	if deployment != nil && len(deployment.DeployedSquadIDs) > 0 {
-		deployedIDs = deployment.DeployedSquadIDs
-	}
-
-	// Combat position from config
-	combatPos := CombatPosition()
-
-	// Store current room for post-combat resolution
-	rr.currentRoomNodeID = nodeID
+	rr.clearEncounterScratch()
 	rr.LastEncounterResult = nil
 
-	// Use unified combat start pipeline
-	starter := &RaidCombatStarter{
-		RaidEntityID:     rr.raidEntityID,
-		GarrisonSquadIDs: room.GarrisonSquadIDs,
-		DeployedSquadIDs: deployedIDs,
-		CombatPos:        combatPos,
-		CommanderID:      raidState.CommanderID,
-		RoomNodeID:       nodeID,
-	}
-	return combatlifecycle.ExecuteCombatStart(rr.encounterService, rr.manager, starter)
+	GenerateGarrison(rr.manager, floorCount, commanderID, playerEntityID, playerSquadIDs)
+
+	return rr.enterFloor(1)
 }
 
-// processRestRoom applies rest room recovery and marks the room cleared.
-func (rr *RaidRunner) processRestRoom(raidState *RaidStateData, room *RoomData) {
-	// Apply rest room HP recovery from config
-	if RaidConfig != nil {
-		for _, squadID := range raidState.PlayerSquadIDs {
-			combatlifecycle.ApplyHPRecovery(rr.manager, squadID, RaidConfig.Recovery.RestRoomHPPercent)
-		}
+// StartDefaultRaid starts a raid with the player's first commander and as many of
+// that commander's squads as a raid allows, on the default number of floors.
+func (rr *RaidRunner) StartDefaultRaid(playerEntityID ecs.EntityID) error {
+	roster := commander.GetPlayerCommanderRoster(playerEntityID, rr.manager)
+	if roster == nil || len(roster.CommanderIDs) == 0 {
+		return fmt.Errorf("no commanders available")
+	}
+	commanderID := roster.CommanderIDs[0]
+
+	squadRoster := rstr.GetPlayerSquadRoster(commanderID, rr.manager)
+	if squadRoster == nil || len(squadRoster.OwnedSquads) == 0 {
+		return fmt.Errorf("no squads available")
 	}
 
-	MarkRoomCleared(rr.manager, room.NodeID, room.FloorNumber)
+	raidSquads := squadRoster.OwnedSquads
+	if maxSquads := MaxPlayerSquads(); len(raidSquads) > maxSquads {
+		raidSquads = raidSquads[:maxSquads]
+	}
+
+	return rr.StartRaid(commanderID, playerEntityID, raidSquads, DefaultFloorCount())
 }
 
-// processStairsRoom marks stairs cleared and advances floor.
-func (rr *RaidRunner) processStairsRoom(raidState *RaidStateData, room *RoomData) {
-	MarkRoomCleared(rr.manager, room.NodeID, room.FloorNumber)
-
-	floorState := GetFloorState(rr.manager, room.FloorNumber)
-	if floorState != nil {
-		floorState.IsComplete = true
-	}
-
-}
-
-// ResolveEncounter handles raid-specific post-combat state after the standard
-// resolution pipeline has run (rewards already granted, room already cleared).
-// Called via PostCombatCallback from EncounterService.
-func (rr *RaidRunner) ResolveEncounter(reason combatlifecycle.CombatExitReason, result *combatlifecycle.EncounterOutcome, resolution *combatlifecycle.ResolutionResult) {
-	raidState := GetRaidState(rr.manager)
-	if raidState == nil {
-		return
-	}
-
-	// Calculate units lost (for summary)
-	unitsLostTotal := 0
-	if rr.preCombatAliveCounts != nil {
-		for _, squadID := range raidState.PlayerSquadIDs {
-			pre, ok := rr.preCombatAliveCounts[squadID]
-			if ok {
-				post := squadcore.CountLivingUnitsInSquad(rr.manager, squadID)
-				if pre > post {
-					unitsLostTotal += pre - post
-				}
-			}
-		}
-	}
-
-	// Get room info for summary
-	room := GetRoomData(rr.manager, rr.currentRoomNodeID, raidState.CurrentFloor)
-	roomName := fmt.Sprintf("Room %d", rr.currentRoomNodeID)
-	roomType := "unknown"
-	if room != nil {
-		roomType = room.RoomType
-	}
-
-	var rewardText string
-	if resolution != nil {
-		rewardText = resolution.RewardText
-	}
-
-	// Look the alert component up before PostEncounterProcessing: it raises the
-	// alert and may finish the raid, which disposes the alert entity. Holding the
-	// component pointer keeps the post-increment level readable afterwards, which
-	// is what the summary should report.
-	alertData := GetAlertData(rr.manager, raidState.CurrentFloor)
-
-	rr.PostEncounterProcessing()
-
-	// Build encounter result for GUI display
-	alertLevel := 0
-	if alertData != nil {
-		alertLevel = alertData.CurrentLevel
-	}
-
-	rr.LastEncounterResult = &RaidEncounterResult{
-		RoomName:   roomName,
-		RoomType:   roomType,
-		UnitsLost:  unitsLostTotal,
-		AlertLevel: alertLevel,
-		RewardText: rewardText,
-	}
-}
-
-// PostEncounterProcessing runs after encounter resolution:
-// increments alert, checks end conditions.
-func (rr *RaidRunner) PostEncounterProcessing() {
-	raidState := GetRaidState(rr.manager)
-	if raidState == nil || raidState.Status != RaidActive {
-		rr.finishRaid()
-		return
-	}
-
-	// Post-encounter recovery (deployed vs reserve differentiation)
-	ApplyPostEncounterRecovery(rr.manager, raidState)
-
-	// Increment alert level and potentially activate reserves
-	IncrementAlert(rr.manager, raidState.CurrentFloor)
-
-	// Check end conditions
-	status := CheckRaidEndConditions(rr.manager)
-	if status != RaidActive {
-		raidState.Status = status
-		rr.finishRaid()
-	}
-}
-
-// AdvanceFloor moves to the next floor and applies between-floor recovery.
-func (rr *RaidRunner) AdvanceFloor() error {
+// Resume makes a retreated raid active again. It is a no-op for a raid that is
+// already active. If the current floor's stairs are already taken (a raid saved
+// before stairs advanced the floor immediately), it finishes that step now.
+func (rr *RaidRunner) Resume() error {
 	raidState := GetRaidState(rr.manager)
 	if raidState == nil {
 		return fmt.Errorf("no active raid")
 	}
 
-	nextFloor := raidState.CurrentFloor + 1
-	if nextFloor > raidState.TotalFloors {
-		// All floors cleared — victory
-		raidState.Status = RaidVictory
-		rr.finishRaid()
-		return nil
+	if raidState.Status == RaidRetreated {
+		raidState.Status = RaidActive
 	}
 
-	// Apply between-floor recovery
-	ApplyBetweenFloorRecovery(rr.manager, raidState)
-
-	return rr.EnterFloor(nextFloor)
+	if IsFloorComplete(rr.manager, raidState.CurrentFloor) {
+		_, err := rr.advanceFloor(raidState)
+		return err
+	}
+	return nil
 }
 
-// Retreat ends the raid with Retreated status.
-// State is preserved so the player can resume the raid later.
+// Retreat leaves the raid without ending it. State is preserved so the player
+// can come back with Resume.
 func (rr *RaidRunner) Retreat() error {
 	raidState := GetRaidState(rr.manager)
 	if raidState == nil {
@@ -323,33 +169,229 @@ func (rr *RaidRunner) Retreat() error {
 	return nil
 }
 
-// IsActive returns true if a raid is currently in progress.
-func (rr *RaidRunner) IsActive() bool {
-	return rr.raidEntityID != 0
+// SelectRoom is the one entry point for choosing a room on the current floor. It
+// validates the choice for every room kind and resolves non-combat rooms on the
+// spot: a rest room heals and is cleared; stairs advance to the next floor, or
+// win the raid on the final floor. For a combat room it changes nothing and
+// returns RoomNeedsDeployment.
+func (rr *RaidRunner) SelectRoom(nodeID int) (RoomOutcome, error) {
+	raidState, room, err := rr.selectableRoom(nodeID)
+	if err != nil {
+		return RoomNeedsDeployment, err
+	}
+
+	switch room.RoomType {
+	case garrisongen.GarrisonRoomRestRoom:
+		if RaidConfig != nil {
+			for _, squadID := range raidState.PlayerSquadIDs {
+				combatlifecycle.ApplyHPRecovery(rr.manager, squadID, RaidConfig.Recovery.RestRoomHPPercent)
+			}
+		}
+		MarkRoomCleared(rr.manager, room.NodeID, room.FloorNumber)
+		return RoomRested, nil
+
+	case garrisongen.GarrisonRoomStairs:
+		MarkRoomCleared(rr.manager, room.NodeID, room.FloorNumber)
+		return rr.advanceFloor(raidState)
+	}
+
+	return RoomNeedsDeployment, nil
 }
 
-// RestoreFromSave sets the raid entity ID from a loaded save,
-// allowing the runner to resume an in-progress raid without generating a new garrison.
-func (rr *RaidRunner) RestoreFromSave(raidEntityID ecs.EntityID) {
-	rr.raidEntityID = raidEntityID
+// StartRoomEncounter sets up combat for a garrison room and transitions to combat
+// mode. If no deployment has been chosen, the strongest living squads are
+// deployed automatically.
+func (rr *RaidRunner) StartRoomEncounter(nodeID int) error {
+	raidState, room, err := rr.selectableRoom(nodeID)
+	if err != nil {
+		return err
+	}
+
+	if len(room.GarrisonSquadIDs) == 0 {
+		return fmt.Errorf("room %d has no garrison squads", nodeID)
+	}
+
+	deployment := GetDeployment(rr.manager)
+	if deployment == nil || len(deployment.DeployedSquadIDs) == 0 {
+		if deployment, err = AutoDeploy(rr.manager); err != nil {
+			return fmt.Errorf("deploy failed: %w", err)
+		}
+	}
+
+	// Snapshot alive counts for the post-encounter summary
+	rr.preCombatAliveCounts = make(map[ecs.EntityID]int)
+	for _, squadID := range raidState.PlayerSquadIDs {
+		rr.preCombatAliveCounts[squadID] = squadcore.CountLivingUnitsInSquad(rr.manager, squadID)
+	}
+	rr.currentRoomNodeID = nodeID
+	rr.LastEncounterResult = nil
+
+	// Use unified combat start pipeline
+	starter := &RaidCombatStarter{
+		RaidEntityID:     raidEntityID(rr.manager),
+		GarrisonSquadIDs: room.GarrisonSquadIDs,
+		DeployedSquadIDs: deployment.DeployedSquadIDs,
+		CombatPos:        CombatPosition(),
+		CommanderID:      raidState.CommanderID,
+		RoomNodeID:       nodeID,
+	}
+	if err := combatlifecycle.ExecuteCombatStart(rr.encounterService, rr.manager, starter); err != nil {
+		rr.clearEncounterScratch()
+		return err
+	}
+	rr.encounterInProgress = true
+	return nil
 }
 
-// finishRaid clears the runner state after the raid ends and disposes every
-// entity the garrison generation created.
-//
-// Only terminal outcomes reach here (victory or defeat). Retreat deliberately
-// does not: it preserves the raid so RaidMode.Enter can resume it later.
-//
-// LastEncounterResult is intentionally left set — the caller (ResolveEncounter)
-// populates it right after this returns, and RaidMode reads it to build the
-// post-combat summary once the raid entities are already gone.
-func (rr *RaidRunner) finishRaid() {
-	// Clear callback to avoid stale references
-	rr.encounterService.ClearPostCombatCallback()
+// selectableRoom returns the active raid and a room on its current floor that the
+// player may enter now.
+func (rr *RaidRunner) selectableRoom(nodeID int) (*RaidStateData, *RoomData, error) {
+	raidState := GetRaidState(rr.manager)
+	if raidState == nil {
+		return nil, nil, fmt.Errorf("no active raid")
+	}
+	if raidState.Status != RaidActive {
+		return nil, nil, fmt.Errorf("raid is not active")
+	}
+
+	room := GetRoomData(rr.manager, nodeID, raidState.CurrentFloor)
+	if room == nil {
+		return nil, nil, fmt.Errorf("room %d not found on floor %d", nodeID, raidState.CurrentFloor)
+	}
+	if !room.IsAccessible {
+		return nil, nil, fmt.Errorf("room %d is not accessible", nodeID)
+	}
+	if room.IsCleared {
+		return nil, nil, fmt.Errorf("room %d is already cleared", nodeID)
+	}
+	return raidState, room, nil
+}
+
+// resolveEncounter is the post-combat step for a room encounter the runner
+// started. The standard resolution pipeline has already run: on a win the room is
+// cleared and its reward granted. This applies recovery and alert, decides
+// whether the raid goes on, and records the result for the summary screen.
+func (rr *RaidRunner) resolveEncounter(outcome *combatlifecycle.EncounterOutcome, resolution *combatlifecycle.ResolutionResult) {
+	defer rr.clearEncounterScratch()
+
+	raidState := GetRaidState(rr.manager)
+	if raidState == nil {
+		return
+	}
+
+	result := &RaidEncounterResult{
+		RoomName:      fmt.Sprintf("Room %d", rr.currentRoomNodeID),
+		RoomType:      "unknown",
+		PlayerVictory: outcome != nil && outcome.IsPlayerVictory,
+		RaidStatus:    RaidActive,
+	}
+	if room := GetRoomData(rr.manager, rr.currentRoomNodeID, raidState.CurrentFloor); room != nil {
+		result.RoomType = room.RoomType
+	}
+	if resolution != nil {
+		result.RewardText = resolution.RewardText
+	}
+	for _, squadID := range raidState.PlayerSquadIDs {
+		if pre, ok := rr.preCombatAliveCounts[squadID]; ok {
+			if post := squadcore.CountLivingUnitsInSquad(rr.manager, squadID); pre > post {
+				result.UnitsLost += pre - post
+			}
+		}
+	}
+
+	// Hold the alert component before anything below can end the raid and dispose
+	// it: the summary reports the level after this encounter.
+	alertData := GetAlertData(rr.manager, raidState.CurrentFloor)
+
+	switch {
+	case !result.PlayerVictory:
+		// Losing a room loses the raid.
+		result.RaidStatus = RaidDefeat
+	case allPlayerSquadsDestroyed(rr.manager, raidState):
+		result.RaidStatus = RaidDefeat
+	default:
+		ApplyPostEncounterRecovery(rr.manager, raidState)
+		IncrementAlert(rr.manager, raidState.CurrentFloor)
+	}
+
+	if alertData != nil {
+		result.AlertLevel = alertData.CurrentLevel
+	}
+	if result.RaidStatus != RaidActive {
+		rr.endRaid(result.RaidStatus)
+	}
+
+	rr.LastEncounterResult = result
+}
+
+// advanceFloor moves the raid past the current floor: on to the next one with
+// between-floor recovery, or to victory if that was the final floor.
+func (rr *RaidRunner) advanceFloor(raidState *RaidStateData) (RoomOutcome, error) {
+	nextFloor := raidState.CurrentFloor + 1
+	if nextFloor > raidState.TotalFloors {
+		rr.endRaid(RaidVictory)
+		return RoomRaidWon, nil
+	}
+
+	ApplyBetweenFloorRecovery(rr.manager, raidState)
+
+	if err := rr.enterFloor(nextFloor); err != nil {
+		return RoomFloorAdvanced, err
+	}
+	return RoomFloorAdvanced, nil
+}
+
+// enterFloor makes floorNumber the current floor.
+func (rr *RaidRunner) enterFloor(floorNumber int) error {
+	raidState := GetRaidState(rr.manager)
+	if raidState == nil {
+		return fmt.Errorf("no active raid")
+	}
+
+	if floorNumber < 1 || floorNumber > raidState.TotalFloors {
+		return fmt.Errorf("invalid floor number: %d (total: %d)", floorNumber, raidState.TotalFloors)
+	}
+
+	if GetFloorState(rr.manager, floorNumber) == nil {
+		return fmt.Errorf("floor state not found for floor %d", floorNumber)
+	}
+
+	raidState.CurrentFloor = floorNumber
+	return nil
+}
+
+// endRaid is the one place a raid ends, for victory and for defeat. It records
+// the final status and disposes every entity the garrison generation created.
+// Retreat does not come here: it keeps the raid so Resume can pick it up.
+func (rr *RaidRunner) endRaid(status RaidStatus) {
+	if raidState := GetRaidState(rr.manager); raidState != nil {
+		raidState.Status = status
+	}
 
 	DisposeRaidEntities(rr.manager)
+	rr.clearEncounterScratch()
+}
 
-	rr.raidEntityID = 0
-	rr.preCombatAliveCounts = nil
+func (rr *RaidRunner) clearEncounterScratch() {
+	rr.encounterInProgress = false
 	rr.currentRoomNodeID = 0
+	rr.preCombatAliveCounts = nil
+}
+
+// allPlayerSquadsDestroyed reports whether the raid has no living player squad left.
+func allPlayerSquadsDestroyed(manager *common.EntityManager, raidState *RaidStateData) bool {
+	for _, squadID := range raidState.PlayerSquadIDs {
+		if !squadcore.IsSquadDestroyed(squadID, manager) {
+			return false
+		}
+	}
+	return true
+}
+
+// raidEntityID returns the raid state entity's ID, or 0 if no raid exists.
+func raidEntityID(manager *common.EntityManager) ecs.EntityID {
+	for _, result := range manager.World.Query(RaidStateTag) {
+		return result.Entity.GetID()
+	}
+	return 0
 }

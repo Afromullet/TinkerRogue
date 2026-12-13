@@ -121,7 +121,6 @@ func generateFloor(manager *common.EntityManager, floorNumber int) {
 	floorEntity.AddComponent(FloorStateComponent, &FloorStateData{
 		FloorNumber:     floorNumber,
 		ReserveSquadIDs: reserveSquadIDs,
-		IsComplete:      false,
 	})
 
 }

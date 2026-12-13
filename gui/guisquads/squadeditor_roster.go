@@ -85,7 +85,7 @@ func (sem *SquadEditorMode) tryAddSelectedRosterUnitToCell(row, col int) bool {
 		return false
 	}
 	entry, ok := selectedEntry.(rstr.RosterUnitEntry)
-	if !ok || entry.TemplateName == "" {
+	if !ok || entry.ID == 0 {
 		return false
 	}
 
@@ -93,7 +93,7 @@ func (sem *SquadEditorMode) tryAddSelectedRosterUnitToCell(row, col int) bool {
 		sem.Queries.ECSManager,
 		sem.Context.PlayerData.PlayerEntityID,
 		sem.squadNav.CurrentID(),
-		entry.TemplateName,
+		entry.ID,
 		row, col,
 	)
 	sem.runCommand(cmd)
@@ -297,8 +297,9 @@ func (sem *SquadEditorMode) onRenameSquad() {
 	sem.GetEbitenUI().AddWindow(dialog)
 }
 
-// backfillRosterWithSquadUnits registers all existing squad units in the roster
-// This is called when entering the mode to handle units created before roster tracking
+// backfillRosterWithSquadUnits makes sure every unit in the active commander's
+// squads is owned by the player's roster (squads created outside the editor may
+// not have registered their units).
 func (sem *SquadEditorMode) backfillRosterWithSquadUnits() {
 	roster := rstr.GetPlayerRoster(sem.Context.PlayerData.PlayerEntityID, sem.Queries.ECSManager)
 	if roster == nil {
@@ -311,34 +312,10 @@ func (sem *SquadEditorMode) backfillRosterWithSquadUnits() {
 	if squadRoster == nil {
 		return
 	}
-	allSquads := squadRoster.OwnedSquads
 
-	for _, squadID := range allSquads {
-		// Get all units in this squad
-		unitIDs := squadcore.GetUnitIDsInSquad(squadID, sem.Queries.ECSManager)
-
-		for _, unitID := range unitIDs {
-			// Check if unit is already in roster
-			alreadyRegistered := false
-			for _, entry := range roster.Units {
-				for _, existingID := range entry.UnitEntities {
-					if existingID == unitID {
-						alreadyRegistered = true
-						break
-					}
-				}
-				if alreadyRegistered {
-					break
-				}
-			}
-
-			// Register if not already in roster
-			if !alreadyRegistered {
-				err := rstr.RegisterSquadUnitInRoster(roster, unitID, squadID, sem.Queries.ECSManager)
-				if err != nil {
-					fmt.Printf("Warning: Failed to register unit %d in roster: %v\n", unitID, err)
-				}
-			}
+	for _, squadID := range squadRoster.OwnedSquads {
+		if err := rstr.RegisterSquadUnitsInRoster(roster, squadID, sem.Queries.ECSManager); err != nil {
+			fmt.Printf("Warning: Failed to register squad %d units in roster: %v\n", squadID, err)
 		}
 	}
 }

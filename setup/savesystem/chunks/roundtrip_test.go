@@ -91,6 +91,136 @@ func TestRoundTrip_PlayerChunk(t *testing.T) {
 	}
 }
 
+// Bugs S1 and S5: every owned unit must come back on load. Units in a squad are
+// restored by the squad chunk and units outside squads by the player chunk, and
+// the loaded roster needs no rebuilding before units can be assigned.
+func TestRoundTrip_UnitRoster_SquadAndReserveUnits(t *testing.T) {
+	em1 := testfx.NewTestEntityManager()
+
+	roster := rstr.NewUnitRoster(25)
+	player := em1.World.NewEntity()
+	attrs := common.NewAttributes(12, 8, 4, 6, 3, 5)
+	player.
+		AddComponent(common.PlayerComponent, &common.Player{}).
+		AddComponent(common.AttributeComponent, &attrs).
+		AddComponent(common.ResourceStockpileComponent, &common.ResourceStockpile{}).
+		AddComponent(rstr.UnitRosterComponent, roster)
+	em1.RegisterEntityPosition(player, coords.LogicalPosition{X: 1, Y: 1})
+	common.PlayerTag = ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
+
+	squadID := buildSquadWithMembers(em1, "Vanguard", coords.LogicalPosition{X: 2, Y: 3}, 2)
+	if err := rstr.RegisterSquadUnitsInRoster(roster, squadID, em1); err != nil {
+		t.Fatal(err)
+	}
+
+	reserveAttrs := common.NewAttributes(9, 9, 0, 0, 1, 1)
+	reserveAttrs.MovementSpeed = 6
+	reserve := em1.World.NewEntity()
+	reserve.
+		AddComponent(common.NameComponent, &common.Name{NameStr: "Benched Archer"}).
+		AddComponent(common.AttributeComponent, &reserveAttrs).
+		AddComponent(squadcore.UnitTypeComponent, &squadcore.UnitTypeData{UnitType: "Archer"}).
+		AddComponent(squadcore.GridPositionComponent, &squadcore.GridPositionData{CellWidth: 1, CellHeight: 1}).
+		AddComponent(squadcore.UnitRoleComponent, &squadcore.UnitRoleData{Role: unitdefs.RoleDPS})
+	if err := roster.AddUnit(reserve.GetID()); err != nil {
+		t.Fatal(err)
+	}
+
+	playerChunk, squadChunk := &chunks.PlayerChunk{}, &chunks.SquadChunk{}
+	playerData, err := playerChunk.Save(em1)
+	if err != nil {
+		t.Fatalf("player Save: %v", err)
+	}
+	squadData, err := squadChunk.Save(em1)
+	if err != nil {
+		t.Fatalf("squad Save: %v", err)
+	}
+
+	em2 := testfx.NewTestEntityManager()
+	idMap := savesystem.NewEntityIDMap()
+	if err := playerChunk.Load(em2, playerData, idMap); err != nil {
+		t.Fatalf("player Load: %v", err)
+	}
+	if err := squadChunk.Load(em2, squadData, idMap); err != nil {
+		t.Fatalf("squad Load: %v", err)
+	}
+	if err := playerChunk.RemapIDs(em2, idMap); err != nil {
+		t.Fatalf("player RemapIDs: %v", err)
+	}
+
+	loaded := common.GetComponentType[*rstr.UnitRoster](em2.World.Query(common.PlayerTag)[0].Entity, rstr.UnitRosterComponent)
+	if loaded == nil || len(loaded.UnitIDs) != 3 {
+		t.Fatalf("loaded roster = %+v, want 3 owned units", loaded)
+	}
+	for _, id := range loaded.UnitIDs {
+		if id == 0 || em2.FindEntityByID(id) == nil {
+			t.Errorf("owned unit %d does not exist after load", id)
+		}
+	}
+
+	available := loaded.GetAvailableUnitDetails(em2)
+	if len(available) != 1 || available[0].Name != "Benched Archer" || available[0].TemplateName != "Archer" {
+		t.Fatalf("available units after load = %+v, want the one benched archer", available)
+	}
+	benched := common.GetComponentTypeByID[*common.Attributes](em2, available[0].ID, common.AttributeComponent)
+	if benched == nil || benched.MovementSpeed != 6 {
+		t.Errorf("benched unit attributes = %+v, want movement speed 6", benched)
+	}
+	if owned, free := loaded.CountByType("Archer", em2); owned != 1 || free != 1 {
+		t.Errorf("archers = %d owned, %d available; want 1, 1", owned, free)
+	}
+}
+
+// A save written before units outside squads were stored: their IDs cannot be
+// resolved and are dropped, not kept as unit 0.
+func TestRoundTrip_UnitRoster_LegacyFormat(t *testing.T) {
+	em1 := testfx.NewTestEntityManager()
+	squadID := buildSquadWithMembers(em1, "Vanguard", coords.LogicalPosition{X: 2, Y: 3}, 2)
+	memberIDs := squadcore.GetUnitIDsInSquad(squadID, em1)
+	squadData, err := (&chunks.SquadChunk{}).Save(em1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	legacyPlayer, err := json.Marshal(map[string]any{
+		"entityID": 9000,
+		"unitRoster": map[string]any{
+			"maxUnits": 10,
+			"entries": []map[string]any{
+				{"unitType": "Unit", "totalOwned": 3, "unitEntities": []ecs.EntityID{memberIDs[0], memberIDs[1], 7777},
+					"unitsInSquads": map[string]int{}},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	em2 := testfx.NewTestEntityManager()
+	common.PlayerTag = ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
+	idMap := savesystem.NewEntityIDMap()
+	playerChunk := &chunks.PlayerChunk{}
+	if err := playerChunk.Load(em2, legacyPlayer, idMap); err != nil {
+		t.Fatalf("player Load: %v", err)
+	}
+	if err := (&chunks.SquadChunk{}).Load(em2, squadData, idMap); err != nil {
+		t.Fatalf("squad Load: %v", err)
+	}
+	if err := playerChunk.RemapIDs(em2, idMap); err != nil {
+		t.Fatalf("RemapIDs: %v", err)
+	}
+
+	loaded := common.GetComponentType[*rstr.UnitRoster](em2.World.Query(common.PlayerTag)[0].Entity, rstr.UnitRosterComponent)
+	if loaded == nil || len(loaded.UnitIDs) != 2 {
+		t.Fatalf("loaded roster = %+v, want the 2 squad units (the unsaved one dropped)", loaded)
+	}
+	for _, id := range loaded.UnitIDs {
+		if em2.FindEntityByID(id) == nil {
+			t.Errorf("owned unit %d does not exist after load", id)
+		}
+	}
+}
+
 // --- Squad chunk ---
 
 func TestRoundTrip_SquadChunk(t *testing.T) {
@@ -140,6 +270,63 @@ func TestRoundTrip_SquadChunk(t *testing.T) {
 	}
 	if gotMembers := len(squadcore.GetUnitIDsInSquad(e.GetID(), em2)); gotMembers != wantMembers {
 		t.Errorf("member count = %d, want %d", gotMembers, wantMembers)
+	}
+}
+
+// Movement speed and attack range live only in Attributes. They must survive a
+// round trip, and saves written when they were separate member-level fields must
+// still load with the values combat used.
+func TestRoundTrip_SquadChunk_SpeedAndRange(t *testing.T) {
+	em1 := testfx.NewTestEntityManager()
+	squadID := buildSquadWithMembers(em1, "Scouts", coords.LogicalPosition{X: 1, Y: 1}, 1)
+	unitID := squadcore.GetUnitIDsInSquad(squadID, em1)[0]
+	attr := common.GetComponentTypeByID[*common.Attributes](em1, unitID, common.AttributeComponent)
+	attr.MovementSpeed = 6
+	attr.AttackRange = 4
+
+	chunk := &chunks.SquadChunk{}
+	data, err := chunk.Save(em1)
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// An old save: defaults in the attribute block, real values on the member.
+	var legacy map[string]any
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	member := legacy["squads"].([]any)[0].(map[string]any)["members"].([]any)[0].(map[string]any)
+	if _, ok := member["movementSpeed"]; ok {
+		t.Error("new saves should not write the member-level movementSpeed")
+	}
+	member["movementSpeed"] = 7
+	member["attackRange"] = 5
+	member["attributes"].(map[string]any)["movementSpeed"] = 3
+	member["attributes"].(map[string]any)["attackRange"] = 1
+	legacyData, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name               string
+		data               json.RawMessage
+		wantSpeed, wantRng int
+	}{
+		{"current", data, 6, 4},
+		{"legacy", legacyData, 7, 5},
+	} {
+		em2 := testfx.NewTestEntityManager()
+		if err := chunk.Load(em2, tc.data, savesystem.NewEntityIDMap()); err != nil {
+			t.Fatalf("%s: Load: %v", tc.name, err)
+		}
+		loadedSquad := em2.World.Query(squadcore.SquadTag)[0].Entity.GetID()
+		if got := squadcore.GetSquadMovementSpeed(loadedSquad, em2); got != tc.wantSpeed {
+			t.Errorf("%s: speed = %d, want %d", tc.name, got, tc.wantSpeed)
+		}
+		if got := squadcore.GetSquadAttackRange(loadedSquad, em2); got != tc.wantRng {
+			t.Errorf("%s: range = %d, want %d", tc.name, got, tc.wantRng)
+		}
 	}
 }
 

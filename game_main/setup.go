@@ -211,15 +211,6 @@ func SetupRoguelikeFromSave(g *Game) error {
 	raidRunner := raid.NewRaidRunner(&g.em, encounterService)
 	raidMode.SetRaidRunner(raidRunner)
 
-	// If a raid was in progress when saved, restore the runner's entity ID
-	// so IsActive() returns true and autoStartRaid() doesn't duplicate entities.
-	if raidState := raid.GetRaidState(&g.em); raidState != nil {
-		for _, result := range g.em.World.Query(raid.RaidStateTag) {
-			raidRunner.RestoreFromSave(result.Entity.GetID())
-			break
-		}
-	}
-
 	SetupInputCoordinator(g)
 
 	if err := coordinator.EnterTactical("exploration"); err != nil {

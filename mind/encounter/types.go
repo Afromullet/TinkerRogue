@@ -16,7 +16,6 @@ const (
 // ModeCoordinator defines the narrow interface for encounter→combat mode transitions.
 // Decoupled from GUI types — uses only primitives and coords.
 type ModeCoordinator interface {
-	SetPostCombatReturnMode(mode string)
 	ResetTacticalState()
 	EnterCombatMode() error
 	GetPlayerEntityID() ecs.EntityID
@@ -50,4 +49,8 @@ type SpawnResult struct {
 type EncounterController interface {
 	ExitCombat(reason combatlifecycle.CombatExitReason, result *combatlifecycle.EncounterOutcome, teardown combatlifecycle.CombatTeardown)
 	GetCurrentEncounterID() ecs.EntityID
+	// PostCombatReturnMode returns the mode key to enter when the active encounter's
+	// combat ends, or "" for the default. Read it before ExitCombat, which clears
+	// the active encounter.
+	PostCombatReturnMode() string
 }

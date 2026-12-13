@@ -34,7 +34,7 @@ func (cms *CombatMovementSystem) SetOnMoveComplete(fn func(ecs.EntityID)) {
 }
 
 // GetSquadMovementSpeed delegates to squads package for consistent speed calculation
-// Squad moves at the speed of its slowest alive unit with MovementSpeedComponent
+// Squad moves at the speed of its slowest living unit (Attributes.MovementSpeed)
 func (ms *CombatMovementSystem) GetSquadMovementSpeed(squadID ecs.EntityID) int {
 	return squadcore.GetSquadMovementSpeedOrDefault(squadID, ms.manager)
 }

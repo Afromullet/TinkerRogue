@@ -30,10 +30,7 @@ func (s *RaidCombatStarter) Prepare(manager *common.EntityManager) (*combatlifec
 		return nil, nil, fmt.Errorf("failed to setup raid factions: %w", err)
 	}
 
-	resolver := &RaidEncounterResolver{
-		RaidState:  GetRaidState(manager),
-		RoomNodeID: s.RoomNodeID,
-	}
+	resolver := &RaidEncounterResolver{RoomNodeID: s.RoomNodeID}
 
 	// RaidEntityID doubles as the EncounterID; the raid state entity carries no
 	// OverworldEncounterData, so EncounterService leaves it alone at exit.
