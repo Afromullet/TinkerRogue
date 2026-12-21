@@ -8,6 +8,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"game_main/campaign/overworld/core"
 	"game_main/core/common"
@@ -158,6 +159,18 @@ func (g *Game) Layout(w, h int) (int, int) {
 // main is the entry point for the game.
 // It orchestrates initialization and starts the Ebiten game loop.
 func main() {
+	// Seed the game stream once, before anything rolls. Every launch gets a new
+	// seed unless -seed names one; the seed is logged so that a run can be
+	// repeated, and it is written to the save file.
+	seedFlag := flag.Uint64("seed", 0, "seed for the game's random rolls (0 = a new seed each launch)")
+	flag.Parse()
+	seed := *seedFlag
+	if seed == 0 {
+		seed = common.NewEntropySeed()
+	}
+	common.SeedGame(seed)
+	log.Printf("Game seed: %d (repeat this run with -seed %d)", seed, seed)
+
 	// Setup profiling if enabled
 	gamesetup.SetupBenchmarking()
 

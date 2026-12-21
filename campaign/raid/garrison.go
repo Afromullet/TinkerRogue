@@ -89,7 +89,14 @@ func generateFloor(manager *common.EntityManager, floorNumber int) {
 	// Instantiate garrison squads and link to rooms
 	var reserveSquadIDs []ecs.EntityID
 
-	for nodeID, archetypeName := range assignments {
+	// Rooms are garrisoned in the DAG's node order, not the map's: building a
+	// squad rolls on the game stream, so the order decides what each room gets.
+	for _, node := range dag.Nodes {
+		nodeID := node.ID
+		archetypeName, assigned := assignments[nodeID]
+		if !assigned {
+			continue
+		}
 		squadID := InstantiateGarrisonSquad(manager, GetArchetype(archetypeName), floorNumber, nodeID, false)
 		if squadID != 0 {
 			// Link squad to room

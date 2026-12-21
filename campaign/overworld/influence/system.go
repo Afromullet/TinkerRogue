@@ -3,6 +3,7 @@ package influence
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 
 	"game_main/campaign/overworld/core"
@@ -105,7 +106,14 @@ func finalizeNetModifiers(manager *common.EntityManager) {
 
 		// Keep top 2 strongest per type, simple sum
 		netEffect := 0.0
-		for _, modifiers := range groups {
+		// Add the types up in a fixed order: float sums depend on it.
+		interactionTypes := make([]core.InteractionType, 0, len(groups))
+		for interactionType := range groups {
+			interactionTypes = append(interactionTypes, interactionType)
+		}
+		slices.Sort(interactionTypes)
+		for _, interactionType := range interactionTypes {
+			modifiers := groups[interactionType]
 			// Sort by absolute value descending so strongest effects are first
 			sort.Slice(modifiers, func(i, j int) bool {
 				return math.Abs(modifiers[i]) > math.Abs(modifiers[j])

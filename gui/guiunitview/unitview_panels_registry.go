@@ -3,6 +3,7 @@ package guiunitview
 import (
 	"image/color"
 
+	"game_main/core/config"
 	"game_main/gui/builders"
 	"game_main/gui/framework"
 	"game_main/gui/specs"
@@ -51,11 +52,13 @@ func init() {
 			result.Container.AddChild(detailText)
 			result.Custom["detailText"] = detailText
 
-			// Debug: Add XP button
-			result.Container.AddChild(builders.CreateButtonWithConfig(builders.ButtonConfig{
-				Text:    "Add 100 XP",
-				OnClick: func() { uvm.onAddXP() },
-			}))
+			// Debug only: grant XP from the unit screen
+			if config.DEBUG_MODE {
+				result.Container.AddChild(builders.CreateButtonWithConfig(builders.ButtonConfig{
+					Text:    "Add 100 XP",
+					OnClick: func() { uvm.onAddXP() },
+				}))
+			}
 
 			// Back button
 			result.Container.AddChild(builders.CreateButtonWithConfig(builders.ButtonConfig{

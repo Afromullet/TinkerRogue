@@ -2,7 +2,6 @@ package unitprogression
 
 import (
 	"game_main/core/common"
-	"math/rand"
 
 	"github.com/bytearena/ecs"
 )
@@ -32,7 +31,8 @@ func GrowthChance(grade GrowthGrade) int {
 
 // AwardExperience adds XP to a unit and processes any level ups that occur.
 // Handles multi-level jumps when a large XP amount is awarded.
-func AwardExperience(unitID ecs.EntityID, amount int, manager *common.EntityManager, rng *rand.Rand) {
+// Stat growth is rolled on the game stream.
+func AwardExperience(unitID ecs.EntityID, amount int, manager *common.EntityManager) {
 	if amount <= 0 {
 		return
 	}
@@ -48,12 +48,12 @@ func AwardExperience(unitID ecs.EntityID, amount int, manager *common.EntityMana
 	for expData.CurrentXP >= expData.XPToNextLevel {
 		expData.CurrentXP -= expData.XPToNextLevel
 		expData.Level++
-		processLevelUp(unitID, manager, rng)
+		processLevelUp(unitID, manager)
 	}
 }
 
 // processLevelUp rolls each stat against its growth rate and increments on success.
-func processLevelUp(unitID ecs.EntityID, manager *common.EntityManager, rng *rand.Rand) {
+func processLevelUp(unitID ecs.EntityID, manager *common.EntityManager) {
 	growthData := GetStatGrowthData(unitID, manager)
 	if growthData == nil {
 		return
@@ -84,7 +84,7 @@ func processLevelUp(unitID ecs.EntityID, manager *common.EntityManager, rng *ran
 		{growthData.Weapon, &attr.Weapon},
 	}
 	for _, roll := range growthRolls {
-		if rng.Intn(100) < GrowthChance(roll.grade) {
+		if common.RandomInt(100) < GrowthChance(roll.grade) {
 			*roll.stat++
 		}
 	}

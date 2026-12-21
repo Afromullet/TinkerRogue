@@ -17,12 +17,22 @@ func PositionToIndex(x, y int) int {
 	return coords.CoordManager.LogicalToIndex(coords.LogicalPosition{X: x, Y: y})
 }
 
-// SelectRandomImage returns a random image from the slice, or nil if empty
-func SelectRandomImage(images []*ebiten.Image) *ebiten.Image {
-	if len(images) == 0 {
-		return nil
+// startStream returns the private random stream for one Generate call and the
+// seed it was started from. A non-zero config seed fixes the map; zero draws a
+// seed from the game stream, so the map still follows from the game seed.
+// Generators never touch the game stream after this, and never reseed it.
+func startStream(configSeed int64) (*common.Stream, uint64) {
+	seed := uint64(configSeed)
+	if seed == 0 {
+		seed = common.NextSeed()
 	}
-	return images[common.GetRandomBetween(0, len(images)-1)]
+	worldmapcore.SeedTileVariety(seed)
+	return common.NewStream(seed), seed
+}
+
+// SelectRandomImage returns one of the images, or nil if there are none.
+func SelectRandomImage(images []*ebiten.Image) *ebiten.Image {
+	return worldmapcore.PickTileImage(images)
 }
 
 // GetBiomeImages returns wall and floor images for a biome, falling back to defaults

@@ -26,7 +26,7 @@ func setupNameConfig() {
 		},
 	}
 	// Seed RNG for reproducible tests
-	common.SetRNGSeed(42, 43)
+	common.SeedGame(42)
 }
 
 func TestGenerateNameContainsType(t *testing.T) {

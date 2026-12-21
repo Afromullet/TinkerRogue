@@ -94,6 +94,7 @@ func buildUnitSummary(unitID ecs.EntityID, unitSnapshot combattypes.UnitSnapshot
 
 	// Build per-target engagement list
 	engagementMap := make(map[ecs.EntityID]*UnitEngagement)
+	var targetOrder []ecs.EntityID // targets in the order they were first hit
 	for _, event := range unitEvents {
 		if existing, ok := engagementMap[event.DefenderID]; ok {
 			// Update existing engagement (multiple attacks on same target)
@@ -107,6 +108,7 @@ func buildUnitSummary(unitID ecs.EntityID, unitSnapshot combattypes.UnitSnapshot
 			}
 		} else {
 			// New engagement
+			targetOrder = append(targetOrder, event.DefenderID)
 			engagementMap[event.DefenderID] = &UnitEngagement{
 				TargetID:    event.DefenderID,
 				TargetName:  getTargetName(event, nameMap),
@@ -117,10 +119,11 @@ func buildUnitSummary(unitID ecs.EntityID, unitSnapshot combattypes.UnitSnapshot
 		}
 	}
 
-	// Convert map to sorted slice
+	// List targets in the order they were first hit, so the same battle always
+	// writes the same log (ranging over the map would shuffle them).
 	summary.UnitsEngaged = make([]UnitEngagement, 0, len(engagementMap))
-	for _, eng := range engagementMap {
-		summary.UnitsEngaged = append(summary.UnitsEngaged, *eng)
+	for _, targetID := range targetOrder {
+		summary.UnitsEngaged = append(summary.UnitsEngaged, *engagementMap[targetID])
 	}
 
 	// Count outcomes
@@ -216,6 +219,12 @@ func uniqueCells(events []combattypes.AttackEvent) []GridPosition {
 	for cell := range cellSet {
 		cells = append(cells, cell)
 	}
+	sort.Slice(cells, func(i, j int) bool {
+		if cells[i].Row != cells[j].Row {
+			return cells[i].Row < cells[j].Row
+		}
+		return cells[i].Col < cells[j].Col
+	})
 	return cells
 }
 
@@ -380,6 +389,7 @@ func applyHealData(summary *UnitActionSummary, unitID ecs.EntityID, healEvents [
 
 	targetsSeen := make(map[ecs.EntityID]bool)
 	healMap := make(map[ecs.EntityID]*HealEngagement)
+	var targetOrder []ecs.EntityID // targets in the order they were first healed
 
 	for _, h := range unitHeals {
 		summary.TotalHealing += h.HealAmount
@@ -392,6 +402,7 @@ func applyHealData(summary *UnitActionSummary, unitID ecs.EntityID, healEvents [
 			if targetName == "" {
 				targetName = fmt.Sprintf("Unit_%d", h.TargetID)
 			}
+			targetOrder = append(targetOrder, h.TargetID)
 			healMap[h.TargetID] = &HealEngagement{
 				TargetID:   h.TargetID,
 				TargetName: targetName,
@@ -402,7 +413,7 @@ func applyHealData(summary *UnitActionSummary, unitID ecs.EntityID, healEvents [
 
 	summary.UnitsHealed = len(targetsSeen)
 	summary.HealsPerformed = make([]HealEngagement, 0, len(healMap))
-	for _, eng := range healMap {
-		summary.HealsPerformed = append(summary.HealsPerformed, *eng)
+	for _, targetID := range targetOrder {
+		summary.HealsPerformed = append(summary.HealsPerformed, *healMap[targetID])
 	}
 }

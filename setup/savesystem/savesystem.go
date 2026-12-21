@@ -38,7 +38,17 @@ type SaveEnvelope struct {
 	Version   int                      `json:"version"`
 	Timestamp string                   `json:"timestamp"`
 	Checksum  string                   `json:"checksum,omitempty"`
+	RNG       *savedRNG                `json:"rng,omitempty"`
 	Chunks    map[string]chunkEnvelope `json:"chunks"`
+}
+
+// savedRNG is the game stream at the moment of saving: the seed the run started
+// from (what a bug report should quote) and the stream's position, so that play
+// after a load rolls what the saved run would have rolled next. Saves written
+// before 2026-12-21 have none; loading one keeps the stream the game booted with.
+type savedRNG struct {
+	Seed  uint64 `json:"seed"`
+	State []byte `json:"state"`
 }
 
 // chunkEnvelope wraps one chunk's serialized data with the schema version that
@@ -109,6 +119,12 @@ func SaveGame(em *common.EntityManager) error {
 			}
 		}
 	}
+
+	seed, state, err := common.GameRNGState()
+	if err != nil {
+		return err
+	}
+	envelope.RNG = &savedRNG{Seed: seed, State: state}
 
 	// Compute checksum over the chunks data
 	chunksBytes, err := json.Marshal(envelope.Chunks)
@@ -273,6 +289,13 @@ func LoadGame(em *common.EntityManager) error {
 			if err := v.Validate(em); err != nil {
 				return fmt.Errorf("validation failed for chunk %q: %w", chunk.ChunkID(), err)
 			}
+		}
+	}
+
+	// Last, so that nothing a chunk rolled while loading moves the restored stream.
+	if envelope.RNG != nil {
+		if err := common.RestoreGameRNG(envelope.RNG.Seed, envelope.RNG.State); err != nil {
+			return err
 		}
 	}
 

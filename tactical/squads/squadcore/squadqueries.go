@@ -479,11 +479,7 @@ func computeGenericTargetCells(targetData *TargetRowData, gridPos *GridPositionD
 func GetSquadPrimaryRole(squadID ecs.EntityID, manager *common.EntityManager) unitdefs.UnitRole {
 	unitIDs := GetUnitIDsInSquad(squadID, manager)
 
-	roleCounts := map[unitdefs.UnitRole]int{
-		unitdefs.RoleTank:    0,
-		unitdefs.RoleDPS:     0,
-		unitdefs.RoleSupport: 0,
-	}
+	roleCounts := map[unitdefs.UnitRole]int{}
 
 	for _, unitID := range unitIDs {
 		entity := manager.FindEntityByID(unitID)
@@ -497,11 +493,13 @@ func GetSquadPrimaryRole(squadID ecs.EntityID, manager *common.EntityManager) un
 		}
 	}
 
-	// Return role with highest count
+	// Return the role with the highest count. Roles are compared in a fixed
+	// order, so a tie always goes the same way (DPS, then Tank, then Support);
+	// ranging over the map would let the AI see a different role each run.
 	maxRole := unitdefs.RoleDPS // Default
 	maxCount := 0
-	for role, count := range roleCounts {
-		if count > maxCount {
+	for _, role := range []unitdefs.UnitRole{unitdefs.RoleDPS, unitdefs.RoleTank, unitdefs.RoleSupport} {
+		if count := roleCounts[role]; count > maxCount {
 			maxCount = count
 			maxRole = role
 		}

@@ -148,7 +148,7 @@ type GeneratorConfig struct {
     MinRoomSize int
     MaxRoomSize int
     MaxRooms    int
-    Seed        int64  // 0 = time-based seed
+    Seed        int64  // 0 = seed drawn from the game stream (common.NextSeed)
 }
 
 func DefaultConfig() GeneratorConfig {
@@ -387,7 +387,7 @@ type StrategicOverworldConfig struct {
     FactionCount      int  // Default 4
     FactionMinSpacing int  // Default 25
 
-    Seed int64  // 0 = time.Now().UnixNano()
+    Seed int64  // 0 = seed drawn from the game stream (common.NextSeed)
 }
 
 func DefaultStrategicOverworldConfig() StrategicOverworldConfig

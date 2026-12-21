@@ -5,6 +5,11 @@ import (
 	"math"
 )
 
+// flicker is the stream every animator draws from. Effects are presentation:
+// they run once per drawn frame, so they must not draw from the game stream,
+// where the number of frames an effect was on screen would change later rolls.
+var flicker = common.NewStream(common.NewEntropySeed())
+
 // RandomAnimator consolidates random-range animation behavior.
 // It replaces FlickerAnimator, BrightnessFlickerAnimator, and ShimmerAnimator.
 // Zero-value ranges are skipped (Scale/Opacity default to 1.0).
@@ -28,19 +33,19 @@ func (a *RandomAnimator) Update(effect *BaseEffect, elapsed float64) AnimationSt
 	}
 
 	if a.ScaleRange[0] != 0 || a.ScaleRange[1] != 0 {
-		state.Scale = a.ScaleRange[0] + (a.ScaleRange[1]-a.ScaleRange[0])*common.RandomFloat()
+		state.Scale = a.ScaleRange[0] + (a.ScaleRange[1]-a.ScaleRange[0])*flicker.RandomFloat()
 	}
 
 	if a.OpacityRange[0] != 0 || a.OpacityRange[1] != 0 {
-		state.Opacity = a.OpacityRange[0] + (a.OpacityRange[1]-a.OpacityRange[0])*common.RandomFloat()
+		state.Opacity = a.OpacityRange[0] + (a.OpacityRange[1]-a.OpacityRange[0])*flicker.RandomFloat()
 	}
 
 	if a.BrightnessRange[0] != 0 || a.BrightnessRange[1] != 0 {
-		state.Brightness = a.BrightnessRange[0] + (a.BrightnessRange[1]-a.BrightnessRange[0])*common.RandomFloat()
+		state.Brightness = a.BrightnessRange[0] + (a.BrightnessRange[1]-a.BrightnessRange[0])*flicker.RandomFloat()
 	}
 
 	if a.ColorShiftRange[0] != 0 || a.ColorShiftRange[1] != 0 {
-		state.ColorShift = a.ColorShiftRange[0] + (a.ColorShiftRange[1]-a.ColorShiftRange[0])*common.RandomFloat()
+		state.ColorShift = a.ColorShiftRange[0] + (a.ColorShiftRange[1]-a.ColorShiftRange[0])*flicker.RandomFloat()
 	}
 
 	if a.JitterPos {
@@ -53,8 +58,8 @@ func (a *RandomAnimator) Update(effect *BaseEffect, elapsed float64) AnimationSt
 			jitterInterval = 1
 		}
 		if a.flickerTimer%jitterInterval == 0 {
-			state.OffsetX = -jitterAmount + 2*jitterAmount*common.RandomFloat()
-			state.OffsetY = -jitterAmount + 2*jitterAmount*common.RandomFloat()
+			state.OffsetX = -jitterAmount + 2*jitterAmount*flicker.RandomFloat()
+			state.OffsetY = -jitterAmount + 2*jitterAmount*flicker.RandomFloat()
 		}
 	}
 

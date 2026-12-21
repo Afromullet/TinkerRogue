@@ -5,7 +5,6 @@ import (
 	"game_main/core/coords"
 	"game_main/world/worldmapcore"
 	"math"
-	"time"
 
 	opensimplex "github.com/ojrac/opensimplex-go"
 )
@@ -15,6 +14,7 @@ import (
 // Designed for enclosed, tactical cave combat with varied tunnel widths and chokepoints.
 type CavernGenerator struct {
 	config CavernConfig
+	rng    *common.Stream // private stream of the map being generated; set by Generate
 }
 
 // CavernConfig holds tuning parameters for cavern generation. Loaded from the
@@ -34,7 +34,7 @@ type CavernConfig struct {
 	BorderThickness   int     `json:"borderThickness"`   // Solid wall border around map edges
 	TargetWalkableMin float64 `json:"targetWalkableMin"` // Minimum acceptable walkable ratio
 	TargetWalkableMax float64 `json:"targetWalkableMax"` // Maximum acceptable walkable ratio
-	Seed              int64   `json:"-"`                 // 0 = use time-based seed
+	Seed              int64   `json:"-"`                 // 0 = draw the seed from the game stream
 }
 
 // chamber tracks a seeded chamber's center and bounding radius.
@@ -64,6 +64,9 @@ func (g *CavernGenerator) Name() string {
 }
 
 func (g *CavernGenerator) Generate(ctx worldmapcore.GenContext, images worldmapcore.TileImageSet) worldmapcore.GenerationResult {
+	var seed uint64
+	g.rng, seed = startStream(g.config.Seed)
+
 	width, height := ctx.Width, ctx.Height
 
 	result := worldmapcore.GenerationResult{
@@ -74,11 +77,7 @@ func (g *CavernGenerator) Generate(ctx worldmapcore.GenContext, images worldmapc
 
 	// Step 0: Initialize all-wall terrain map and noise
 	terrainMap := make([]bool, width*height)
-	seed := g.config.Seed
-	if seed == 0 {
-		seed = time.Now().UnixNano()
-	}
-	noise := opensimplex.New(seed)
+	noise := opensimplex.New(int64(seed))
 
 	// Step 1: Seed noise-shaped chambers
 	chambers := g.seedChambers(terrainMap, width, height, noise)
@@ -164,10 +163,10 @@ func (g *CavernGenerator) seedChambers(terrainMap []bool, width, height int, noi
 			sxMax := sxMin + sectorW
 			syMax := syMin + sectorH
 
-			radius := common.GetRandomBetween(g.config.MinChamberRadius, g.config.MaxChamberRadius)
+			radius := g.rng.GetRandomBetween(g.config.MinChamberRadius, g.config.MaxChamberRadius)
 
-			cx := common.GetRandomBetween(sxMin+radius+1, sxMax-radius-1)
-			cy := common.GetRandomBetween(syMin+radius+1, syMax-radius-1)
+			cx := g.rng.GetRandomBetween(sxMin+radius+1, sxMax-radius-1)
+			cy := g.rng.GetRandomBetween(syMin+radius+1, syMax-radius-1)
 
 			// Clamp to map bounds
 			if cx-radius < g.config.BorderThickness {
@@ -189,8 +188,8 @@ func (g *CavernGenerator) seedChambers(terrainMap []bool, width, height int, noi
 	}
 
 	// 30% chance to drop one chamber for variety
-	if len(chambers) > 4 && common.GetDiceRoll(100) <= 30 {
-		dropIdx := common.GetRandomBetween(0, len(chambers)-1)
+	if len(chambers) > 4 && g.rng.GetDiceRoll(100) <= 30 {
+		dropIdx := g.rng.GetRandomBetween(0, len(chambers)-1)
 		ch := chambers[dropIdx]
 		g.setCircularRegion(terrainMap, ch.cx, ch.cy, ch.radius, width, height, false)
 		chambers = append(chambers[:dropIdx], chambers[dropIdx+1:]...)
@@ -256,7 +255,7 @@ func (g *CavernGenerator) randomFillOutsideChambers(terrainMap []bool, width, he
 				continue // Already carved
 			}
 
-			randomPercent := float64(common.GetDiceRoll(100)) / 100.0
+			randomPercent := float64(g.rng.GetDiceRoll(100)) / 100.0
 			if randomPercent > g.config.FillDensity {
 				terrainMap[idx] = true
 			}
@@ -336,7 +335,7 @@ func (g *CavernGenerator) buildMST(chambers []chamber) []mstEdge {
 
 	// 40% chance to add each non-MST edge
 	for _, e := range nonMSTEdges {
-		if common.GetDiceRoll(100) <= 40 {
+		if g.rng.GetDiceRoll(100) <= 40 {
 			mstEdges = append(mstEdges, e)
 		}
 	}
@@ -349,7 +348,7 @@ func (g *CavernGenerator) buildMST(chambers []chamber) []mstEdge {
 func (g *CavernGenerator) carveDrunkardTunnel(terrainMap []bool, width, height int, src, dst chamber) {
 	x, y := src.cx, src.cy
 	carveRadius := 1
-	stepsUntilToggle := common.GetRandomBetween(15, 25)
+	stepsUntilToggle := g.rng.GetRandomBetween(15, 25)
 	stepCount := 0
 
 	for steps := 0; steps < 300; steps++ {
@@ -375,7 +374,7 @@ func (g *CavernGenerator) carveDrunkardTunnel(terrainMap []bool, width, height i
 		}
 
 		// Move: biased toward target or random
-		if float64(common.GetDiceRoll(100))/100.0 <= g.config.TunnelBias {
+		if float64(g.rng.GetDiceRoll(100))/100.0 <= g.config.TunnelBias {
 			// Move toward target - pick the axis with larger distance
 			absDx := tdx
 			if absDx < 0 {
@@ -401,7 +400,7 @@ func (g *CavernGenerator) carveDrunkardTunnel(terrainMap []bool, width, height i
 			}
 		} else {
 			// Random cardinal direction
-			dir := common.GetRandomBetween(0, 3)
+			dir := g.rng.GetRandomBetween(0, 3)
 			switch dir {
 			case 0:
 				x++
@@ -436,7 +435,7 @@ func (g *CavernGenerator) carveDrunkardTunnel(terrainMap []bool, width, height i
 			} else {
 				carveRadius = 1
 			}
-			stepsUntilToggle = common.GetRandomBetween(15, 25)
+			stepsUntilToggle = g.rng.GetRandomBetween(15, 25)
 			stepCount = 0
 		}
 	}
@@ -520,7 +519,7 @@ func (g *CavernGenerator) erosionAccretionPass(terrainMap []bool, width, height 
 
 			if !terrainMap[idx] && walkableCount >= 5 {
 				// Erosion: wall tile surrounded by mostly walkable -> 50% become floor
-				if common.GetDiceRoll(100) <= 50 {
+				if g.rng.GetDiceRoll(100) <= 50 {
 					changes = append(changes, erosionChange{idx: idx, val: true})
 				}
 			} else if terrainMap[idx] && wallCount >= 7 {
@@ -590,7 +589,7 @@ func (g *CavernGenerator) checkWalkableRatio(terrainMap []bool, width, height in
 					}
 				}
 
-				if walkableCount >= 4 && common.GetDiceRoll(100) <= 40 {
+				if walkableCount >= 4 && g.rng.GetDiceRoll(100) <= 40 {
 					terrainMap[idx] = true
 				}
 			}
@@ -610,8 +609,8 @@ func (g *CavernGenerator) placePillars(terrainMap []bool, chambers []chamber, wi
 				continue
 			}
 
-			px := ch.cx + common.GetRandomBetween(-innerR, innerR)
-			py := ch.cy + common.GetRandomBetween(-innerR, innerR)
+			px := ch.cx + g.rng.GetRandomBetween(-innerR, innerR)
+			py := ch.cy + g.rng.GetRandomBetween(-innerR, innerR)
 
 			// Verify within bounding area
 			dx := px - ch.cx
@@ -654,7 +653,7 @@ func (g *CavernGenerator) placeStalactites(terrainMap []bool, width, height int)
 				}
 			}
 
-			if adjacentWall && float64(common.GetDiceRoll(1000))/1000.0 <= g.config.StalactiteDensity {
+			if adjacentWall && float64(g.rng.GetDiceRoll(1000))/1000.0 <= g.config.StalactiteDensity {
 				candidates = append(candidates, idx)
 			}
 		}

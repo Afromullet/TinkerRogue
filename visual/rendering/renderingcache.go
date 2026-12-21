@@ -15,6 +15,7 @@ type RenderingCache struct {
 
 	// Sprite Batching (for performance optimization)
 	spriteBatches map[*ebiten.Image]*QuadBatch // Batches grouped by image
+	batchOrder    []*QuadBatch                 // The same batches in the order their images were first seen
 }
 
 // NewRenderingCache creates a cache with new ECS Views
@@ -36,6 +37,7 @@ func (rc *RenderingCache) GetOrCreateSpriteBatch(image *ebiten.Image) *QuadBatch
 	if !exists {
 		batch = NewQuadBatch(image, SpriteVerticesBatchSize, SpriteIndicesBatchSize)
 		rc.spriteBatches[image] = batch
+		rc.batchOrder = append(rc.batchOrder, batch)
 	}
 	return batch
 }
@@ -49,9 +51,12 @@ func (rc *RenderingCache) ClearSpriteBatches() {
 }
 
 // DrawSpriteBatches renders all sprite batches to the screen
-// Call this after collecting all sprites for the frame
+// Call this after collecting all sprites for the frame.
+// Batches are drawn in a fixed order (first seen first). Ranging over the map
+// would change the order every frame, so two sprites on one tile would flicker
+// over which is on top.
 func (rc *RenderingCache) DrawSpriteBatches(screen *ebiten.Image) {
-	for _, batch := range rc.spriteBatches {
+	for _, batch := range rc.batchOrder {
 		batch.Draw(screen)
 	}
 }

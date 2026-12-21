@@ -3,7 +3,6 @@ package unitprogression
 import (
 	"game_main/core/common"
 	testfx "game_main/testing"
-	"math/rand"
 	"testing"
 )
 
@@ -71,10 +70,10 @@ func TestAwardExperience_BasicLevelUp(t *testing.T) {
 		Weapon:     GradeS,
 	})
 
-	rng := rand.New(rand.NewSource(42))
+	common.SeedGame(42)
 
 	// Award enough XP for exactly 1 level up
-	AwardExperience(unitID, 100, manager, rng)
+	AwardExperience(unitID, 100, manager)
 
 	expData := GetExperienceData(unitID, manager)
 	if expData.Level != 2 {
@@ -104,10 +103,10 @@ func TestAwardExperience_PartialXP(t *testing.T) {
 		Leadership: GradeC, Armor: GradeC, Weapon: GradeC,
 	})
 
-	rng := rand.New(rand.NewSource(42))
+	common.SeedGame(42)
 
 	// Award 50 XP - should not level up
-	AwardExperience(unitID, 50, manager, rng)
+	AwardExperience(unitID, 50, manager)
 
 	expData := GetExperienceData(unitID, manager)
 	if expData.Level != 1 {
@@ -137,10 +136,10 @@ func TestAwardExperience_MultiLevelJump(t *testing.T) {
 		Leadership: GradeC, Armor: GradeC, Weapon: GradeC,
 	})
 
-	rng := rand.New(rand.NewSource(42))
+	common.SeedGame(42)
 
 	// Award 350 XP = 3 level ups with 50 remaining
-	AwardExperience(unitID, 350, manager, rng)
+	AwardExperience(unitID, 350, manager)
 
 	expData := GetExperienceData(unitID, manager)
 	if expData.Level != 4 {
@@ -170,17 +169,17 @@ func TestAwardExperience_ZeroAndNegative(t *testing.T) {
 		Leadership: GradeC, Armor: GradeC, Weapon: GradeC,
 	})
 
-	rng := rand.New(rand.NewSource(42))
+	common.SeedGame(42)
 
 	// Zero XP should not change anything
-	AwardExperience(unitID, 0, manager, rng)
+	AwardExperience(unitID, 0, manager)
 	expData := GetExperienceData(unitID, manager)
 	if expData.CurrentXP != 30 {
 		t.Errorf("zero XP changed state: expected 30 XP, got %d", expData.CurrentXP)
 	}
 
 	// Negative XP should not change anything
-	AwardExperience(unitID, -10, manager, rng)
+	AwardExperience(unitID, -10, manager)
 	if expData.CurrentXP != 30 {
 		t.Errorf("negative XP changed state: expected 30 XP, got %d", expData.CurrentXP)
 	}
@@ -208,10 +207,10 @@ func TestLevelUp_StatIncreases(t *testing.T) {
 		Leadership: GradeS, Armor: GradeS, Weapon: GradeS,
 	})
 
-	rng := rand.New(rand.NewSource(42))
+	common.SeedGame(42)
 
 	// Level up 10 times
-	AwardExperience(unitID, 1000, manager, rng)
+	AwardExperience(unitID, 1000, manager)
 
 	attr := common.GetComponentType[*common.Attributes](entity, common.AttributeComponent)
 
@@ -246,8 +245,8 @@ func TestLevelUp_MaxHealthRecalculated(t *testing.T) {
 
 	initialMaxHP := 40 // 20 + 10*2
 
-	rng := rand.New(rand.NewSource(42))
-	AwardExperience(unitID, 1000, manager, rng) // 10 level ups
+	common.SeedGame(42)
+	AwardExperience(unitID, 1000, manager) // 10 level ups
 
 	attr := common.GetComponentType[*common.Attributes](entity, common.AttributeComponent)
 
@@ -285,10 +284,10 @@ func TestLevelUp_FGradeRarelyIncreases(t *testing.T) {
 		Leadership: GradeF, Armor: GradeF, Weapon: GradeF,
 	})
 
-	rng := rand.New(rand.NewSource(42))
+	common.SeedGame(42)
 
 	// 5 level ups with F grade (5% each) - total increase should be small
-	AwardExperience(unitID, 500, manager, rng)
+	AwardExperience(unitID, 500, manager)
 
 	attr := common.GetComponentType[*common.Attributes](entity, common.AttributeComponent)
 

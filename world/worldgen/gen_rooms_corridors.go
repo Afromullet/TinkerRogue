@@ -12,12 +12,13 @@ type RoomsCorridorsConfig struct {
 	MinRoomSize int   `json:"minRoomSize"`
 	MaxRoomSize int   `json:"maxRoomSize"`
 	MaxRooms    int   `json:"maxRooms"`
-	Seed        int64 `json:"-"` // 0 = use time-based seed
+	Seed        int64 `json:"-"` // 0 = draw the seed from the game stream
 }
 
 // RoomsAndCorridorsGenerator implements the classic roguelike generation
 type RoomsAndCorridorsGenerator struct {
 	config RoomsCorridorsConfig
+	rng    *common.Stream // private stream of the map being generated; set by Generate
 }
 
 // NewRoomsAndCorridorsGenerator creates a new rooms-and-corridors generator
@@ -30,9 +31,7 @@ func (g *RoomsAndCorridorsGenerator) Name() string {
 }
 
 func (g *RoomsAndCorridorsGenerator) Generate(ctx worldmapcore.GenContext, images worldmapcore.TileImageSet) worldmapcore.GenerationResult {
-	if g.config.Seed != 0 {
-		common.SetRNGSeed(uint64(g.config.Seed), uint64(g.config.Seed))
-	}
+	g.rng, _ = startStream(g.config.Seed)
 
 	result := worldmapcore.GenerationResult{
 		Tiles:          CreateEmptyTiles(ctx, images),
@@ -62,10 +61,10 @@ func (g *RoomsAndCorridorsGenerator) Generate(ctx worldmapcore.GenContext, image
 
 // generateRandomRoom creates a room with random size and position
 func (g *RoomsAndCorridorsGenerator) generateRandomRoom(mapWidth, mapHeight int) worldmapcore.Rect {
-	w := common.GetRandomBetween(g.config.MinRoomSize, g.config.MaxRoomSize)
-	h := common.GetRandomBetween(g.config.MinRoomSize, g.config.MaxRoomSize)
-	x := common.GetDiceRoll(mapWidth - w - 1)
-	y := common.GetDiceRoll(mapHeight - h - 1)
+	w := g.rng.GetRandomBetween(g.config.MinRoomSize, g.config.MaxRoomSize)
+	h := g.rng.GetRandomBetween(g.config.MinRoomSize, g.config.MaxRoomSize)
+	x := g.rng.GetDiceRoll(mapWidth - w - 1)
+	y := g.rng.GetDiceRoll(mapHeight - h - 1)
 	return worldmapcore.NewRect(x, y, w, h)
 }
 
@@ -85,7 +84,7 @@ func (g *RoomsAndCorridorsGenerator) connectRooms(result *worldmapcore.Generatio
 	x2, y2 := room2.Center()
 
 	// Randomly choose L-shape orientation
-	if common.GetDiceRoll(2) == 2 {
+	if g.rng.GetDiceRoll(2) == 2 {
 		CarveHorizontalTunnel(result, x1, x2, y1, width, images)
 		CarveVerticalTunnel(result, y1, y2, x2, width, images)
 	} else {

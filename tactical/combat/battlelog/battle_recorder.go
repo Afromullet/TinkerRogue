@@ -121,12 +121,17 @@ func (br *BattleRecorder) IsEnabled() bool {
 	return br.enabled
 }
 
+// battlesStarted counts the battles recorded by this process; it makes battle IDs unique.
+var battlesStarted int
+
 // Start initializes a new battle recording session.
 // Should be called when combat begins.
 func (br *BattleRecorder) Start() {
 	br.startTime = time.Now()
-	// Include milliseconds to prevent ID collisions when battles run in quick succession
-	br.battleID = fmt.Sprintf("battle_%s", br.startTime.Format("20060102_150405.000"))
+	// The time alone is not unique: the simulator starts several battles in one
+	// millisecond, and each later one used to overwrite the earlier one's file.
+	battlesStarted++
+	br.battleID = fmt.Sprintf("battle_%s_%04d", br.startTime.Format("20060102_150405.000"), battlesStarted)
 	br.engagements = make([]EngagementRecord, 0)
 	br.nextIndex = 1
 }

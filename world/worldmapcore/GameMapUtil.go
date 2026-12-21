@@ -138,20 +138,33 @@ func SelectTileImage(images TileImageSet, tileType TileType, biome Biome, poiTyp
 
 func selectBiomeFloorImage(images TileImageSet, biome Biome) *ebiten.Image {
 	if biomeTiles, ok := images.BiomeImages[biome]; ok && len(biomeTiles.FloorImages) > 0 {
-		return biomeTiles.FloorImages[common.GetRandomBetween(0, len(biomeTiles.FloorImages)-1)]
+		return PickTileImage(biomeTiles.FloorImages)
 	}
-	if len(images.FloorImages) > 0 {
-		return images.FloorImages[common.GetRandomBetween(0, len(images.FloorImages)-1)]
-	}
-	return nil
+	return PickTileImage(images.FloorImages)
 }
 
 func selectBiomeWallImage(images TileImageSet, biome Biome) *ebiten.Image {
 	if biomeTiles, ok := images.BiomeImages[biome]; ok && len(biomeTiles.WallImages) > 0 {
-		return biomeTiles.WallImages[common.GetRandomBetween(0, len(biomeTiles.WallImages)-1)]
+		return PickTileImage(biomeTiles.WallImages)
 	}
-	if len(images.WallImages) > 0 {
-		return images.WallImages[common.GetRandomBetween(0, len(images.WallImages)-1)]
+	return PickTileImage(images.WallImages)
+}
+
+// tileVariety chooses between interchangeable images for a tile. Which grass
+// image a tile shows is presentation, so it has its own stream and never moves
+// the game stream (the save path picks images again on every load).
+var tileVariety = common.NewStream(1)
+
+// SeedTileVariety restarts the tile image stream. Generators call it with their
+// own seed so that a seeded map also looks the same.
+func SeedTileVariety(seed uint64) {
+	tileVariety = common.NewStream(seed)
+}
+
+// PickTileImage returns one of the images, or nil if there are none.
+func PickTileImage(images []*ebiten.Image) *ebiten.Image {
+	if len(images) == 0 {
+		return nil
 	}
-	return nil
+	return images[tileVariety.RandomInt(len(images))]
 }

@@ -5,7 +5,6 @@ import (
 	"game_main/core/coords"
 	"game_main/world/worldmapcore"
 	"math"
-	"time"
 
 	opensimplex "github.com/ojrac/opensimplex-go"
 )
@@ -44,6 +43,7 @@ type StrategicOverworldConfig struct {
 // biome classification, terrain-aware POI placement, and faction starting positions.
 type StrategicOverworldGenerator struct {
 	config StrategicOverworldConfig
+	rng    *common.Stream // private stream of the map being generated; set by Generate
 }
 
 func (g *StrategicOverworldGenerator) Name() string {
@@ -51,6 +51,9 @@ func (g *StrategicOverworldGenerator) Name() string {
 }
 
 func (g *StrategicOverworldGenerator) Generate(ctx worldmapcore.GenContext, images worldmapcore.TileImageSet) worldmapcore.GenerationResult {
+	var seed uint64
+	g.rng, seed = startStream(g.config.Seed)
+
 	width, height := ctx.Width, ctx.Height
 
 	result := worldmapcore.GenerationResult{
@@ -62,14 +65,9 @@ func (g *StrategicOverworldGenerator) Generate(ctx worldmapcore.GenContext, imag
 		BiomeMap:              make([]worldmapcore.Biome, width*height),
 	}
 
-	seed := g.config.Seed
-	if seed == 0 {
-		seed = time.Now().UnixNano()
-	}
-
 	// Step 1: Generate fBm noise maps (different seeds for independent fields)
-	elevationMap := g.generateFBmMap(width, height, g.config.ElevationScale, g.config.ElevationOctaves, seed)
-	moistureMap := g.generateFBmMap(width, height, g.config.MoistureScale, g.config.MoistureOctaves, seed+1)
+	elevationMap := g.generateFBmMap(width, height, g.config.ElevationScale, g.config.ElevationOctaves, int64(seed))
+	moistureMap := g.generateFBmMap(width, height, g.config.MoistureScale, g.config.MoistureOctaves, int64(seed+1))
 
 	// Step 2: Continent shaping - radial falloff from center
 	g.applyContinentShaping(elevationMap, width, height)
@@ -96,7 +94,7 @@ func (g *StrategicOverworldGenerator) Generate(ctx worldmapcore.GenContext, imag
 func (g *StrategicOverworldGenerator) generateFBmMap(width, height int, baseScale float64, octaves int, seed int64) []float64 {
 	noiseMap := make([]float64, width*height)
 
-	noise := opensimplex.New(seed)
+	noise := opensimplex.New(int64(seed))
 
 	// Compute maxAmplitude for normalization (geometric series)
 	maxAmplitude := 0.0
@@ -411,7 +409,7 @@ func (g *StrategicOverworldGenerator) placePOIs(
 			break
 		}
 
-		validIdx := common.GetRandomBetween(0, len(result.ValidPositions)-1)
+		validIdx := g.rng.GetRandomBetween(0, len(result.ValidPositions)-1)
 		pos := result.ValidPositions[validIdx]
 		idx := PositionToIndex(pos.X, pos.Y)
 

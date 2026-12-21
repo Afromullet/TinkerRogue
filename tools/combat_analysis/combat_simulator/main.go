@@ -4,9 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"game_main/core/common"
-	"game_main/mind/combatlifecycle"
 	"game_main/tactical/combat/battlelog"
-	"math/rand"
 	"os"
 )
 
@@ -22,11 +20,9 @@ func Run(args []string) {
 	fmt.Println("=== Combat Simulator ===")
 	fmt.Println()
 
-	// 0. Seed both RNGs from a single value so every run is reproducible.
-	// The shared PCG drives combat math (common.GetDiceRoll); xpRNG drives
-	// XP/stat-growth rolls. Vary --seed to sample a distribution.
-	common.SetRNGSeed(*seed, *seed)
-	combatlifecycle.SetXPRNG(rand.New(rand.NewSource(int64(*seed))))
+	// 0. Seed the game stream so every run is reproducible. Vary --seed to
+	// sample a distribution.
+	common.SeedGame(*seed)
 	fmt.Printf("RNG seed: %d\n\n", *seed)
 
 	// 1. Bootstrap: load game data and unit templates (once)

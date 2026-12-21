@@ -2,9 +2,6 @@ package guiunitview
 
 import (
 	"fmt"
-	"math/rand"
-	"time"
-
 	"game_main/core/common"
 	"game_main/gui/framework"
 	"game_main/tactical/squads/unitprogression"
@@ -20,14 +17,11 @@ type UnitViewMode struct {
 
 	viewUnitID ecs.EntityID
 	detailText *widget.TextArea
-	rng        *rand.Rand
 }
 
 // NewUnitViewMode creates a new UnitViewMode instance.
 func NewUnitViewMode(modeManager *framework.UIModeManager) *UnitViewMode {
-	mode := &UnitViewMode{
-		rng: rand.New(rand.NewSource(time.Now().UnixNano())),
-	}
+	mode := &UnitViewMode{}
 	mode.SetModeName(framework.ModeUnitView)
 	mode.SetReturnMode(framework.ModeSquadEditor)
 	mode.ModeManager = modeManager
@@ -68,7 +62,7 @@ func (uvm *UnitViewMode) HandleInput(inputState *framework.InputState) bool {
 
 // onAddXP awards 100 XP to the viewed unit and refreshes the display (debug).
 func (uvm *UnitViewMode) onAddXP() {
-	unitprogression.AwardExperience(uvm.viewUnitID, 100, uvm.Context.ECSManager, uvm.rng)
+	unitprogression.AwardExperience(uvm.viewUnitID, 100, uvm.Context.ECSManager)
 	uvm.refreshUnitDisplay()
 }
 

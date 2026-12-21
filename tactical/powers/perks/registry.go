@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 
 	"game_main/templates"
 )
@@ -81,6 +82,8 @@ func GetAllPerkIDs() []PerkID {
 	for id := range PerkRegistry {
 		ids = append(ids, id)
 	}
+	// Sorted, so that lists built from it keep their order between refreshes.
+	slices.Sort(ids)
 	return ids
 }
 

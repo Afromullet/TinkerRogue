@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"slices"
 	"sort"
+	"strings"
 
 	"game_main/campaign/overworld/ids"
 	"game_main/templates"
@@ -155,6 +157,31 @@ func newNodeRegistry() *NodeRegistry {
 	return registry
 }
 
+// nodesInOrder returns every node definition sorted by ID. Anything that lists
+// definitions or takes "the first match" goes through it: Go map order changes
+// on every iteration, which would make the placement list, the default node
+// type and the choice of a threat type differ from run to run.
+func (r *NodeRegistry) nodesInOrder() []*NodeDefinition {
+	nodes := make([]*NodeDefinition, 0, len(r.nodesByID))
+	for _, node := range r.nodesByID {
+		nodes = append(nodes, node)
+	}
+	slices.SortFunc(nodes, func(a, b *NodeDefinition) int { return strings.Compare(string(a.ID), string(b.ID)) })
+	return nodes
+}
+
+// encountersInOrder returns every encounter definition sorted by ID, for the
+// same reason as nodesInOrder: an encounter picked by index from this list must
+// be the same encounter for the same roll.
+func (r *NodeRegistry) encountersInOrder() []*EncounterDefinition {
+	encounters := make([]*EncounterDefinition, 0, len(r.encountersByID))
+	for _, enc := range r.encountersByID {
+		encounters = append(encounters, enc)
+	}
+	slices.SortFunc(encounters, func(a, b *EncounterDefinition) int { return strings.Compare(string(a.ID), string(b.ID)) })
+	return encounters
+}
+
 // --- Node Lookup Methods ---
 
 // GetNodeByID returns a node definition by its NodeTypeID.
@@ -177,7 +204,7 @@ func (r *NodeRegistry) GetNodeByType(threatType ThreatType) *NodeDefinition {
 // GetPlaceableNodeTypes returns all settlement and fortress nodes available for player placement.
 func (r *NodeRegistry) GetPlaceableNodeTypes() []*NodeDefinition {
 	var nodes []*NodeDefinition
-	for _, node := range r.nodesByID {
+	for _, node := range r.nodesInOrder() {
 		if node.Category == NodeCategorySettlement || node.Category == NodeCategoryFortress {
 			nodes = append(nodes, node)
 		}
@@ -215,7 +242,7 @@ func (r *NodeRegistry) GetEncounterForThreatType(threatType ThreatType) *Encount
 // Returns empty slice if no encounters found for the faction.
 func (r *NodeRegistry) GetEncountersByFaction(factionID ids.FactionID) []*EncounterDefinition {
 	var encounters []*EncounterDefinition
-	for _, enc := range r.encountersByID {
+	for _, enc := range r.encountersInOrder() {
 		if enc.FactionID == factionID {
 			encounters = append(encounters, enc)
 		}
@@ -226,7 +253,7 @@ func (r *NodeRegistry) GetEncountersByFaction(factionID ids.FactionID) []*Encoun
 // GetEncounterByTypeID returns an encounter definition by its EncounterTypeID field.
 // Linear scan — returns first match or default.
 func (r *NodeRegistry) GetEncounterByTypeID(encounterTypeID ids.EncounterTypeID) *EncounterDefinition {
-	for _, enc := range r.encountersByID {
+	for _, enc := range r.encountersInOrder() {
 		if enc.EncounterTypeID == encounterTypeID {
 			return enc
 		}
@@ -239,7 +266,7 @@ func (r *NodeRegistry) GetEncounterByTypeID(encounterTypeID ids.EncounterTypeID)
 // Finds the first threat-category node whose FactionID matches.
 func (r *NodeRegistry) GetThreatTypeForFaction(factionType FactionType) ThreatType {
 	factionID := FactionIDFor(factionType)
-	for _, node := range r.nodesByID {
+	for _, node := range r.nodesInOrder() {
 		if node.Category == NodeCategoryThreat && node.FactionID == factionID {
 			return ThreatType(node.ID)
 		}

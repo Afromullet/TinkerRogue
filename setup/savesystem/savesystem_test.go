@@ -2,6 +2,7 @@ package savesystem
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -343,5 +344,46 @@ func TestSaveEnvelope_UnknownChunksPreserved(t *testing.T) {
 
 	if _, ok := envelope.Chunks["future_feature"]; !ok {
 		t.Error("Expected unknown 'future_feature' chunk to be preserved in raw form")
+	}
+}
+
+// The save file carries the game stream, and loading puts it back, so the run
+// continues with the rolls it would have made.
+func TestSaveAndLoad_RestoreTheGameStream(t *testing.T) {
+	// The save path is relative to the working directory.
+	start, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(start) })
+	em := common.NewEntityManager()
+
+	nextRolls := func() [4]int {
+		var rolls [4]int
+		for i := range rolls {
+			rolls[i] = common.GetDiceRoll(1000)
+		}
+		return rolls
+	}
+
+	common.SeedGame(4321)
+	nextRolls() // play for a while
+	if err := SaveGame(em); err != nil {
+		t.Fatalf("SaveGame: %v", err)
+	}
+	want := nextRolls()
+
+	common.SeedGame(1) // a later launch, seeded differently
+	if err := LoadGame(em); err != nil {
+		t.Fatalf("LoadGame: %v", err)
+	}
+	if got := nextRolls(); got != want {
+		t.Errorf("rolls after load = %v, want %v", got, want)
+	}
+	if common.GameSeed() != 4321 {
+		t.Errorf("GameSeed() after load = %d, want 4321", common.GameSeed())
 	}
 }

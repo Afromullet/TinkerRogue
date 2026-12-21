@@ -1,7 +1,8 @@
 package simulator
 
 import (
-	"math/rand"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,7 +11,6 @@ import (
 	"game_main/core/common"
 	"game_main/core/config"
 	"game_main/core/coords"
-	"game_main/mind/combatlifecycle"
 	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/squads/squadcore"
 
@@ -29,8 +29,7 @@ func TestMain(m *testing.M) {
 }
 
 func seedSimulation(seed uint64) {
-	common.SetRNGSeed(seed, seed)
-	combatlifecycle.SetXPRNG(rand.New(rand.NewSource(int64(seed))))
+	common.SeedGame(seed)
 }
 
 func duelScenario(t *testing.T, nameA, nameB string) Scenario {
@@ -129,5 +128,38 @@ func TestRunBattle_SquadsCanMove(t *testing.T) {
 	}
 	if !moved {
 		t.Error("no surviving squad ended away from its start position; the AI did not move anything")
+	}
+}
+
+// The same seed must give the same battle, down to every recorded hit. This is
+// the regression check for the RNG policy (design plan, Tier 1 item 16): it
+// fails if anything in a battle draws from a source the seed does not control,
+// or decides something by Go map iteration order.
+func TestRunBattle_SameSeedSameBattle(t *testing.T) {
+	fight := func(scenario Scenario) string {
+		seedSimulation(7)
+		manager := newSimManager()
+		sideA, sideB := createScenarioSquads(manager, scenario)
+		record := RunBattle(manager, sideA, sideB)
+		if record == nil {
+			t.Fatalf("%s: RunBattle returned nil", scenario.Name)
+		}
+		engagements, err := json.Marshal(record.Engagements)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%s in %d rounds\n%s", record.VictorName, record.FinalRound, engagements)
+	}
+
+	// The first scenario of every suite, so multi-squad battles are covered too.
+	for _, suite := range AllSuites() {
+		if len(suite.Scenarios) == 0 {
+			continue
+		}
+		scenario := suite.Scenarios[0]
+		first := fight(scenario)
+		if second := fight(scenario); second != first {
+			t.Errorf("%s (suite %s): two runs of seed 7 differ", scenario.Name, suite.Name)
+		}
 	}
 }

@@ -8,20 +8,10 @@ import (
 	"game_main/tactical/powers/spells"
 	"game_main/tactical/squads/unitprogression"
 	"math"
-	"math/rand"
 	"strings"
 
 	"github.com/bytearena/ecs"
 )
-
-// xpRNG is the random source for XP/stat-growth rolls. It defaults to a seed
-// drawn from the shared deterministic PCG (common.NextSeed) so rolls are
-// reproducible out of the box. Tests and the combat simulator call SetXPRNG
-// with a deterministically seeded *rand.Rand to control level-up stat rolls.
-var xpRNG = rand.New(rand.NewSource(common.NextSeed()))
-
-// SetXPRNG overrides the package's XP RNG. Intended for tests only.
-func SetXPRNG(rng *rand.Rand) { xpRNG = rng }
 
 // Reward represents what a player receives. Zero-valued fields are skipped.
 type Reward struct {
@@ -132,7 +122,7 @@ func grantExperience(manager *common.EntityManager, squadIDs []ecs.EntityID, tot
 	}
 
 	for _, unitID := range aliveUnitIDs {
-		unitprogression.AwardExperience(unitID, xpPerUnit, manager, xpRNG)
+		unitprogression.AwardExperience(unitID, xpPerUnit, manager)
 	}
 
 	if config.DEBUG_MODE {

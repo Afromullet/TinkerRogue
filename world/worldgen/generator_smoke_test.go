@@ -127,8 +127,7 @@ func TestCavernGeneratorInvariants(t *testing.T) {
 	ctx := worldmapcore.GenContext{Width: w, Height: h, TileSize: 16}
 
 	cfg := cavernGenerator.config
-	cfg.Seed = 4242 // seeds the noise; the walk/CA use the global RNG below
-	common.SetRNGSeed(4242, 4242)
+	cfg.Seed = 4242
 
 	result := NewCavernGenerator(cfg).Generate(ctx, worldmapcore.TileImageSet{})
 
@@ -153,11 +152,12 @@ func TestCavernGeneratorDeterminism(t *testing.T) {
 	cfg := cavernGenerator.config
 	cfg.Seed = 4242
 
-	// CavernGenerator seeds only its noise from config; chamber placement and
-	// tunnels use the global RNG, so seed it explicitly before each run.
-	common.SetRNGSeed(99, 99)
+	// The config seed alone fixes the map: the generator draws everything from a
+	// private stream started from it. Move the game stream between the runs to
+	// show that it has no say.
+	common.SeedGame(99)
 	first := NewCavernGenerator(cfg).Generate(ctx, worldmapcore.TileImageSet{})
-	common.SetRNGSeed(99, 99)
+	common.SeedGame(7)
 	second := NewCavernGenerator(cfg).Generate(ctx, worldmapcore.TileImageSet{})
 
 	if len(first.Rooms) != len(second.Rooms) {
@@ -167,5 +167,40 @@ func TestCavernGeneratorDeterminism(t *testing.T) {
 		if first.Rooms[i] != second.Rooms[i] {
 			t.Errorf("chamber %d differs across seeded runs: %+v vs %+v", i, first.Rooms[i], second.Rooms[i])
 		}
+	}
+}
+
+// A seeded generator must not move the game stream: generating a map used to
+// reseed it, which reset every later combat roll.
+func TestSeededGeneratorsLeaveTheGameStreamAlone(t *testing.T) {
+	const w, h = 60, 48
+	withTestCoords(t, w, h)
+	ctx := worldmapcore.GenContext{Width: w, Height: h, TileSize: 16}
+
+	nextRolls := func() [4]int {
+		var rolls [4]int
+		for i := range rolls {
+			rolls[i] = common.GetDiceRoll(1000)
+		}
+		return rolls
+	}
+
+	common.SeedGame(5)
+	want := nextRolls()
+
+	cavernCfg := cavernGenerator.config
+	cavernCfg.Seed = 11
+	roomsCfg := roomsCorridorsGenerator.config
+	roomsCfg.Seed = 11
+	overworldCfg := overworldGenerator.config
+	overworldCfg.Seed = 11
+
+	common.SeedGame(5)
+	NewCavernGenerator(cavernCfg).Generate(ctx, worldmapcore.TileImageSet{})
+	NewRoomsAndCorridorsGenerator(roomsCfg).Generate(ctx, worldmapcore.TileImageSet{})
+	(&StrategicOverworldGenerator{config: overworldCfg}).Generate(ctx, worldmapcore.TileImageSet{})
+
+	if got := nextRolls(); got != want {
+		t.Errorf("game stream moved while generating seeded maps: got %v, want %v", got, want)
 	}
 }

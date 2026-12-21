@@ -1,6 +1,6 @@
 # TinkerRogue Developer Guide
 
-**Last Updated:** 2026-12-13
+**Last Updated:** 2026-12-21
 
 Quick reference for working with TinkerRogue. For detailed ECS patterns, see `resources/docs/project_documentation/Process/ECS_BEST_PRACTICES.md`. The design backlog is `resources/docs/CODEBASE_DESIGN_PLAN.md`.
 
@@ -11,6 +11,7 @@ Quick reference for working with TinkerRogue. For detailed ECS patterns, see `re
 ```bash
 # Build and run
 go build -o game_main/game_main.exe game_main/*.go && ./game_main/game_main.exe
+./game_main/game_main.exe -seed 12345   # Repeat a run: the seed of every launch is printed in the log
 
 # Test
 go test -p 1 ./...               # All tests (serial: parallel test binaries can crash in Ebitengine's GLFW init on macOS)
@@ -37,6 +38,7 @@ The tree is gofmt-clean (repo-wide pass done 2026-11-28). Run `gofmt -w` on the 
 - `core/coords.CoordManager` - Coordinate conversions (use for ALL tile indexing)
 - `core/common.GlobalPositionSystem` - O(1) spatial grid queries
 - `core/common.EntityManager` - Passed as parameter (NOT global)
+- `core/common` game RNG (`GetDiceRoll`, `RandomInt`, ...) - The one stream the simulation rolls on; seeded once at boot by `SeedGame`, saved with the game. Map generation, tile images and visual effects use a private `common.NewStream`; never reseed the game stream, and sort anything read out of a Go map before indexing or listing it
 
 ### Key Systems
 - **ECS Core:** `core/common/ecsutil.go`, `core/common/commoncomponents.go`
