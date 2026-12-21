@@ -42,6 +42,8 @@ type ThreatGrowthConfig struct {
 type FactionAIConfig struct {
 	DefaultIntentTickDuration int `json:"defaultIntentTickDuration"`
 	MaxTerritorySize          int `json:"maxTerritorySize"`
+	// Strength gained per Fortify action, before the difficulty scale
+	FortificationStrengthGain int `json:"fortificationStrengthGain"`
 }
 
 // SpawnProbabilitiesConfig defines spawn probabilities.

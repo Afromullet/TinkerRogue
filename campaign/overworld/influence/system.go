@@ -89,7 +89,10 @@ func addInteraction(manager *common.EntityManager, entityID ecs.EntityID, intera
 func finalizeNetModifiers(manager *common.EntityManager) {
 	for _, result := range manager.World.Query(core.InteractionTag) {
 		data := common.GetComponentType[*core.InteractionData](result.Entity, core.InteractionComponent)
-		if data == nil || len(data.Interactions) == 0 {
+		if data == nil {
+			continue
+		}
+		if len(data.Interactions) == 0 {
 			data.NetModifier = 1.0
 			continue
 		}

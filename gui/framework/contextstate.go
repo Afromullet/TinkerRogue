@@ -7,11 +7,23 @@ import (
 	"github.com/bytearena/ecs"
 )
 
+// CombatInputMode is what the player's clicks and keys currently mean in combat.
+// The modes are mutually exclusive, so there is one value and not a flag per mode.
+type CombatInputMode int
+
+const (
+	CombatInputNormal   CombatInputMode = iota // Select squads; click an enemy to attack
+	CombatInputMove                            // Movement overlay showing; click a tile to move
+	CombatInputSpell                           // Spell panel open or a spell being targeted
+	CombatInputArtifact                        // Artifact panel open or an artifact being targeted
+	CombatInputInspect                         // Click squads to view their formation
+)
+
 // TacticalState holds UI state for the tactical context
 // This contains ONLY transient UI selection and mode state used during combat
 //
 // IMPORTANT: This is UI STATE ONLY - do not cache computed game data here
-// - UI state: User selections, mode flags, display preferences
+// - UI state: User selections, input mode, display preferences
 // - Game state: Combat data, positions, stats (stored in ECS)
 // - Computed data: Calculate on-demand from ECS via services
 type TacticalState struct {
@@ -19,68 +31,49 @@ type TacticalState struct {
 	SelectedSquadID  ecs.EntityID // Currently selected squad
 	SelectedTargetID ecs.EntityID // Target squad for attacks
 
-	// UI Overlay Flags (controls what visual overlay is showing)
-	// These are PURELY visual - game logic should NOT check these flags
-	InMoveMode     bool // Whether movement overlay is showing
+	// InputMode is the current combat input mode. Change it through
+	// EnterInputMode and LeaveInputMode.
+	InputMode CombatInputMode
+
 	ShowHealthBars bool // Whether health bars are displayed above squads
 
-	// Spell Casting State
-	InSpellMode     bool              // Whether spell mode is active
-	SelectedSpellID templates.SpellID // Which spell is being targeted
-
-	// Artifact Activation State
-	InArtifactMode           bool   // Whether artifact mode is active
-	SelectedArtifactBehavior string // Which artifact behavior is being targeted
-
-	// Inspect Mode State
-	InInspectMode bool // Whether inspect mode is active (click squads to view formation)
+	SelectedSpellID          templates.SpellID // Which spell is being targeted (spell mode)
+	SelectedArtifactBehavior string            // Which artifact behavior is being targeted (artifact mode)
 }
 
 // NewTacticalState creates a default tactical state
 func NewTacticalState() *TacticalState {
-	return &TacticalState{
-		// UI Selection State
-		SelectedSquadID:  ecs.EntityID(0),
-		SelectedTargetID: ecs.EntityID(0),
+	return &TacticalState{}
+}
 
-		// UI Mode Flags
-		InMoveMode:     false,
-		ShowHealthBars: false,
+// InInputMode reports whether the given input mode is the current one.
+func (ts *TacticalState) InInputMode(mode CombatInputMode) bool {
+	return ts.InputMode == mode
+}
 
-		// Spell Casting State
-		InSpellMode:     false,
-		SelectedSpellID: "",
+// EnterInputMode makes mode the current input mode, leaving whichever was active.
+func (ts *TacticalState) EnterInputMode(mode CombatInputMode) {
+	ts.InputMode = mode
+}
 
-		// Artifact Activation State
-		InArtifactMode:           false,
-		SelectedArtifactBehavior: "",
-
-		// Inspect Mode State
-		InInspectMode: false,
+// LeaveInputMode returns to normal input if mode is the current one. Leaving a
+// mode that is not active does nothing, so a panel closing late cannot cancel a
+// mode entered after it.
+func (ts *TacticalState) LeaveInputMode(mode CombatInputMode) {
+	if ts.InputMode == mode {
+		ts.InputMode = CombatInputNormal
 	}
 }
 
 // Reset clears selection and input-mode state. Called when a battle starts and on
 // every player End Turn, so it must hold nothing that has to survive a turn.
 func (ts *TacticalState) Reset() {
-	// Clear UI selection state
 	ts.SelectedSquadID = ecs.EntityID(0)
 	ts.SelectedTargetID = ecs.EntityID(0)
-
-	// Clear UI mode flags
-	ts.InMoveMode = false
+	ts.InputMode = CombatInputNormal
 	ts.ShowHealthBars = false
-
-	// Clear spell casting state
-	ts.InSpellMode = false
 	ts.SelectedSpellID = ""
-
-	// Clear artifact activation state
-	ts.InArtifactMode = false
 	ts.SelectedArtifactBehavior = ""
-
-	// Clear inspect mode state
-	ts.InInspectMode = false
 }
 
 // OverworldState holds UI-specific state for the overworld context

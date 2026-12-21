@@ -67,3 +67,21 @@ func (sr *SquadRoster) GetDeployedSquads(manager *common.EntityManager) []ecs.En
 func GetPlayerSquadRoster(playerID ecs.EntityID, manager *common.EntityManager) *SquadRoster {
 	return common.GetComponentTypeByID[*SquadRoster](manager, playerID, SquadRosterComponent)
 }
+
+// FindSquadOwner returns the entity whose SquadRoster contains the squad (a
+// commander, or the player in modes without commanders), or 0 if nobody owns it.
+// Ownership is the roster entry itself; nothing else stores it.
+func FindSquadOwner(squadID ecs.EntityID, manager *common.EntityManager) ecs.EntityID {
+	for _, result := range manager.World.Query(squadRosterTag) {
+		roster := common.GetComponentType[*SquadRoster](result.Entity, SquadRosterComponent)
+		if roster == nil {
+			continue
+		}
+		for _, id := range roster.OwnedSquads {
+			if id == squadID {
+				return result.Entity.GetID()
+			}
+		}
+	}
+	return 0
+}

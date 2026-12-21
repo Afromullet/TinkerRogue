@@ -6,7 +6,6 @@ import (
 	"game_main/core/common"
 	"game_main/core/coords"
 	"game_main/mind/combatlifecycle"
-	"game_main/tactical/combat/combatstate"
 
 	"github.com/bytearena/ecs"
 )
@@ -44,8 +43,7 @@ func SetupRaidFactions(
 	}
 
 	// Create factions (player attacks, garrison defends)
-	var fm *combatstate.CombatFactionManager
-	fm, playerFactionID, enemyFactionID = combatlifecycle.CreateFactionPair(manager, "Raid Attackers", "Garrison Defenders", encounterID)
+	playerFactionID, enemyFactionID = combatlifecycle.CreateFactionPair(manager, "Raid Attackers", "Garrison Defenders", encounterID)
 
 	// Pre-compute player squad positions
 	playerPositions := make([]coords.LogicalPosition, len(playerDeployedIDs))
@@ -55,7 +53,7 @@ func SetupRaidFactions(
 			Y: combatPos.Y + playerOffsetY,
 		}
 	}
-	if err := combatlifecycle.EnrollSquadsAtPositions(fm, manager, playerFactionID, playerDeployedIDs, playerPositions); err != nil {
+	if err := combatlifecycle.EnrollSquadsAtPositions(manager, playerFactionID, playerDeployedIDs, playerPositions); err != nil {
 		return 0, 0, fmt.Errorf("failed to add player squads: %w", err)
 	}
 	combatlifecycle.MarkSquadsDeployed(manager, playerDeployedIDs)
@@ -68,7 +66,7 @@ func SetupRaidFactions(
 			Y: combatPos.Y + enemyOffsetY,
 		}
 	}
-	if err := combatlifecycle.EnrollSquadsAtPositions(fm, manager, enemyFactionID, garrisonSquadIDs, garrisonPositions); err != nil {
+	if err := combatlifecycle.EnrollSquadsAtPositions(manager, enemyFactionID, garrisonSquadIDs, garrisonPositions); err != nil {
 		return 0, 0, fmt.Errorf("failed to add garrison squads: %w", err)
 	}
 

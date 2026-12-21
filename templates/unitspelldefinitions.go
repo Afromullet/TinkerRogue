@@ -16,13 +16,14 @@ type jsonUnitSpellFile struct {
 }
 
 var unitSpellLoader = Loader[jsonUnitSpellFile]{
-	Name: "unitspells",
-	Path: UnitSpellDataPath,
+	Name:     "unitspells",
+	Path:     UnitSpellDataPath,
+	Validate: validateUnitSpells,
 }
 
-// LoadUnitSpellDefinitions reads unit-to-spell mappings from JSON. Spell IDs
-// that don't resolve in SpellRegistry are logged as warnings rather than fatal
-// errors — missing spells degrade the unit's spell list but don't crash boot.
+// LoadUnitSpellDefinitions reads unit-to-spell mappings from JSON. A unit type
+// that is not in the monster data, or a spell ID that is not in the spell data,
+// is an error. Monsters and spells must already be loaded.
 func LoadUnitSpellDefinitions() error {
 	data, err := unitSpellLoader.Load()
 	if err != nil {
@@ -31,12 +32,6 @@ func LoadUnitSpellDefinitions() error {
 
 	UnitSpellRegistry = make(map[string][]SpellID, len(data.UnitSpells))
 	for _, mapping := range data.UnitSpells {
-		for _, spellID := range mapping.Spells {
-			if GetSpellDefinition(spellID) == nil {
-				log.Printf("[templates] unitspells: unit type %q references unknown spell %q",
-					mapping.UnitType, spellID)
-			}
-		}
 		UnitSpellRegistry[mapping.UnitType] = mapping.Spells
 	}
 

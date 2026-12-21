@@ -59,10 +59,9 @@ func FormatThreatInfo(nodeID ecs.EntityID, queries *framework.GUIQueries, manage
 
 	// Show garrison info for non-threat nodes
 	garrisonInfo := ""
-	garrisonData := garrison.GetGarrisonAtNode(manager, nodeID)
-	if garrisonData != nil && len(garrisonData.SquadIDs) > 0 {
-		garrisonInfo = fmt.Sprintf("\nGarrison: %d squad(s)", len(garrisonData.SquadIDs))
-		for _, squadID := range garrisonData.SquadIDs {
+	if garrisonSquads := garrison.SquadsAtNode(manager, nodeID); len(garrisonSquads) > 0 {
+		garrisonInfo = fmt.Sprintf("\nGarrison: %d squad(s)", len(garrisonSquads))
+		for _, squadID := range garrisonSquads {
 			squadName := squadcore.GetSquadName(squadID, manager)
 			garrisonInfo += fmt.Sprintf("\n  - %s", squadName)
 		}

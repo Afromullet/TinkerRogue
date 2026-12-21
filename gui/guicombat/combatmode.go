@@ -72,8 +72,8 @@ func NewCombatMode(modeManager *framework.UIModeManager, encounterController enc
 		encounterController: encounterController,
 		serviceFactory:      serviceFactory,
 	}
-	cm.SetModeName("combat")
-	cm.SetReturnMode("exploration")
+	cm.SetModeName(framework.ModeCombat)
+	cm.SetReturnMode(framework.ModeExploration)
 	cm.SetSelf(cm) // Enable panel registry building
 	cm.ModeManager = modeManager
 	return cm
@@ -85,7 +85,7 @@ func (cm *CombatMode) GetActionMap() *framework.ActionMap {
 }
 
 func (cm *CombatMode) Enter(fromMode framework.UIMode) error {
-	isComingFromAnimation := fromMode != nil && fromMode.GetModeName() == "combat_animation"
+	isComingFromAnimation := fromMode != nil && fromMode.GetModeName() == framework.ModeCombatAnimation
 	shouldInitialize := !isComingFromAnimation
 
 	if shouldInitialize {
@@ -155,7 +155,7 @@ func (cm *CombatMode) Update(deltaTime float64) error {
 
 	currentRound := cm.combatService.TurnManager.GetCurrentRound()
 	playerPos := *cm.Context.PlayerData.Pos
-	viewportSize := config.DefaultZoomNumberOfSquare
+	viewportSize := config.Display.ZoomSquares
 
 	cm.visualization.UpdateThreatVisualization(currentRound, playerPos, viewportSize)
 

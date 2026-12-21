@@ -12,7 +12,7 @@ import (
 	_ "game_main/tactical/squads/squadcommands" // Blank import to trigger init() for command queue components
 	"game_main/world/worldmapcore"
 
-	"log"
+	"fmt"
 
 	"github.com/bytearena/ecs"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -20,13 +20,13 @@ import (
 
 // InitializePlayerData creates and configures the player entity with all necessary components.
 // It sets up the player's position, attributes, inventory, equipment, and adds them to the ECS world.
-func InitializePlayerData(ecsmanager *common.EntityManager, pl *common.PlayerData, gm *worldmapcore.GameMap) {
+func InitializePlayerData(ecsmanager *common.EntityManager, pl *common.PlayerData, gm *worldmapcore.GameMap) error {
 
 	// PlayerComponent already registered in componentinit.go - no need to recreate
 
 	playerImg, _, err := ebitenutil.NewImageFromFile(config.PlayerImagePath)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("load player image: %w", err)
 	}
 
 	cfg := templates.GameConfig
@@ -68,5 +68,5 @@ func InitializePlayerData(ecsmanager *common.EntityManager, pl *common.PlayerDat
 
 	// Store pointer to position component for direct access (avoids querying every frame)
 	pl.Pos = common.GetComponentType[*coords.LogicalPosition](playerEntity, common.PositionComponent)
-
+	return nil
 }

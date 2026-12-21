@@ -11,12 +11,7 @@ import (
 	"game_main/core/common"
 	"game_main/core/config"
 	"game_main/core/coords"
-	"game_main/tactical/combat/combatmath"
 	"game_main/tactical/commander"
-	"game_main/tactical/powers/artifacts"
-	"game_main/tactical/powers/perks"
-	"game_main/tactical/squads/unitdefs"
-	"game_main/templates"
 	"game_main/world/worldgen"
 	"game_main/world/worldmapcore"
 )
@@ -30,47 +25,8 @@ func NewGameBootstrap() *GameBootstrap {
 	return &GameBootstrap{}
 }
 
-// LoadGameData loads static game data from JSON files.
-// Phase 1: No dependencies, must run first.
-func (gb *GameBootstrap) LoadGameData() {
-	if err := templates.ReadGameData(); err != nil {
-		log.Fatalf("LoadGameData: %v", err)
-	}
-	reportCoverage("perk-data", perks.LoadPerkDefinitions())
-	if err := perks.LoadPerkBalanceConfig(); err != nil {
-		log.Fatalf("LoadPerkBalanceConfig: %v", err)
-	}
-	if err := artifacts.LoadArtifactBalanceConfig(); err != nil {
-		log.Fatalf("LoadArtifactBalanceConfig: %v", err)
-	}
-	reportCoverage("artifact", artifacts.ValidateBehaviorCoverage())
-	reportCoverage("perk", perks.ValidateHookCoverage())
-	combatmath.LoadCombatBalanceConfig()
-	core.ValidateNodeRegistry()
-}
-
-// reportCoverage prints validation errors from the powers registries. In debug
-// builds mismatches are fatal — they almost always indicate a developer bug
-// (behavior registered with no JSON definition, or vice versa). In release
-// builds they drop to warnings so a data issue doesn't prevent shipping.
-func reportCoverage(label string, errs []error) {
-	if len(errs) == 0 {
-		return
-	}
-	if config.DEBUG_MODE {
-		for _, err := range errs {
-			log.Printf("FATAL %s coverage: %v", label, err)
-		}
-		log.Fatalf("%s registry has %d coverage errors; fix before continuing", label, len(errs))
-		return
-	}
-	for _, err := range errs {
-		log.Printf("WARNING %s coverage: %v", label, err)
-	}
-}
-
 // InitializeCoreECS initializes the ECS world and global systems.
-// Phase 2: Depends on LoadGameData for templates.
+// Phase 2: Depends on gamedata.LoadGameData having run.
 func (gb *GameBootstrap) InitializeCoreECS(em *common.EntityManager) {
 	InitializeECS(em)
 
@@ -98,24 +54,22 @@ func (gb *GameBootstrap) CreateWorld(gm *worldmapcore.GameMap, mapType string) {
 // CreatePlayer initializes the player entity, creates all commanders defined in
 // initialsetup.json, and adds creatures to the position system.
 // Phase 4: Depends on CreateWorld for starting position.
-func (gb *GameBootstrap) CreatePlayer(em *common.EntityManager, pd *common.PlayerData, gm *worldmapcore.GameMap) {
-	InitializePlayerData(em, pd, gm)
-
-	// Initialize unit templates before creating initial squads
-	if err := unitdefs.InitUnitTemplatesFromJSON(); err != nil {
-		log.Fatalf("Failed to load unit templates: %v", err)
+func (gb *GameBootstrap) CreatePlayer(em *common.EntityManager, pd *common.PlayerData, gm *worldmapcore.GameMap) error {
+	if err := InitializePlayerData(em, pd, gm); err != nil {
+		return fmt.Errorf("create player: %w", err)
 	}
 
 	primaryID, err := CreateInitialCommanders(em, pd, *pd.Pos)
 	if err != nil {
-		log.Fatalf("Failed to create initial commanders: %v", err)
+		return fmt.Errorf("create initial commanders: %w", err)
 	}
 
 	if err := CreateInitialRosterUnits(pd.PlayerEntityID, em); err != nil {
-		log.Fatalf("Failed to create initial roster units: %v", err)
+		return fmt.Errorf("create initial roster units: %w", err)
 	}
 
 	fmt.Printf("Primary commander ID: %d at (%d,%d)\n", primaryID, pd.Pos.X, pd.Pos.Y)
+	return nil
 }
 
 // SetupDebugContent creates test items and spawns debug content.
@@ -138,7 +92,7 @@ func (gb *GameBootstrap) SetupDebugContent(em *common.EntityManager, pd *common.
 // InitializeGameplay sets up squad system and exploration squads.
 // Phase 5: Depends on CreatePlayer for faction positioning.
 // Overworld factions spawn threats dynamically during gameplay.
-func (gb *GameBootstrap) InitializeGameplay(em *common.EntityManager, pd *common.PlayerData, gm *worldmapcore.GameMap) {
+func (gb *GameBootstrap) InitializeGameplay(em *common.EntityManager, pd *common.PlayerData, gm *worldmapcore.GameMap) error {
 
 	// Initialize overworld tick state
 	tick.CreateTickStateEntity(em)
@@ -152,11 +106,12 @@ func (gb *GameBootstrap) InitializeGameplay(em *common.EntityManager, pd *common
 
 	// Create initial overworld factions (they spawn threats dynamically each tick).
 	if err := CreateInitialFactions(em, gm); err != nil {
-		log.Fatalf("Failed to create initial factions: %v", err)
+		return fmt.Errorf("create initial factions: %w", err)
 	}
 
 	// Convert POIs from world generation into neutral overworld nodes
 	gb.ConvertPOIsToNodes(em, gm)
+	return nil
 }
 
 // ConvertPOIsToNodes converts POIs from world generation into neutral overworld nodes.

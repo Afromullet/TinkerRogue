@@ -34,8 +34,8 @@ func NewRaidMode(modeManager *framework.UIModeManager) *RaidMode {
 	rm := &RaidMode{
 		state: NewRaidUIState(),
 	}
-	rm.SetModeName("raid")
-	rm.SetReturnMode("exploration")
+	rm.SetModeName(framework.ModeRaid)
+	rm.SetReturnMode(framework.ModeExploration)
 	rm.SetSelf(rm)
 	rm.ModeManager = modeManager
 	return rm
@@ -64,8 +64,6 @@ func (rm *RaidMode) GetActionMap() *framework.ActionMap {
 // Initialize sets up the raid mode's UI infrastructure.
 func (rm *RaidMode) Initialize(ctx *framework.UIContext) error {
 	err := framework.NewModeBuilder(&rm.BaseMode, framework.ModeConfig{
-		ModeName:    "raid",
-		ReturnMode:  "exploration",
 		StatusLabel: true,
 	}).Build(ctx)
 	if err != nil {
@@ -276,7 +274,7 @@ func (rm *RaidMode) OnCombatComplete(result *raid.RaidEncounterResult) {
 // and floors, so there is no floor map left to go back to.
 func (rm *RaidMode) OnSummaryDismissed() {
 	if rm.raidRunner != nil && !rm.raidRunner.IsActive() {
-		rm.ModeManager.SetMode("exploration")
+		rm.ModeManager.SetMode(framework.ModeExploration)
 		return
 	}
 

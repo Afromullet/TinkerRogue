@@ -85,7 +85,7 @@ func init() {
 
 			result.Container = createOverworldSubMenu(om, "node", []builders.ButtonConfig{
 				{Text: "Place Nodes (N)", OnClick: func() {
-					om.ModeManager.SetMode("node_placement")
+					om.ModeManager.SetMode(framework.ModeNodePlacement)
 					om.subMenus.CloseAll()
 				}},
 				{Text: "Garrison (G)", OnClick: func() {
@@ -128,7 +128,7 @@ func init() {
 					}},
 					{Text: "Return (ESC)", OnClick: func() {
 						if om.Context.ModeCoordinator != nil {
-							if err := om.Context.ModeCoordinator.EnterTactical("exploration"); err != nil {
+							if err := om.Context.ModeCoordinator.EnterTactical(framework.ModeExploration); err != nil {
 								fmt.Printf("ERROR: Failed to return to tactical context: %v\n", err)
 							}
 						}

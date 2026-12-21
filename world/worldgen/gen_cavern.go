@@ -17,23 +17,24 @@ type CavernGenerator struct {
 	config CavernConfig
 }
 
-// CavernConfig holds tuning parameters for cavern generation.
+// CavernConfig holds tuning parameters for cavern generation. Loaded from the
+// cavern section of mapgenconfig.json (see config.go).
 type CavernConfig struct {
-	FillDensity       float64 // Wall density for random fill outside chambers (0.62 = 38% open)
-	MinChamberRadius  int     // Minimum chamber bounding radius
-	MaxChamberRadius  int     // Maximum chamber bounding radius
-	NoiseScale        float64 // OpenSimplex scale for chamber shape distortion
-	ShapeThreshold    float64 // Noise+distance threshold for chamber carving
-	CAPassesPhase1    int     // Aggressive CA sculpting passes
-	CAPassesPhase2    int     // Gentle CA cleanup passes
-	ErosionPasses     int     // Erosion/accretion smoothing passes
-	TunnelBias        float64 // Drunkard's walk directional bias toward target (0.0-1.0)
-	PillarDensity     float64 // Density of 2x2 cover pillars inside chambers
-	StalactiteDensity float64 // Chance for 1x1 wall features near edges
-	BorderThickness   int     // Solid wall border around map edges
-	TargetWalkableMin float64 // Minimum acceptable walkable ratio
-	TargetWalkableMax float64 // Maximum acceptable walkable ratio
-	Seed              int64   // 0 = use time-based seed
+	FillDensity       float64 `json:"fillDensity"`       // Wall density for random fill outside chambers (0.62 = 38% open)
+	MinChamberRadius  int     `json:"minChamberRadius"`  // Minimum chamber bounding radius
+	MaxChamberRadius  int     `json:"maxChamberRadius"`  // Maximum chamber bounding radius
+	NoiseScale        float64 `json:"noiseScale"`        // OpenSimplex scale for chamber shape distortion
+	ShapeThreshold    float64 `json:"shapeThreshold"`    // Noise+distance threshold for chamber carving
+	CAPassesPhase1    int     `json:"caPassesPhase1"`    // Aggressive CA sculpting passes
+	CAPassesPhase2    int     `json:"caPassesPhase2"`    // Gentle CA cleanup passes
+	ErosionPasses     int     `json:"erosionPasses"`     // Erosion/accretion smoothing passes
+	TunnelBias        float64 `json:"tunnelBias"`        // Drunkard's walk directional bias toward target (0.0-1.0)
+	PillarDensity     float64 `json:"pillarDensity"`     // Density of 2x2 cover pillars inside chambers
+	StalactiteDensity float64 `json:"stalactiteDensity"` // Chance for 1x1 wall features near edges
+	BorderThickness   int     `json:"borderThickness"`   // Solid wall border around map edges
+	TargetWalkableMin float64 `json:"targetWalkableMin"` // Minimum acceptable walkable ratio
+	TargetWalkableMax float64 `json:"targetWalkableMax"` // Maximum acceptable walkable ratio
+	Seed              int64   `json:"-"`                 // 0 = use time-based seed
 }
 
 // chamber tracks a seeded chamber's center and bounding radius.
@@ -51,26 +52,6 @@ type mstEdge struct {
 type erosionChange struct {
 	idx int
 	val bool
-}
-
-// DefaultCavernConfig returns tuned defaults for organic cave generation.
-func DefaultCavernConfig() CavernConfig {
-	return CavernConfig{
-		FillDensity:       0.62,
-		MinChamberRadius:  6,
-		MaxChamberRadius:  11,
-		NoiseScale:        0.15,
-		ShapeThreshold:    0.38,
-		CAPassesPhase1:    4,
-		CAPassesPhase2:    2,
-		ErosionPasses:     2,
-		TunnelBias:        0.60,
-		PillarDensity:     0.04,
-		StalactiteDensity: 0.02,
-		BorderThickness:   2,
-		TargetWalkableMin: 0.42,
-		TargetWalkableMax: 0.50,
-	}
 }
 
 // NewCavernGenerator creates a new cavern generator with the given config.
@@ -702,5 +683,5 @@ func (g *CavernGenerator) placeFactionStarts(terrainMap []bool, width, height in
 
 // Register on package initialization
 func init() {
-	RegisterGenerator(&CavernGenerator{config: DefaultCavernConfig()})
+	RegisterGenerator(cavernGenerator)
 }

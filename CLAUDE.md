@@ -59,7 +59,7 @@ The tree is gofmt-clean (repo-wide pass done 2026-11-28). Run `gofmt -w` on the 
 - **Spawning:** `mind/spawning/` (Automatic Squad creation and composition)
 - **Overworld:** `campaign/overworld/` (Factions, garrisons, influence, threats, victory conditions)
 - **Raid:** `campaign/raid/` (Raid encounters, floor graph, deployment, recovery)
-- **Templates:** `templates/` (JSON loaders + DTOs + validators for most gamedata; no entity creation, units and squads are built in `tactical/squads/squadcore`; uses `Loader[T]` helper, see "Templates package conventions". Six files are still loaded by domain packages; see the design plan, Tier 1 item 13)
+- **Templates:** `templates/` (`Loader[T]` helper, plus DTOs and validators for the gamedata files it owns; no entity creation, units and squads are built in `tactical/squads/squadcore`. Files owned by a domain package (perks, artifacts, combat balance, raid, map generation) are loaded by that package with the same `Loader[T]`; see "Templates package conventions")
 - **GUI Framework:** `gui/framework/`, `gui/specs/` (Mode manager, context switching, layout specs)
 - **GUI Widgets:** `gui/builders/`, `gui/widgetresources/`, `gui/widgets/` (Reusable GUI elements)
 - **GUI Combat:** `gui/guicombat/` (Combat mode, combat animation, attacking, moving)
@@ -81,7 +81,7 @@ The tree is gofmt-clean (repo-wide pass done 2026-11-28). Run `gofmt -w` on the 
 - **Worldgen:** `world/worldgen/` (Map generator algorithms and registry)
 - **Worldmap Core:** `world/worldmapcore/` (Dungeon tiles, biomes, generator interface)
 - **Garrison Gen:** `world/garrisongen/` (Garrison map generation, DAG, terrain)
-- **Setup:** `setup/gamesetup/`, `setup/savesystem/` (Booting, save system)
+- **Setup:** `setup/gamedata/` (the one boot-time data load, `LoadGameData`), `setup/gamesetup/`, `setup/savesystem/` (Booting, save system)
 - **Testing:** `testing/` (Test fixtures and bootstrap utilities)
 
 ---
@@ -280,7 +280,7 @@ func init() {
 
 ### Templates package conventions
 
-When adding a new gamedata JSON file, follow the recipe in `resources/docs/project_documentation/Architecture/GAMEDATA_OVERVIEW.md` → "Adding a New Gamedata File". Hard rule: validators must return `error`, never `panic` — the package is panic-free by design. The goal is for `setup/gamesetup.LoadGameData` to be the single boot-time `log.Fatalf` point; today `bootstrap.go` has several, and six gamedata files are loaded outside `templates` (design plan, Tier 1 item 13).
+When adding a new gamedata JSON file, follow the recipe in `resources/docs/project_documentation/Architecture/GAMEDATA_OVERVIEW.md` → "Adding a New Gamedata File". Hard rules: every file loads through `templates.Loader[T]` and is a step in `setup/gamedata.LoadGameData`, which returns the first error; `main` is the single boot-time `log.Fatalf` point for data. Validators return `error`, never `panic`. Every file is required, and there are no code defaults behind loaded values: a test that needs data calls `testfx.UseRealAssets()` and the loader in `TestMain`. A name owned by another package (stat, spell shape, perk, squad type, faction type) is checked against that package in `setup/gamedata/references.go`, not copied into a list.
 
 ---
 

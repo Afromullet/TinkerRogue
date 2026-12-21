@@ -43,6 +43,15 @@ const (
 	GradeF GrowthGrade = "F" // 5% chance
 )
 
+// IsValidGrade reports whether a grade from game data is one of S, A, B, C, D, E, F.
+func IsValidGrade(grade GrowthGrade) bool {
+	switch grade {
+	case GradeS, GradeA, GradeB, GradeC, GradeD, GradeE, GradeF:
+		return true
+	}
+	return false
+}
+
 // StatGrowthData defines per-stat growth rates for a unit.
 // Each field is a GrowthGrade that determines the chance of +1 on level up.
 type StatGrowthData struct {

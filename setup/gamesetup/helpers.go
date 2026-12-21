@@ -8,7 +8,6 @@ import (
 
 	"game_main/campaign/overworld/core"
 	"game_main/core/config"
-	"game_main/templates"
 	"game_main/world/worldmapcore"
 )
 
@@ -16,8 +15,8 @@ import (
 // Used by overworld, roguelike, and save-load initialization paths.
 func InitWalkableGridFromMap(gm *worldmapcore.GameMap) {
 	core.InitWalkableGridFromPositions(
-		templates.GameConfig.Display.MapWidth,
-		templates.GameConfig.Display.MapHeight,
+		config.Display.MapWidth,
+		config.Display.MapHeight,
 		gm.ValidPositions(),
 	)
 }

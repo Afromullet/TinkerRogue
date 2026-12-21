@@ -12,7 +12,7 @@ import (
 // calculateRoomReward returns the reward and target for a cleared room.
 // Does NOT grant rewards — the pipeline does that via ExecuteResolution.
 func calculateRoomReward(manager *common.EntityManager, raidState *RaidStateData, roomType string) (combatlifecycle.Reward, combatlifecycle.GrantTarget) {
-	if RaidConfig == nil || raidState == nil {
+	if raidState == nil {
 		return combatlifecycle.Reward{}, combatlifecycle.GrantTarget{}
 	}
 
@@ -27,8 +27,8 @@ func calculateRoomReward(manager *common.EntityManager, raidState *RaidStateData
 	scale := 1.0 + float64(raidState.CurrentFloor-1)*float64(RaidConfig.Rewards.FloorScalePercent)/100.0
 	gold := int(float64(RaidConfig.Rewards.BaseGoldPerRoom) * scale)
 	xp := int(float64(RaidConfig.Rewards.BaseXPPerRoom) * scale)
-	arcana := int(float64(raidArcanaBase()) * scale)
-	skill := int(float64(raidSkillBase()) * scale)
+	arcana := int(float64(RaidConfig.Rewards.BaseArcanaPerRoom) * scale)
+	skill := int(float64(RaidConfig.Rewards.BaseSkillPerRoom) * scale)
 
 	reward := combatlifecycle.Reward{
 		Gold:       gold,
@@ -67,20 +67,4 @@ func commandersForSquads(manager *common.EntityManager, squadIDs []ecs.EntityID)
 		commanderIDs = append(commanderIDs, cid)
 	}
 	return commanderIDs
-}
-
-// raidArcanaBase returns the configured base Arcana per room, defaulting to 1.
-func raidArcanaBase() int {
-	if RaidConfig != nil && RaidConfig.Rewards.BaseArcanaPerRoom > 0 {
-		return RaidConfig.Rewards.BaseArcanaPerRoom
-	}
-	return 1
-}
-
-// raidSkillBase returns the configured base Skill per room, defaulting to 1.
-func raidSkillBase() int {
-	if RaidConfig != nil && RaidConfig.Rewards.BaseSkillPerRoom > 0 {
-		return RaidConfig.Rewards.BaseSkillPerRoom
-	}
-	return 1
 }

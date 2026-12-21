@@ -18,7 +18,7 @@ import (
 func TestCapacitySystem_BasicCalculations(t *testing.T) {
 	manager := setupTestManager(t)
 
-	// Create squad with no leader (default capacity = config.DefaultBaseCapacity)
+	// Create squad with no leader (default capacity = config.Combat.BaseCapacity)
 	CreateEmptySquad(manager, "Test Squad")
 
 	var squadID ecs.EntityID
@@ -29,8 +29,8 @@ func TestCapacitySystem_BasicCalculations(t *testing.T) {
 
 	// Test GetSquadTotalCapacity (should be DefaultBaseCapacity with no leader)
 	totalCapacity := GetSquadTotalCapacity(squadID, manager)
-	if totalCapacity != config.DefaultBaseCapacity {
-		t.Errorf("Expected default capacity %d, got %d", config.DefaultBaseCapacity, totalCapacity)
+	if totalCapacity != config.Combat.BaseCapacity {
+		t.Errorf("Expected default capacity %d, got %d", config.Combat.BaseCapacity, totalCapacity)
 	}
 
 	// Test GetSquadUsedCapacity (should be 0 for empty squad)
@@ -41,8 +41,8 @@ func TestCapacitySystem_BasicCalculations(t *testing.T) {
 
 	// Test GetSquadRemainingCapacity (should be DefaultBaseCapacity)
 	remaining := GetSquadRemainingCapacity(squadID, manager)
-	if remaining != float64(config.DefaultBaseCapacity) {
-		t.Errorf("Expected %.2f remaining capacity, got %.2f", float64(config.DefaultBaseCapacity), remaining)
+	if remaining != float64(config.Combat.BaseCapacity) {
+		t.Errorf("Expected %.2f remaining capacity, got %.2f", float64(config.Combat.BaseCapacity), remaining)
 	}
 }
 
@@ -131,7 +131,7 @@ func TestCapacitySystem_WithLeader(t *testing.T) {
 	attr := common.NewAttributes(5, 20, 0, 9, 1, 1)
 	capacity := attr.GetUnitCapacity()
 
-	expected := config.DefaultBaseCapacity + 9/3
+	expected := config.Combat.BaseCapacity + 9/3
 	if capacity != expected {
 		t.Errorf("Expected capacity %d with Leadership=9, got %d", expected, capacity)
 	}
@@ -140,8 +140,8 @@ func TestCapacitySystem_WithLeader(t *testing.T) {
 	highLeaderAttr := common.NewAttributes(5, 20, 0, 300, 1, 1)
 	highCapacity := highLeaderAttr.GetUnitCapacity()
 
-	if highCapacity != config.DefaultMaxCapacity {
-		t.Errorf("Expected max capacity %d even with Leadership=300, got %d", config.DefaultMaxCapacity, highCapacity)
+	if highCapacity != config.Combat.MaxCapacity {
+		t.Errorf("Expected max capacity %d even with Leadership=300, got %d", config.Combat.MaxCapacity, highCapacity)
 	}
 
 	t.Logf("Leadership=9 → Capacity: %d", capacity)
@@ -219,9 +219,9 @@ func TestCapacitySystem_CanAddUnitToSquad(t *testing.T) {
 	}
 
 	// Cannot add unit with cost exceeding capacity
-	overCost := float64(config.DefaultBaseCapacity) + 1.0
+	overCost := float64(config.Combat.BaseCapacity) + 1.0
 	if CanAddUnitToSquad(squadID, overCost, manager) {
-		t.Errorf("Should not be able to add unit with cost %.1f to squad with capacity %d", overCost, config.DefaultBaseCapacity)
+		t.Errorf("Should not be able to add unit with cost %.1f to squad with capacity %d", overCost, config.Combat.BaseCapacity)
 	}
 }
 
@@ -260,8 +260,8 @@ func TestCapacitySystem_ComputedCapacityAfterAddingUnit(t *testing.T) {
 
 	// Check computed capacity functions
 	totalCapacity := GetSquadTotalCapacity(squadID, manager)
-	if totalCapacity != config.DefaultBaseCapacity {
-		t.Errorf("Expected TotalCapacity %d, got %d", config.DefaultBaseCapacity, totalCapacity)
+	if totalCapacity != config.Combat.BaseCapacity {
+		t.Errorf("Expected TotalCapacity %d, got %d", config.Combat.BaseCapacity, totalCapacity)
 	}
 
 	expectedUsed := 1.0 // (3+1+1)/5

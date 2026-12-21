@@ -39,8 +39,8 @@ type NodePlacementMode struct {
 
 func NewNodePlacementMode(modeManager *framework.UIModeManager) *NodePlacementMode {
 	npm := &NodePlacementMode{}
-	npm.SetModeName("node_placement")
-	npm.SetReturnMode("overworld")
+	npm.SetModeName(framework.ModeNodePlacement)
+	npm.SetReturnMode(framework.ModeOverworld)
 	npm.ModeManager = modeManager
 	npm.SetSelf(npm)
 	return npm
@@ -54,10 +54,7 @@ func (npm *NodePlacementMode) GetActionMap() *framework.ActionMap {
 func (npm *NodePlacementMode) Initialize(ctx *framework.UIContext) error {
 	npm.state = ctx.ModeCoordinator.GetOverworldState()
 
-	err := framework.NewModeBuilder(&npm.BaseMode, framework.ModeConfig{
-		ModeName:   "node_placement",
-		ReturnMode: "overworld",
-	}).Build(ctx)
+	err := framework.NewModeBuilder(&npm.BaseMode, framework.ModeConfig{}).Build(ctx)
 	if err != nil {
 		return err
 	}
@@ -170,16 +167,12 @@ func (npm *NodePlacementMode) handlePlaceNode(pos coords.LogicalPosition) {
 
 	playerEntityID := npm.Context.PlayerData.PlayerEntityID
 	commanderPos := npm.getSelectedCommanderPos()
-	result := node.ValidatePlayerPlacementWithCost(npm.Context.ECSManager, pos, commanderPos, playerEntityID, npm.selectedNodeType)
-	if !result.Valid {
-		npm.setInfo(fmt.Sprintf("Cannot place: %s", result.Reason))
-		return
-	}
 
+	// CreatePlayerNode enforces the placement rules and reports why it refused.
 	currentTick := core.GetCurrentTick(npm.Context.ECSManager)
-	_, err := node.CreatePlayerNode(npm.Context.ECSManager, pos, npm.selectedNodeType, currentTick, playerEntityID)
+	_, err := node.CreatePlayerNode(npm.Context.ECSManager, pos, npm.selectedNodeType, currentTick, playerEntityID, commanderPos)
 	if err != nil {
-		npm.setInfo(fmt.Sprintf("Failed to place node: %v", err))
+		npm.setInfo(fmt.Sprintf("%v", err))
 		return
 	}
 

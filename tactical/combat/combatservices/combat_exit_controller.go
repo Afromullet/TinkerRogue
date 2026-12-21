@@ -25,18 +25,15 @@ type VictoryCheckResult struct {
 type CombatExitController struct {
 	entityManager *common.EntityManager
 	turnManager   *combatcore.TurnManager
-	combatCache   *combatstate.CombatQueryCache
 }
 
 // NewCombatExitController wires the exit controller to the state it needs to
 // compute victory conditions. The turn manager supplies the current round; the
-// query cache resolves faction data; the entity manager is used to enumerate
-// surviving squads.
-func NewCombatExitController(em *common.EntityManager, tm *combatcore.TurnManager, cache *combatstate.CombatQueryCache) *CombatExitController {
+// entity manager is used to resolve faction data and enumerate surviving squads.
+func NewCombatExitController(em *common.EntityManager, tm *combatcore.TurnManager) *CombatExitController {
 	return &CombatExitController{
 		entityManager: em,
 		turnManager:   tm,
-		combatCache:   cache,
 	}
 }
 
@@ -70,7 +67,7 @@ func (ec *CombatExitController) CheckVictoryCondition() *VictoryCheckResult {
 		result.BattleOver = true
 		result.VictorFaction = victorFaction
 
-		factionData := ec.combatCache.FindFactionDataByID(victorFaction)
+		factionData := combatstate.GetFactionData(victorFaction, ec.entityManager)
 		if factionData != nil {
 			result.IsPlayerVictory = factionData.IsPlayerControlled
 			if factionData.PlayerID > 0 {

@@ -1,5 +1,10 @@
 # TinkerRogue GUI Documentation
 
+> **Updated 2026-12-13 (input gating, mode names, combat input mode).** Mode names are `framework.ModeName` constants (`gui/framework/modenames.go`: `ModeCombat`, `ModeSquadEditor`, ...); a mode sets its name once, in its constructor, and `ModeConfig` no longer has a `ModeName` field. Ask for a mode with `ModeManager.RequestModeTransition(framework.ModeX, reason)`, which warns when the mode is not registered. Open dialogs with `mode.OpenDialog(dialog)`, not `GetEbitenUI().AddWindow`: actions are suspended while such a dialog is open, key actions while a text field has focus, and map clicks (bindings made with `BindMapMouse`) while the pointer is over a widget. `TacticalState` has one `InputMode` (`CombatInputNormal`, `Move`, `Spell`, `Artifact`, `Inspect`) read with `InInputMode` and changed with `EnterInputMode` / `LeaveInputMode`; the `InMoveMode`, `InSpellMode`, `InArtifactMode` and `InInspectMode` flags on it are gone (`OverworldState.InMoveMode` remains). Switching context calls `Exit` on the mode being left. Passages below that show string mode names, the flags or `AddWindow` describe the old code.
+
+> **Updated 2026-12-13 (combat state).** `CombatQueryCache` and `CombatFactionManager` no longer exist. A squad's action state is a component on the squad entity for as long as it is in combat: `combatstate.AddSquadToFaction` adds it with the faction membership and `RemoveCombatMembership` removes both. Read it with `combatstate.GetActionState(squadID, manager)` and change it only through the functions in `combatstate/actionstate.go` (`StartSquadTurn`, `MarkSquadAsActed`, `SpendMovement`, `RefundMovement`, `RefreshMovement`, `ReduceMovement`, `RestoreAction`, `EndSquadTurn`). Movement is stored as allowance and spent; `MovementRemaining(state)` and `HasMoved(state)` are computed. Factions are created and looked up with package functions (`CreateCombatFaction`, `CreateStandardFactions`, `GetFactionData`). No constructor takes a cache any more. Passages below that pass or read a cache describe the old code.
+
+
 **Version:** 6.0
 **Last Updated:** 2026-02-19
 

@@ -19,7 +19,6 @@ type AIController struct {
 	turnManager     *combatcore.TurnManager
 	movementSystem  *combatcore.CombatMovementSystem
 	combatActSystem *combatcore.CombatActionSystem
-	combatCache     *combatstate.CombatQueryCache
 	threatManager   *behavior.FactionThreatLevelManager
 	layerEvaluators map[ecs.EntityID]*behavior.CompositeThreatEvaluator
 
@@ -44,9 +43,8 @@ func SetupCombatAI(
 	turnManager *combatcore.TurnManager,
 	movementSystem *combatcore.CombatMovementSystem,
 	combatActSystem *combatcore.CombatActionSystem,
-	combatCache *combatstate.CombatQueryCache,
 ) *CombatAISetup {
-	threatMgr := behavior.NewFactionThreatLevelManager(entityManager, combatCache)
+	threatMgr := behavior.NewFactionThreatLevelManager(entityManager)
 	layerEvaluators := make(map[ecs.EntityID]*behavior.CompositeThreatEvaluator)
 
 	aic := &AIController{
@@ -54,7 +52,6 @@ func SetupCombatAI(
 		turnManager:     turnManager,
 		movementSystem:  movementSystem,
 		combatActSystem: combatActSystem,
-		combatCache:     combatCache,
 		threatManager:   threatMgr,
 		layerEvaluators: layerEvaluators,
 	}
@@ -63,7 +60,7 @@ func SetupCombatAI(
 		if eval, exists := layerEvaluators[factionID]; exists {
 			return eval
 		}
-		eval := behavior.NewCompositeThreatEvaluator(factionID, entityManager, combatCache, threatMgr)
+		eval := behavior.NewCompositeThreatEvaluator(factionID, entityManager, threatMgr)
 		layerEvaluators[factionID] = eval
 		return eval
 	}
@@ -99,13 +96,13 @@ func (aic *AIController) DecideFactionTurn(factionID ecs.EntityID) []combatservi
 		// Keep executing actions for this squad until it has no actions remaining
 		for {
 			// Get current action state
-			actionState := aic.combatCache.FindActionStateBySquadID(squadID)
+			actionState := combatstate.GetActionState(squadID, aic.entityManager)
 			if actionState == nil {
 				break
 			}
 
-			// Stop if squad has no actions remaining
-			if actionState.HasMoved && actionState.HasActed {
+			// Stop once the squad has acted and has either moved or cannot move
+			if actionState.HasActed && (combatstate.HasMoved(actionState) || combatstate.MovementRemaining(actionState) == 0) {
 				break
 			}
 
@@ -156,7 +153,7 @@ func (aic *AIController) executeSquadAction(ctx ActionContext) bool {
 	}
 
 	// Execute the action
-	return bestAction.Action.Execute(aic.entityManager, aic.movementSystem, aic.combatActSystem, aic.combatCache)
+	return bestAction.Action.Execute(aic.entityManager, aic.movementSystem, aic.combatActSystem)
 }
 
 // SelectBestAction picks the highest-scoring action
@@ -207,7 +204,7 @@ func NewActionContext(
 	ctx := ActionContext{
 		SquadID:        squadID,
 		FactionID:      factionID,
-		ActionState:    aic.combatCache.FindActionStateBySquadID(squadID),
+		ActionState:    combatstate.GetActionState(squadID, aic.entityManager),
 		ThreatEval:     evaluator,
 		Manager:        aic.entityManager,
 		MovementSystem: aic.movementSystem, // For validating movement tiles
@@ -233,7 +230,6 @@ func (aic *AIController) getThreatEvaluator(factionID ecs.EntityID) *behavior.Co
 	evaluator := behavior.NewCompositeThreatEvaluator(
 		factionID,
 		aic.entityManager,
-		aic.combatCache,
 		aic.threatManager,
 	)
 	aic.layerEvaluators[factionID] = evaluator

@@ -22,23 +22,10 @@ func ReadGameConfig() error {
 	}
 	GameConfig = cfg
 
-	// Populate config package variables for packages that can't import templates
-	config.SetConfigFromJSON(
-		GameConfig.Combat.DefaultMovementSpeed,
-		GameConfig.Combat.DefaultAttackRange,
-		GameConfig.Combat.BaseHitChance,
-		GameConfig.Combat.MaxHitRate,
-		GameConfig.Combat.MaxCritChance,
-		GameConfig.Combat.MaxDodgeChance,
-		GameConfig.Combat.BaseCapacity,
-		GameConfig.Combat.MaxCapacity,
-		GameConfig.Combat.BaseMagicResist,
-		GameConfig.Display.TilePixels,
-		GameConfig.Display.ScaleFactor,
-		GameConfig.Display.RightPadding,
-		GameConfig.Display.ZoomSquares,
-		GameConfig.Display.StaticUIOffset,
-	)
+	// core/config owns these two sections (packages below templates read them
+	// there); each is assigned whole, so there is no field list to keep in step.
+	config.Combat = cfg.Combat
+	config.Display = cfg.Display
 
 	log.Printf("[templates] gameconfig loaded")
 	return nil
@@ -81,6 +68,12 @@ func validateGameConfig(cfg *JSONGameConfig) error {
 	if cfg.Combat.BaseCapacity <= 0 || cfg.Combat.MaxCapacity <= 0 {
 		return fmt.Errorf("combat capacity values must be positive")
 	}
+	if cfg.Combat.MaxCritChance < 0 || cfg.Combat.MaxDodgeChance < 0 || cfg.Combat.BaseMagicResist < 0 {
+		return fmt.Errorf("combat maxCritChance, maxDodgeChance and baseMagicResist must not be negative")
+	}
+	if cfg.Combat.BaseCapacity > cfg.Combat.MaxCapacity {
+		return fmt.Errorf("combat baseCapacity must be <= maxCapacity")
+	}
 	if cfg.Combat.CritDamageBonus < 0 {
 		return fmt.Errorf("crit damage bonus must be non-negative")
 	}
@@ -91,6 +84,9 @@ func validateGameConfig(cfg *JSONGameConfig) error {
 	}
 	if cfg.Display.TilePixels <= 0 || cfg.Display.ScaleFactor <= 0 {
 		return fmt.Errorf("display tile/scale values must be positive")
+	}
+	if cfg.Display.RightPadding < 0 || cfg.Display.ZoomSquares <= 0 || cfg.Display.StaticUIOffset < 0 {
+		return fmt.Errorf("display rightPadding and staticUIOffset must not be negative, and zoomSquares must be positive")
 	}
 
 	// Encounter rewards

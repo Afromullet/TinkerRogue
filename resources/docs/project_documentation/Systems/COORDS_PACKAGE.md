@@ -1,5 +1,24 @@
 # The `world/coords` Package
 
+> **Updated 2026-12-13 (one boot-time data load).** Text below that names any of the following is out of date:
+>
+> - **Loading.** `setup/gamedata.LoadGameData() error` loads and cross-checks every gamedata file; `main` is the only fatal point. `gamesetup.LoadGameData`, `reportCoverage` and the raid loads in `game_main/setup.go` are gone. Every file is required and goes through `templates.Loader[T]`; a broken combat balance, raid or map-generation file now stops the game at boot.
+> - **No code defaults.** The AI threat accessors, role multipliers, composition bonuses, raid accessors and encounter difficulty lookup read loaded data only. `evaluation.GetPowerConfigByProfile(name)` is `evaluation.GetPowerConfig()`.
+> - **Map generation.** `mapgenconfig.json` is the only source. `worldgen.LoadConfig` and `garrisongen.LoadConfig` read their sections; `worldgen.ConfigOverride`, `gamesetup.InitMapGenConfigOverride`, the `Default*Config()` functions, `garrisongen.SetGarrisonFloorScaling` and the `templates` map-generation DTOs are deleted.
+> - **`core/config`.** `config.Default*` and `config.SetConfigFromJSON` are replaced by `config.Combat` and `config.Display` (for example `config.Combat.BaseCapacity`, `config.Display.TilePixels`). `coords.ApplyDisplayConfig()` rebuilds the coordinate manager after load.
+> - **Factions and squad types.** `core.ParseFactionType` replaces `factionTypeFromString`; starting squad types are `squadcore.StartingSquadRecipes`.
+
+> **Updated 2026-12-13 (rules at the entry points).** These functions now enforce their own rules, so the combat screen, the AI and tests all get the same game:
+>
+> - `spells.ExecuteSpellCast(casterSquadID, spellID, spells.SpellTarget{...}, manager)` checks that it is the caster's turn, that the squad has not acted, mana and spellbook, and that targets are on the right side (damage and debuffs hit enemies, buffs affect friendly squads). For an area spell it finds the affected squads itself and it uses the caster's action. AoE geometry is `spells.AreaTiles` (clipped to the map; a Cone is a widening wedge of length × length tiles); `visual/graphics/drawableshapes.go` is deleted. Rotation is bound to Q and E.
+> - Artifacts are activated with `CombatService.ActivateArtifact(factionID, behaviorKey, targetSquadID)`, which goes to `artifacts.ArtifactDispatcher.Activate`: turn, ownership, charge and target side are checked there and it builds its own context and logger.
+> - `progression.EquipPerk(squadID, perkID, manager)` checks that the squad's owner has unlocked the perk, then applies the slot rules in `perks.EquipPerk` (which no longer takes a slot count). Perks no longer have roles.
+> - `CombatMovementSystem.MoveSquad` enforces zone of control.
+> - `node.CreatePlayerNode(..., commanderPos)` validates placement and cost itself.
+>
+> Passages below that show the GUI doing these checks, or the old signatures, describe the old code.
+
+
 **Last Updated:** 2026-03-30
 
 ---
@@ -200,7 +219,7 @@ type ScreenData struct {
 | Hardcoded `DungeonWidth` | 100 | Map width in tiles |
 | Hardcoded `DungeonHeight` | 80 | Map height in tiles |
 
-These defaults can be overridden by loading `gameconfig.json` through `templates.ReadGameData()`, which calls `config.SetConfigFromJSON()`. However, `CoordManager` is initialized by `init()` before JSON loading occurs. This means any JSON override of tile pixels or scale factor does not retroactively update `CoordManager`. In practice the defaults match the JSON values; this is a known limitation flagged by a `TODO` comment in `NewScreenData()`.
+**Updated 2026-12-13:** the values in this table are now `config.Display.TilePixels`, `.ScaleFactor`, `.RightPadding`, `.MapWidth` and `.MapHeight` (the `display` section of `gameconfig.json`; `core/config` owns the struct and `templates.ReadGameConfig` assigns it whole). `CoordManager` and `ScreenInfo` are still first built by `init()` from the initial values, and `coords.ApplyDisplayConfig()` rebuilds both as a step of `setup/gamedata.LoadGameData`, so the JSON values do reach tile indexing.
 
 `ScreenData` also exposes two computed-width helpers:
 

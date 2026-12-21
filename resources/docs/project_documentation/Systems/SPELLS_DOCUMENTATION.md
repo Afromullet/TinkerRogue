@@ -1,5 +1,25 @@
 # TinkerRogue Spells System — Technical Documentation
 
+> **Updated 2026-12-13 (input gating, mode names, combat input mode).** Mode names are `framework.ModeName` constants (`gui/framework/modenames.go`: `ModeCombat`, `ModeSquadEditor`, ...); a mode sets its name once, in its constructor, and `ModeConfig` no longer has a `ModeName` field. Ask for a mode with `ModeManager.RequestModeTransition(framework.ModeX, reason)`, which warns when the mode is not registered. Open dialogs with `mode.OpenDialog(dialog)`, not `GetEbitenUI().AddWindow`: actions are suspended while such a dialog is open, key actions while a text field has focus, and map clicks (bindings made with `BindMapMouse`) while the pointer is over a widget. `TacticalState` has one `InputMode` (`CombatInputNormal`, `Move`, `Spell`, `Artifact`, `Inspect`) read with `InInputMode` and changed with `EnterInputMode` / `LeaveInputMode`; the `InMoveMode`, `InSpellMode`, `InArtifactMode` and `InInspectMode` flags on it are gone (`OverworldState.InMoveMode` remains). Switching context calls `Exit` on the mode being left. Passages below that show string mode names, the flags or `AddWindow` describe the old code.
+
+> **Updated 2026-12-13 (powers state is derived).** Three stored copies are gone; text below that describes them is out of date:
+>
+> - **Spell list.** `SpellBookData`/`SpellBookComponent` are deleted. `spells.GetSquadSpellIDs(squadID, manager)` computes the list each time: the leader's unit-type spells that the owning commander has unlocked. Mana is given by `spells.EnsureSquadMana` when a squad is created or enters combat. Saves no longer contain a spellbook.
+> - **Artifacts.** The squad's `EquipmentData.EquippedArtifacts` is the only record of who carries what. `ArtifactInventoryData.Owned` is copies owned per artifact ID; a copy is available when fewer squads carry it than are owned (`SquadsCarrying`, `IsArtifactAvailable(inv, id, manager)`), so an artifact on a destroyed squad returns to the inventory. `ArtifactInstance` and `MarkArtifactEquipped/Available` are deleted; `UnequipArtifact(squadID, artifactID, manager)` no longer takes a player ID. The gear save chunk writes `owned` and still reads the old `ownedArtifacts` list.
+> - **Artifact battle state.** `ArtifactChargeTracker` and `PendingEffectQueue` are deleted. Charges are `ArtifactChargeData` on the squad carrying the copy (so each copy has its own charge) and a deferred effect is `PendingArtifactEffectsData` on the squad it will hit, applied at that squad's turn start (`artifacts/combatstate.go`). `BehaviorContext` carries `SourceSquadID` instead of a tracker; `artifacts.ClearCombatState` runs at combat start and teardown; the GUI asks `CombatService.CanActivateArtifact(factionID, behaviorKey)`.
+> - **Effects.** `ActiveEffect.Applied` records the change actually made and removal reverses exactly that. `effects.RemoveAllEffectsInWorld` cleans every unit at combat teardown.
+
+> **Updated 2026-12-13 (rules at the entry points).** These functions now enforce their own rules, so the combat screen, the AI and tests all get the same game:
+>
+> - `spells.ExecuteSpellCast(casterSquadID, spellID, spells.SpellTarget{...}, manager)` checks that it is the caster's turn, that the squad has not acted, mana and spellbook, and that targets are on the right side (damage and debuffs hit enemies, buffs affect friendly squads). For an area spell it finds the affected squads itself and it uses the caster's action. AoE geometry is `spells.AreaTiles` (clipped to the map; a Cone is a widening wedge of length × length tiles); `visual/graphics/drawableshapes.go` is deleted. Rotation is bound to Q and E.
+> - Artifacts are activated with `CombatService.ActivateArtifact(factionID, behaviorKey, targetSquadID)`, which goes to `artifacts.ArtifactDispatcher.Activate`: turn, ownership, charge and target side are checked there and it builds its own context and logger.
+> - `progression.EquipPerk(squadID, perkID, manager)` checks that the squad's owner has unlocked the perk, then applies the slot rules in `perks.EquipPerk` (which no longer takes a slot count). Perks no longer have roles.
+> - `CombatMovementSystem.MoveSquad` enforces zone of control.
+> - `node.CreatePlayerNode(..., commanderPos)` validates placement and cost itself.
+>
+> Passages below that show the GUI doing these checks, or the old signatures, describe the old code.
+
+
 > **Updated 2026-12-13 (building units and squads).** There is one unit builder, `squadcore.buildUnit` (exported as `CreateUnitEntity` for a unit outside a squad), and one way to create a squad with units, `squadcore.CreateSquad(manager, SquadSpec{...})`, which replaces `CreateSquadFromTemplate`. A `UnitTemplate` no longer carries a grid position or a leader flag; those are on `squadcore.UnitPlacement`. Generated squads get their formation from `squadcore.SquadLayout`. `templates/entity_factory.go` (`CreateCreatureEntity`, `CreateUnit`, `EntityConfig`) is deleted. Passages below that name those functions describe the old code.
 
 

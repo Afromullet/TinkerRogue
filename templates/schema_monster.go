@@ -64,6 +64,11 @@ type JSONMonster struct {
 	StatGrowths JSONStatGrowths `json:"statGrowths"` // Per-stat growth rate grades for leveling
 }
 
+// DefaultEncounterLevel is the difficulty level used when an encounter does not
+// name one (or names one the data does not define). encounterdata.json must
+// define it (ReadEncounterData).
+const DefaultEncounterLevel = 3
+
 // JSONEncounterDifficulty defines difficulty scaling for encounters.
 type JSONEncounterDifficulty struct {
 	Level            int     `json:"level"`

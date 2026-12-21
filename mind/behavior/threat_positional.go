@@ -36,12 +36,11 @@ type PositionalRiskLayer struct {
 func NewPositionalRiskLayer(
 	factionID ecs.EntityID,
 	manager *common.EntityManager,
-	cache *combatstate.CombatQueryCache,
 	baseThreatMgr *FactionThreatLevelManager,
 	combatLayer *CombatThreatLayer,
 ) *PositionalRiskLayer {
 	return &PositionalRiskLayer{
-		ThreatLayerBase:    NewThreatLayerBase(factionID, manager, cache),
+		ThreatLayerBase:    NewThreatLayerBase(factionID, manager),
 		flankingRisk:       make(map[coords.LogicalPosition]float64),
 		isolationRisk:      make(map[coords.LogicalPosition]float64),
 		engagementPressure: make(map[coords.LogicalPosition]float64),

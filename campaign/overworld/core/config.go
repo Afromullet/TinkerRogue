@@ -1,6 +1,7 @@
 package core
 
 import (
+	"game_main/core/common"
 	"game_main/templates"
 )
 
@@ -74,13 +75,22 @@ func GetFortifyThreatSpawnChance() int {
 	return result
 }
 
-// GetFortificationStrengthGain returns the fortification strength gain scaled by difficulty, min 1.
+// GetFortificationStrengthGain returns how much strength a faction gains from one
+// Fortify action: the configured base scaled by difficulty. Strength is a whole
+// number, so the fractional part of the scaled value is the chance of one extra
+// point; over many actions the average equals base x scale. (Truncating instead
+// would make every difficulty gain the same amount.)
 func GetFortificationStrengthGain() int {
-	result := int(templates.GlobalDifficulty.Overworld().FortificationStrengthGainScale)
-	if result < 1 {
-		return 1
+	scaled := float64(templates.OverworldConfigTemplate.FactionAI.FortificationStrengthGain) *
+		templates.GlobalDifficulty.Overworld().FortificationStrengthGainScale
+	if scaled <= 0 {
+		return 0
 	}
-	return result
+	gain := int(scaled)
+	if fraction := scaled - float64(gain); fraction > 0 && common.RandomFloat() < fraction {
+		gain++
+	}
+	return gain
 }
 
 // GetRaidBaseIntensity returns the raid base intensity scaled by difficulty.

@@ -18,7 +18,7 @@ func CreateInitialFactions(em *common.EntityManager, gm *worldmapcore.GameMap) e
 	cfg := templates.InitialSetupTemplate.Factions
 
 	for i, entry := range cfg.Entries {
-		fType, ok := factionTypeFromString(entry.Type)
+		fType, ok := core.ParseFactionType(entry.Type)
 		if !ok {
 			return fmt.Errorf("unknown faction type %q (validation should have caught this)", entry.Type)
 		}
@@ -37,18 +37,4 @@ func CreateInitialFactions(em *common.EntityManager, gm *worldmapcore.GameMap) e
 			fType.String(), pos.X, pos.Y, strength, factionID)
 	}
 	return nil
-}
-
-func factionTypeFromString(s string) (core.FactionType, bool) {
-	switch s {
-	case "necromancers":
-		return core.FactionNecromancers, true
-	case "bandits":
-		return core.FactionBandits, true
-	case "orcs":
-		return core.FactionOrcs, true
-	case "cultists":
-		return core.FactionCultists, true
-	}
-	return 0, false
 }

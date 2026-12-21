@@ -11,14 +11,12 @@ import (
 // FactionThreatLevelManager keeps track of each faction's threat levels.
 type FactionThreatLevelManager struct {
 	manager  *common.EntityManager
-	cache    *combatstate.CombatQueryCache
 	factions map[ecs.EntityID]*FactionThreatLevel
 }
 
-func NewFactionThreatLevelManager(manager *common.EntityManager, cache *combatstate.CombatQueryCache) *FactionThreatLevelManager {
+func NewFactionThreatLevelManager(manager *common.EntityManager) *FactionThreatLevelManager {
 	return &FactionThreatLevelManager{
 		manager:  manager,
-		cache:    cache,
 		factions: make(map[ecs.EntityID]*FactionThreatLevel),
 	}
 }
@@ -33,7 +31,7 @@ func (ftlm *FactionThreatLevelManager) UpdateAllFactions() {
 	for _, factionID := range current {
 		live[factionID] = true
 		if _, exists := ftlm.factions[factionID]; !exists {
-			ftlm.factions[factionID] = NewFactionThreatLevel(factionID, ftlm.manager, ftlm.cache)
+			ftlm.factions[factionID] = NewFactionThreatLevel(factionID, ftlm.manager)
 		}
 	}
 	for factionID := range ftlm.factions {
@@ -86,12 +84,11 @@ func (ftlm *FactionThreatLevelManager) GetSquadThreatLevel(factionID, squadID ec
 
 type FactionThreatLevel struct {
 	manager           *common.EntityManager
-	cache             *combatstate.CombatQueryCache
 	factionID         ecs.EntityID
 	squadThreatLevels map[ecs.EntityID]*SquadThreatLevel //Key is the squad ID. Value is the danger level
 }
 
-func NewFactionThreatLevel(factionID ecs.EntityID, manager *common.EntityManager, cache *combatstate.CombatQueryCache) *FactionThreatLevel {
+func NewFactionThreatLevel(factionID ecs.EntityID, manager *common.EntityManager) *FactionThreatLevel {
 
 	squadIDs := combatstate.GetSquadsForFaction(factionID, manager)
 
@@ -100,11 +97,10 @@ func NewFactionThreatLevel(factionID ecs.EntityID, manager *common.EntityManager
 		factionID:         factionID,
 		squadThreatLevels: make(map[ecs.EntityID]*SquadThreatLevel, len(squadIDs)),
 		manager:           manager,
-		cache:             cache,
 	}
 
 	for _, ID := range squadIDs {
-		ftl.squadThreatLevels[ID] = NewSquadThreatLevel(ftl.manager, ftl.cache, ID)
+		ftl.squadThreatLevels[ID] = NewSquadThreatLevel(ftl.manager, ID)
 	}
 
 	return ftl
@@ -117,7 +113,7 @@ func (ftr *FactionThreatLevel) UpdateThreatRatings() {
 	for _, squadID := range squadIDs {
 		// Create threat level entry if squad wasn't tracked at creation time
 		if _, exists := ftr.squadThreatLevels[squadID]; !exists {
-			ftr.squadThreatLevels[squadID] = NewSquadThreatLevel(ftr.manager, ftr.cache, squadID)
+			ftr.squadThreatLevels[squadID] = NewSquadThreatLevel(ftr.manager, squadID)
 		}
 		// Update threat calculations
 		ftr.squadThreatLevels[squadID].CalculateThreatLevels()
@@ -127,16 +123,14 @@ func (ftr *FactionThreatLevel) UpdateThreatRatings() {
 
 type SquadThreatLevel struct {
 	manager       *common.EntityManager
-	cache         *combatstate.CombatQueryCache
 	squadID       ecs.EntityID
 	ThreatByRange map[int]float64 //Key is the range. Value is the danger level. How dangerous the squad is at each range
 }
 
-func NewSquadThreatLevel(manager *common.EntityManager, cache *combatstate.CombatQueryCache, squadID ecs.EntityID) *SquadThreatLevel {
+func NewSquadThreatLevel(manager *common.EntityManager, squadID ecs.EntityID) *SquadThreatLevel {
 
 	return &SquadThreatLevel{
 		manager: manager,
-		cache:   cache,
 		squadID: squadID,
 	}
 }
@@ -145,6 +139,6 @@ func NewSquadThreatLevel(manager *common.EntityManager, cache *combatstate.Comba
 // Uses shared power calculation from evaluation package for ThreatByRange.
 func (stl *SquadThreatLevel) CalculateThreatLevels() {
 	// Use shared power calculation for ThreatByRange
-	config := evaluation.GetPowerConfigByProfile("Balanced")
+	config := evaluation.GetPowerConfig()
 	stl.ThreatByRange = evaluation.CalculateSquadPowerByRange(stl.squadID, stl.manager, config)
 }

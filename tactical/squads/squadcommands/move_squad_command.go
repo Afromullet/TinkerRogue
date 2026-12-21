@@ -16,29 +16,25 @@ import (
 type MoveSquadCommand struct {
 	entityManager  *common.EntityManager
 	movementSystem *combatcore.CombatMovementSystem
-	combatCache    *combatstate.CombatQueryCache
 	squadID        ecs.EntityID
 	newPosition    coords.LogicalPosition
 
 	// Captured state for undo
-	oldPosition          coords.LogicalPosition
-	squadName            string
-	oldMovementRemaining int
-	oldHasMoved          bool
+	oldPosition   coords.LogicalPosition
+	squadName     string
+	movementSpent int // tiles this move cost; refunded on undo
 }
 
 // NewMoveSquadCommand creates a new move squad command
 func NewMoveSquadCommand(
 	manager *common.EntityManager,
 	movementSystem *combatcore.CombatMovementSystem,
-	cache *combatstate.CombatQueryCache,
 	squadID ecs.EntityID,
 	newPosition coords.LogicalPosition,
 ) *MoveSquadCommand {
 	return &MoveSquadCommand{
 		entityManager:  manager,
 		movementSystem: movementSystem,
-		combatCache:    cache,
 		squadID:        squadID,
 		newPosition:    newPosition,
 	}
@@ -82,21 +78,16 @@ func (cmd *MoveSquadCommand) Execute() error {
 	}
 	cmd.oldPosition = *posPtr
 
-	// Capture old ActionState (CRITICAL for undo)
-	actionStateEntity := cmd.combatCache.FindActionStateEntity(cmd.squadID)
-	if actionStateEntity != nil {
-		actionState := common.GetComponentType[*combatstate.ActionStateData](actionStateEntity, combatstate.ActionStateComponent)
-		if actionState != nil {
-			cmd.oldMovementRemaining = actionState.MovementRemaining
-			cmd.oldHasMoved = actionState.HasMoved
-		}
-	}
+	// Note the movement left before the move; the difference afterwards is what
+	// the move cost, and that is what undo gives back.
+	before := combatstate.MovementRemaining(combatstate.GetActionState(cmd.squadID, cmd.entityManager))
 
 	// Delegate to CombatMovementSystem (SINGLE SOURCE OF TRUTH)
 	err = cmd.movementSystem.MoveSquad(cmd.squadID, cmd.newPosition)
 	if err != nil {
 		return fmt.Errorf("movement system failed: %w", err)
 	}
+	cmd.movementSpent = before - combatstate.MovementRemaining(combatstate.GetActionState(cmd.squadID, cmd.entityManager))
 
 	return nil
 }
@@ -129,15 +120,8 @@ func (cmd *MoveSquadCommand) Undo() error {
 		return fmt.Errorf("failed to undo squad move: %w", err)
 	}
 
-	// Restore ActionState (CRITICAL - undo must restore full state)
-	actionStateEntity := cmd.combatCache.FindActionStateEntity(cmd.squadID)
-	if actionStateEntity != nil {
-		actionState := common.GetComponentType[*combatstate.ActionStateData](actionStateEntity, combatstate.ActionStateComponent)
-		if actionState != nil {
-			actionState.MovementRemaining = cmd.oldMovementRemaining
-			actionState.HasMoved = cmd.oldHasMoved
-		}
-	}
+	// Give back the movement the move cost. "Has moved" follows from it.
+	combatstate.RefundMovement(cmd.squadID, cmd.movementSpent, cmd.entityManager)
 
 	return nil
 }

@@ -48,10 +48,12 @@ type Game struct {
 
 // NewGame creates and initializes a new Game instance.
 // All initialization logic is delegated to the setup package.
-func NewGame() *Game {
+func NewGame() (*Game, error) {
 	g := &Game{}
-	SetupSharedSystems(g)
-	return g
+	if err := SetupSharedSystems(g); err != nil {
+		return nil, err
+	}
+	return g, nil
 }
 
 // HandleInput processes all player input and updates game state.
@@ -69,16 +71,24 @@ func (g *Game) Update() error {
 	if g.showStartMenu {
 		g.startMenu.Update()
 		switch g.startMenu.GetSelection() {
+		// A game that cannot be set up ends the program: the returned error
+		// reaches main, the one place that exits.
 		case guistartmenu.ModeOverworld:
-			SetupOverworldMode(g)
+			if err := SetupOverworldMode(g); err != nil {
+				return err
+			}
 			g.showStartMenu = false
 		case guistartmenu.ModeRoguelike:
-			SetupRoguelikeMode(g)
+			if err := SetupRoguelikeMode(g); err != nil {
+				return err
+			}
 			g.showStartMenu = false
 		case guistartmenu.ModeLoadRoguelike:
 			if err := SetupRoguelikeFromSave(g); err != nil {
 				log.Printf("Failed to load save: %v, starting fresh", err)
-				SetupRoguelikeMode(g)
+				if err := SetupRoguelikeMode(g); err != nil {
+					return err
+				}
 			}
 			g.showStartMenu = false
 		}
@@ -122,8 +132,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	// Phase 1: Render tactical map only when in tactical context
 	if g.gameModeCoordinator.GetCurrentContext() == framework.ContextTactical {
 		if coords.MAP_SCROLLING_ENABLED {
-			maprender.DrawMapCentered(screen, &g.gameMap, g.playerData.Pos, config.DefaultZoomNumberOfSquare)
-			rendering.ProcessRenderablesInSquare(&g.gameMap, screen, g.playerData.Pos, config.DefaultZoomNumberOfSquare, g.renderingCache)
+			maprender.DrawMapCentered(screen, &g.gameMap, g.playerData.Pos, config.Display.ZoomSquares)
+			rendering.ProcessRenderablesInSquare(&g.gameMap, screen, g.playerData.Pos, config.Display.ZoomSquares, g.renderingCache)
 		} else {
 			maprender.DrawMap(screen, &g.gameMap)
 			rendering.ProcessRenderables(&g.gameMap, screen, g.renderingCache)
@@ -142,7 +152,7 @@ func (g *Game) Layout(w, h int) (int, int) {
 	scale := ebiten.DeviceScaleFactor()
 	canvasWidth := int(math.Ceil(float64(coords.ScreenInfo.TileSize*coords.ScreenInfo.DungeonWidth) * scale))
 	canvasHeight := int(math.Ceil(float64(coords.ScreenInfo.TileSize*coords.ScreenInfo.DungeonHeight) * scale))
-	return canvasWidth + config.DefaultStaticUIOffset, canvasHeight
+	return canvasWidth + config.Display.StaticUIOffset, canvasHeight
 }
 
 // main is the entry point for the game.
@@ -151,8 +161,12 @@ func main() {
 	// Setup profiling if enabled
 	gamesetup.SetupBenchmarking()
 
-	// Create and initialize game (shared systems only — mode-specific setup deferred)
-	g := NewGame()
+	// Create and initialize game (shared systems only — mode-specific setup deferred).
+	// This and the RunGame error below are the only places the game exits on failure.
+	g, err := NewGame()
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	g.startMenu = guistartmenu.NewStartMenu()
 	g.showStartMenu = true

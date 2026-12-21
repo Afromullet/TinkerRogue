@@ -11,20 +11,18 @@ import (
 )
 
 type CombatMovementSystem struct {
-	manager     *common.EntityManager
-	posSystem   *common.PositionSystem // For O(1) collision detection
-	combatCache *combatstate.CombatQueryCache
+	manager   *common.EntityManager
+	posSystem *common.PositionSystem // For O(1) collision detection
 
 	// Post-move hook (fired after successful squad movement)
 	onMoveComplete func(squadID ecs.EntityID)
 }
 
 // Constructor
-func NewMovementSystem(manager *common.EntityManager, posSystem *common.PositionSystem, cache *combatstate.CombatQueryCache) *CombatMovementSystem {
+func NewMovementSystem(manager *common.EntityManager, posSystem *common.PositionSystem) *CombatMovementSystem {
 	return &CombatMovementSystem{
-		manager:     manager,
-		posSystem:   posSystem,
-		combatCache: cache,
+		manager:   manager,
+		posSystem: posSystem,
 	}
 }
 
@@ -57,7 +55,12 @@ func (ms *CombatMovementSystem) CanMoveTo(squadID ecs.EntityID, targetPos coords
 
 func (ms *CombatMovementSystem) MoveSquad(squadID ecs.EntityID, targetPos coords.LogicalPosition) error {
 
-	if !combatstate.CanSquadMove(ms.combatCache, squadID, ms.manager) {
+	actionState := combatstate.GetActionState(squadID, ms.manager)
+	if actionState == nil {
+		return fmt.Errorf("no action state for squad")
+	}
+	remaining := combatstate.MovementRemaining(actionState)
+	if remaining <= 0 {
 		return fmt.Errorf("squad has no movement remaining")
 	}
 
@@ -68,15 +71,14 @@ func (ms *CombatMovementSystem) MoveSquad(squadID ecs.EntityID, targetPos coords
 
 	movementCost := currentPos.ChebyshevDistance(&targetPos)
 
-	// Check if squad has enough movement (using cached query for performance)
-	actionStateEntity := ms.combatCache.FindActionStateEntity(squadID)
-	if actionStateEntity == nil {
-		return fmt.Errorf("no action state for squad")
+	if remaining < movementCost {
+		return fmt.Errorf("insufficient movement: need %d, have %d", movementCost, remaining)
 	}
 
-	actionState := common.GetComponentType[*combatstate.ActionStateData](actionStateEntity, combatstate.ActionStateComponent)
-	if actionState.MovementRemaining < movementCost {
-		return fmt.Errorf("insufficient movement: need %d, have %d", movementCost, actionState.MovementRemaining)
+	// Zone of Control: a squad next to an enemy squad can move one tile at most.
+	// Enforced here, not only when listing tiles, so every caller obeys it.
+	if allowed := combatstate.GetEffectiveMovementRange(squadID, remaining, ms.manager); movementCost > allowed {
+		return fmt.Errorf("zone of control: squad is adjacent to an enemy and can move %d tile(s), not %d", allowed, movementCost)
 	}
 
 	if !ms.CanMoveTo(squadID, targetPos) {
@@ -98,8 +100,7 @@ func (ms *CombatMovementSystem) MoveSquad(squadID ecs.EntityID, targetPos coords
 		return fmt.Errorf("failed to move squad and members: %w", err)
 	}
 
-	combatstate.DecrementMovementRemaining(ms.combatCache, squadID, movementCost, ms.manager)
-	combatstate.MarkSquadAsMoved(ms.combatCache, squadID, ms.manager)
+	combatstate.SpendMovement(squadID, movementCost, ms.manager)
 
 	// Fire post-move hook
 	if ms.onMoveComplete != nil {
@@ -115,15 +116,13 @@ func (ms *CombatMovementSystem) GetValidMovementTiles(squadID ecs.EntityID) []co
 		return []coords.LogicalPosition{}
 	}
 
-	// Get remaining movement (using cached query for performance)
-	actionStateEntity := ms.combatCache.FindActionStateEntity(squadID)
-	if actionStateEntity == nil {
+	actionState := combatstate.GetActionState(squadID, ms.manager)
+	if actionState == nil {
 		return []coords.LogicalPosition{}
 	}
 
-	actionState := common.GetComponentType[*combatstate.ActionStateData](actionStateEntity, combatstate.ActionStateComponent)
 	// Zone of Control: cap movement to 1 if adjacent to an enemy squad
-	movementRange := combatstate.GetEffectiveMovementRange(squadID, actionState.MovementRemaining, ms.manager)
+	movementRange := combatstate.GetEffectiveMovementRange(squadID, combatstate.MovementRemaining(actionState), ms.manager)
 
 	grid := common.GridMovement{
 		CanEnter: func(p coords.LogicalPosition) bool {

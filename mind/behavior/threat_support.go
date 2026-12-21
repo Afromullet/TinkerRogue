@@ -24,10 +24,9 @@ type SupportValueLayer struct {
 func NewSupportValueLayer(
 	factionID ecs.EntityID,
 	manager *common.EntityManager,
-	cache *combatstate.CombatQueryCache,
 ) *SupportValueLayer {
 	return &SupportValueLayer{
-		ThreatLayerBase: NewThreatLayerBase(factionID, manager, cache),
+		ThreatLayerBase: NewThreatLayerBase(factionID, manager),
 		healPriority:    make(map[ecs.EntityID]float64),
 		supportValuePos: make(map[coords.LogicalPosition]float64),
 		allyProximity:   make(map[coords.LogicalPosition]int),

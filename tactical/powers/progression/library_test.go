@@ -4,6 +4,7 @@ import (
 	"errors"
 	"game_main/core/common"
 	"game_main/tactical/powers/perks"
+	"game_main/tactical/squads/roster"
 	"game_main/templates"
 	testfx "game_main/testing"
 	"testing"
@@ -127,5 +128,47 @@ func TestAddPoints(t *testing.T) {
 	AddSkillPoints(pid, -5, manager)
 	if data.ArcanaPoints != 3 || data.SkillPoints != 7 {
 		t.Errorf("expected unchanged after non-positive adds, got arcana=%d skill=%d", data.ArcanaPoints, data.SkillPoints)
+	}
+}
+
+// Unlock gating used to exist only in the squad editor's list filter; the system
+// function accepted any perk. It is enforced where the perk is equipped.
+func TestEquipPerk_RequiresTheOwnerToHaveUnlockedIt(t *testing.T) {
+	manager := newTestManagerWithPerkData(t)
+
+	owner := manager.World.NewEntity()
+	owner.AddComponent(ProgressionComponent, &ProgressionData{})
+	squads := roster.NewSquadRoster(5)
+	owner.AddComponent(roster.SquadRosterComponent, squads)
+	ownerID := owner.GetID()
+
+	ownedSquad := manager.World.NewEntity().GetID()
+	if err := squads.AddSquad(ownedSquad); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := EquipPerk(ownedSquad, perks.PerkBraceForImpact, manager); err == nil {
+		t.Fatal("equipped a perk the owner has not unlocked")
+	}
+	if perks.HasAnyPerks(ownedSquad, manager) {
+		t.Error("a refused equip changed the squad's perks")
+	}
+
+	GetProgression(ownerID, manager).SkillPoints = 5
+	if err := UnlockPerk(ownerID, perks.PerkBraceForImpact, manager); err != nil {
+		t.Fatalf("UnlockPerk: %v", err)
+	}
+	if err := EquipPerk(ownedSquad, perks.PerkBraceForImpact, manager); err != nil {
+		t.Fatalf("equip after unlocking: %v", err)
+	}
+	// The slot rules still apply through this entry point.
+	if err := EquipPerk(ownedSquad, perks.PerkBraceForImpact, manager); err == nil {
+		t.Error("equipped the same perk twice")
+	}
+
+	// A squad nobody owns (enemy, NPC) is not restricted by a progression library.
+	strayed := manager.World.NewEntity().GetID()
+	if err := EquipPerk(strayed, perks.PerkOpeningSalvo, manager); err != nil {
+		t.Errorf("unowned squad could not equip: %v", err)
 	}
 }

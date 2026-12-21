@@ -48,8 +48,8 @@ func NewAttributes(strength, dexterity, magic, leadership, armor, weapon int) At
 		Leadership:    leadership,
 		Armor:         armor,
 		Weapon:        weapon,
-		MovementSpeed: config.DefaultMovementSpeed, // single source of truth (config), matches GetMovementSpeed fallback
-		AttackRange:   config.DefaultAttackRange,   // single source of truth (config), matches GetAttackRange fallback
+		MovementSpeed: config.Combat.DefaultMovementSpeed, // single source of truth (config), matches GetMovementSpeed fallback
+		AttackRange:   config.Combat.DefaultAttackRange,   // single source of truth (config), matches GetAttackRange fallback
 		CanAct:        true,
 	}
 
@@ -83,9 +83,9 @@ func (a *Attributes) GetMaxHealth() int {
 
 // GetHitRate calculates chance to hit (0-100%)
 func (a *Attributes) GetHitRate() int {
-	hitRate := config.DefaultBaseHitChance + (a.Dexterity * 2)
-	if hitRate > config.DefaultMaxHitRate {
-		hitRate = config.DefaultMaxHitRate
+	hitRate := config.Combat.BaseHitChance + (a.Dexterity * 2)
+	if hitRate > config.Combat.MaxHitRate {
+		hitRate = config.Combat.MaxHitRate
 	}
 	return hitRate
 }
@@ -93,8 +93,8 @@ func (a *Attributes) GetHitRate() int {
 // GetCritChance calculates critical hit chance (0-50%)
 func (a *Attributes) GetCritChance() int {
 	critChance := a.Dexterity / 2
-	if critChance > config.DefaultMaxCritChance {
-		critChance = config.DefaultMaxCritChance
+	if critChance > config.Combat.MaxCritChance {
+		critChance = config.Combat.MaxCritChance
 	}
 	return critChance
 }
@@ -102,8 +102,8 @@ func (a *Attributes) GetCritChance() int {
 // GetDodgeChance calculates dodge chance (0-40%)
 func (a *Attributes) GetDodgeChance() int {
 	dodge := a.Dexterity / 3
-	if dodge > config.DefaultMaxDodgeChance {
-		dodge = config.DefaultMaxDodgeChance
+	if dodge > config.Combat.MaxDodgeChance {
+		dodge = config.Combat.MaxDodgeChance
 	}
 	return dodge
 }
@@ -119,7 +119,7 @@ func (a *Attributes) GetMagicDamage() int {
 
 // GetMagicDefense calculates magic damage reduction
 func (a *Attributes) GetMagicDefense() int {
-	return (a.Magic / 2) + config.BaseMagicResist
+	return (a.Magic / 2) + config.Combat.BaseMagicResist
 }
 
 // GetHealingAmount calculates healing power
@@ -133,9 +133,9 @@ func (a *Attributes) GetHealingAmount() int {
 
 // GetUnitCapacity calculates maximum squad size (total capacity)
 func (a *Attributes) GetUnitCapacity() int {
-	capacity := config.DefaultBaseCapacity + (a.Leadership / 3)
-	if capacity > config.DefaultMaxCapacity {
-		capacity = config.DefaultMaxCapacity
+	capacity := config.Combat.BaseCapacity + (a.Leadership / 3)
+	if capacity > config.Combat.MaxCapacity {
+		capacity = config.Combat.MaxCapacity
 	}
 	return capacity
 }
@@ -153,7 +153,7 @@ func (a *Attributes) GetCapacityCost() float64 {
 // GetMovementSpeed returns tiles per turn with default
 func (a *Attributes) GetMovementSpeed() int {
 	if a.MovementSpeed <= 0 {
-		return config.DefaultMovementSpeed // Default movement speed
+		return config.Combat.DefaultMovementSpeed // Default movement speed
 	}
 	return a.MovementSpeed
 }
@@ -161,7 +161,7 @@ func (a *Attributes) GetMovementSpeed() int {
 // GetAttackRange returns attack distance with default
 func (a *Attributes) GetAttackRange() int {
 	if a.AttackRange <= 0 {
-		return config.DefaultAttackRange // Default melee range
+		return config.Combat.DefaultAttackRange // Default melee range
 	}
 	return a.AttackRange
 }

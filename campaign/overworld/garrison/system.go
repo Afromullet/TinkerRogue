@@ -7,6 +7,7 @@ import (
 	"game_main/campaign/overworld/ids"
 	"game_main/core/common"
 	"game_main/core/coords"
+	rstr "game_main/tactical/squads/roster"
 	"game_main/tactical/squads/squadcore"
 	"game_main/tactical/squads/unitdefs"
 
@@ -14,7 +15,6 @@ import (
 )
 
 // AssignSquadToNode assigns a player squad to garrison a node.
-// Creates the GarrisonComponent on the node if this is the first garrison.
 func AssignSquadToNode(manager *common.EntityManager, squadID ecs.EntityID, nodeID ecs.EntityID) error {
 	// Validate node exists and is player-owned
 	nodeEntity := manager.FindEntityByID(nodeID)
@@ -45,24 +45,6 @@ func AssignSquadToNode(manager *common.EntityManager, squadID ecs.EntityID, node
 		return fmt.Errorf("squad %d is deployed in combat", squadID)
 	}
 
-	// Add or update garrison component on node
-	garrisonData := GetGarrisonAtNode(manager, nodeID)
-	if garrisonData == nil {
-		// First garrison on this node - add component
-		garrisonData = &core.GarrisonData{
-			SquadIDs: []ecs.EntityID{squadID},
-		}
-		nodeEntity.AddComponent(core.GarrisonComponent, garrisonData)
-	} else {
-		// Check for duplicate
-		for _, id := range garrisonData.SquadIDs {
-			if id == squadID {
-				return fmt.Errorf("squad %d already in garrison at node %d", squadID, nodeID)
-			}
-		}
-		garrisonData.SquadIDs = append(garrisonData.SquadIDs, squadID)
-	}
-
 	// Mark squad as garrisoned
 	squadData.GarrisonedAtNodeID = nodeID
 
@@ -75,48 +57,38 @@ func AssignSquadToNode(manager *common.EntityManager, squadID ecs.EntityID, node
 }
 
 // RemoveSquadFromNode removes a squad from a node's garrison.
-// Removes GarrisonComponent entirely if no squads remain.
 func RemoveSquadFromNode(manager *common.EntityManager, squadID ecs.EntityID, nodeID ecs.EntityID) error {
-	nodeEntity := manager.FindEntityByID(nodeID)
-	if nodeEntity == nil {
-		return fmt.Errorf("node entity %d not found", nodeID)
-	}
-
-	garrisonData := GetGarrisonAtNode(manager, nodeID)
-	if garrisonData == nil {
-		return fmt.Errorf("node %d has no garrison", nodeID)
-	}
-
-	// Find and remove squad from garrison
-	found := false
-	for i, id := range garrisonData.SquadIDs {
-		if id == squadID {
-			garrisonData.SquadIDs[i] = garrisonData.SquadIDs[len(garrisonData.SquadIDs)-1]
-			garrisonData.SquadIDs = garrisonData.SquadIDs[:len(garrisonData.SquadIDs)-1]
-			found = true
-			break
-		}
-	}
-
-	if !found {
-		return fmt.Errorf("squad %d not found in garrison at node %d", squadID, nodeID)
-	}
-
-	// Clear squad's garrison flag
 	squadData := common.GetComponentTypeByID[*squadcore.SquadData](manager, squadID, squadcore.SquadComponent)
-	if squadData != nil {
-		squadData.GarrisonedAtNodeID = 0
+	if squadData == nil {
+		return fmt.Errorf("squad %d not found", squadID)
+	}
+	if nodeID == 0 || squadData.GarrisonedAtNodeID != nodeID {
+		return fmt.Errorf("squad %d is not garrisoned at node %d", squadID, nodeID)
 	}
 
-	// Remove garrison component if empty
-	if len(garrisonData.SquadIDs) == 0 {
-		nodeEntity.RemoveComponent(core.GarrisonComponent)
-	}
+	squadData.GarrisonedAtNodeID = 0
 
 	core.LogEvent(core.EventGarrisonRemoved, core.GetCurrentTick(manager), nodeID,
 		fmt.Sprintf("Squad %d removed from garrison at node %d", squadID, nodeID), nil)
 
 	return nil
+}
+
+// ReleaseGarrison empties a node's garrison: squads somebody owns (the player's)
+// go back to being ordinary squads, and squads nobody owns (an NPC garrison,
+// which exists only for its node) are disposed. Called when a node changes
+// owner or is destroyed.
+func ReleaseGarrison(manager *common.EntityManager, nodeID ecs.EntityID) {
+	for _, squadID := range SquadsAtNode(manager, nodeID) {
+		if rstr.FindSquadOwner(squadID, manager) == 0 {
+			squadcore.DisposeSquadAndUnits(squadID, manager)
+			continue
+		}
+		squadData := common.GetComponentTypeByID[*squadcore.SquadData](manager, squadID, squadcore.SquadComponent)
+		if squadData != nil {
+			squadData.GarrisonedAtNodeID = 0
+		}
+	}
 }
 
 // CreateNPCGarrison creates NPC garrison squads at a node using power-budget generation.
@@ -165,11 +137,10 @@ func CreateNPCGarrison(
 		return fmt.Errorf("failed to create garrison squad")
 	}
 
-	// Create garrison component on node
-	garrisonData := &core.GarrisonData{
-		SquadIDs: []ecs.EntityID{squadID},
+	// The squad records where it is garrisoned; the node stores nothing
+	if squadData := common.GetComponentTypeByID[*squadcore.SquadData](manager, squadID, squadcore.SquadComponent); squadData != nil {
+		squadData.GarrisonedAtNodeID = nodeID
 	}
-	nodeEntity.AddComponent(core.GarrisonComponent, garrisonData)
 
 	core.LogEvent(core.EventGarrisonAssigned, core.GetCurrentTick(manager), nodeID,
 		fmt.Sprintf("%s garrison created at node %d (squad %d)", factionType.String(), nodeID, squadID), nil)
@@ -204,8 +175,9 @@ func generateGarrisonUnits(factionType core.FactionType, level int) []squadcore.
 	return layout.Units()
 }
 
-// TransferNodeOwnership changes the owner of a node after a garrison defeat.
-// Removes the garrison component (garrison squads are already disposed by combat cleanup).
+// TransferNodeOwnership changes the owner of a node after a garrison defeat and
+// releases whatever is left of the old owner's garrison, so no surviving squad
+// stays marked as garrisoned at a node its side no longer holds.
 func TransferNodeOwnership(manager *common.EntityManager, nodeID ecs.EntityID, newOwnerID ids.OwnerID) error {
 	nodeEntity := manager.FindEntityByID(nodeID)
 	if nodeEntity == nil {
@@ -220,10 +192,7 @@ func TransferNodeOwnership(manager *common.EntityManager, nodeID ecs.EntityID, n
 	oldOwner := nodeData.OwnerID
 	nodeData.OwnerID = newOwnerID
 
-	// Remove garrison component if present (garrison squads already cleaned up)
-	if nodeEntity.HasComponent(core.GarrisonComponent) {
-		nodeEntity.RemoveComponent(core.GarrisonComponent)
-	}
+	ReleaseGarrison(manager, nodeID)
 
 	core.LogEvent(core.EventNodeCaptured, core.GetCurrentTick(manager), nodeID,
 		fmt.Sprintf("Node %d captured: %s -> %s", nodeID, oldOwner, newOwnerID), nil)

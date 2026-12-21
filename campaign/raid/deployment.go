@@ -65,7 +65,7 @@ func AutoDeploy(manager *common.EntityManager) (*DeploymentData, error) {
 		Power float64
 	}
 
-	config := evaluation.GetPowerConfigByProfile("balanced")
+	config := evaluation.GetPowerConfig()
 
 	var scored []squadScore
 	for _, squadID := range raidState.PlayerSquadIDs {

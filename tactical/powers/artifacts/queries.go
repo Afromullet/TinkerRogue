@@ -72,54 +72,67 @@ func CanAddArtifact(inv *ArtifactInventoryData) bool {
 	return totalInstanceCount(inv) < inv.MaxArtifacts
 }
 
-// OwnsArtifact returns true if the artifact is in the inventory (any instances).
+// OwnsArtifact returns true if the player owns at least one copy of the artifact.
 func OwnsArtifact(inv *ArtifactInventoryData, artifactID string) bool {
-	instances, exists := inv.OwnedArtifacts[artifactID]
-	return exists && len(instances) > 0
+	return inv.Owned[artifactID] > 0
 }
 
-// IsArtifactAvailable returns true if any instance of the artifact is not equipped.
-func IsArtifactAvailable(inv *ArtifactInventoryData, artifactID string) bool {
-	instances, exists := inv.OwnedArtifacts[artifactID]
-	if !exists {
-		return false
-	}
-	for _, inst := range instances {
-		if inst.EquippedOn == 0 {
-			return true
+// SquadsCarrying returns the squads that have the artifact equipped, in entity
+// ID order. Only squads that still exist are found, so a copy carried by a squad
+// that was destroyed is no longer carried by anyone: it is back in the inventory.
+func SquadsCarrying(artifactID string, manager *common.EntityManager) []ecs.EntityID {
+	var squadIDs []ecs.EntityID
+	for _, result := range manager.World.Query(equipmentTag) {
+		data := common.GetComponentType[*EquipmentData](result.Entity, EquipmentComponent)
+		if data == nil {
+			continue
+		}
+		for _, id := range data.EquippedArtifacts {
+			if id == artifactID {
+				squadIDs = append(squadIDs, result.Entity.GetID())
+				break
+			}
 		}
 	}
-	return false
+	sort.Slice(squadIDs, func(i, j int) bool { return squadIDs[i] < squadIDs[j] })
+	return squadIDs
 }
 
-// GetArtifactCount returns (total instance count, max capacity).
+// IsArtifactAvailable returns true if the player owns a copy that no squad is carrying.
+func IsArtifactAvailable(inv *ArtifactInventoryData, artifactID string, manager *common.EntityManager) bool {
+	return inv.Owned[artifactID] > len(SquadsCarrying(artifactID, manager))
+}
+
+// GetArtifactCount returns (total copies owned, max capacity).
 func GetArtifactCount(inv *ArtifactInventoryData) (int, int) {
 	return totalInstanceCount(inv), inv.MaxArtifacts
 }
 
-// GetAllInstances returns a flat list of all artifact instances for GUI display,
-// sorted by DefinitionID then InstanceIndex for stable ordering.
-func GetAllInstances(inv *ArtifactInventoryData) []ArtifactInstanceInfo {
+// GetAllInstances returns one entry per owned copy for GUI display, sorted by
+// artifact ID. Within an artifact the copies carried by squads come first (in
+// squad ID order), then the available ones.
+func GetAllInstances(inv *ArtifactInventoryData, manager *common.EntityManager) []ArtifactInstanceInfo {
+	defIDs := make([]string, 0, len(inv.Owned))
+	for defID := range inv.Owned {
+		defIDs = append(defIDs, defID)
+	}
+	sort.Strings(defIDs)
+
 	var result []ArtifactInstanceInfo
-	for defID, instances := range inv.OwnedArtifacts {
-		for i, inst := range instances {
-			result = append(result, ArtifactInstanceInfo{
-				DefinitionID:  defID,
-				EquippedOn:    inst.EquippedOn,
-				InstanceIndex: i + 1,
-			})
+	for _, defID := range defIDs {
+		carriers := SquadsCarrying(defID, manager)
+		for i := 0; i < inv.Owned[defID]; i++ {
+			info := ArtifactInstanceInfo{DefinitionID: defID, InstanceIndex: i + 1}
+			if i < len(carriers) {
+				info.EquippedOn = carriers[i]
+			}
+			result = append(result, info)
 		}
 	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].DefinitionID != result[j].DefinitionID {
-			return result[i].DefinitionID < result[j].DefinitionID
-		}
-		return result[i].InstanceIndex < result[j].InstanceIndex
-	})
 	return result
 }
 
-// GetInstanceCount returns the number of instances of a specific artifact.
+// GetInstanceCount returns the number of copies of a specific artifact owned.
 func GetInstanceCount(inv *ArtifactInventoryData, artifactID string) int {
-	return len(inv.OwnedArtifacts[artifactID])
+	return inv.Owned[artifactID]
 }

@@ -1,6 +1,8 @@
 package garrison
 
 import (
+	"slices"
+
 	"game_main/campaign/overworld/core"
 	"game_main/campaign/overworld/ids"
 	"game_main/core/common"
@@ -11,15 +13,29 @@ import (
 	"github.com/bytearena/ecs"
 )
 
-// GetGarrisonAtNode returns garrison data for a node, or nil if not garrisoned.
-func GetGarrisonAtNode(manager *common.EntityManager, nodeID ecs.EntityID) *core.GarrisonData {
-	return common.GetComponentTypeByID[*core.GarrisonData](manager, nodeID, core.GarrisonComponent)
+// Garrison membership has one record: SquadData.GarrisonedAtNodeID on the squad.
+// The node stores nothing, so "who garrisons this node" is a query over squads
+// and cannot name a squad that no longer exists.
+
+// SquadsAtNode returns the squads garrisoned at a node, in ID order.
+func SquadsAtNode(manager *common.EntityManager, nodeID ecs.EntityID) []ecs.EntityID {
+	if nodeID == 0 {
+		return nil
+	}
+	var squadIDs []ecs.EntityID
+	for _, squadID := range squadcore.FindAllSquads(manager) {
+		squadData := common.GetComponentTypeByID[*squadcore.SquadData](manager, squadID, squadcore.SquadComponent)
+		if squadData != nil && squadData.GarrisonedAtNodeID == nodeID {
+			squadIDs = append(squadIDs, squadID)
+		}
+	}
+	slices.Sort(squadIDs)
+	return squadIDs
 }
 
-// IsNodeGarrisoned returns true if the node has a garrison with at least one squad.
+// IsNodeGarrisoned returns true if at least one squad is garrisoned at the node.
 func IsNodeGarrisoned(manager *common.EntityManager, nodeID ecs.EntityID) bool {
-	data := GetGarrisonAtNode(manager, nodeID)
-	return data != nil && len(data.SquadIDs) > 0
+	return len(SquadsAtNode(manager, nodeID)) > 0
 }
 
 // GetAvailableSquadsForGarrison returns player squads that are not garrisoned and not deployed in combat.

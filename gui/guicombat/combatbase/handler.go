@@ -2,10 +2,12 @@ package combatbase
 
 import (
 	"errors"
+	"game_main/gui/framework"
 
 	"game_main/core/coords"
 	"game_main/gui/guicombat/combatanimation"
 	"game_main/tactical/combat/combatdisposal"
+	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/squads/squadcommands"
 
 	"github.com/bytearena/ecs"
@@ -30,11 +32,15 @@ func (cah *CombatActionHandler) SelectSquad(squadID ecs.EntityID) {
 }
 
 func (cah *CombatActionHandler) ToggleInspectMode() {
-	cah.deps.BattleState.InInspectMode = !cah.deps.BattleState.InInspectMode
+	if cah.deps.BattleState.InInputMode(framework.CombatInputInspect) {
+		cah.deps.BattleState.LeaveInputMode(framework.CombatInputInspect)
+	} else {
+		cah.deps.BattleState.EnterInputMode(framework.CombatInputInspect)
+	}
 }
 
 func (cah *CombatActionHandler) ExitInspectMode() {
-	cah.deps.BattleState.InInspectMode = false
+	cah.deps.BattleState.LeaveInputMode(framework.CombatInputInspect)
 }
 
 func (cah *CombatActionHandler) ToggleMoveMode() {
@@ -42,16 +48,16 @@ func (cah *CombatActionHandler) ToggleMoveMode() {
 		return
 	}
 
-	newMoveMode := !cah.deps.BattleState.InMoveMode
+	newMoveMode := !cah.deps.BattleState.InInputMode(framework.CombatInputMove)
 
 	if newMoveMode {
 		validTiles := cah.deps.CombatService.MovementSystem.GetValidMovementTiles(cah.deps.BattleState.SelectedSquadID)
 		if len(validTiles) == 0 {
 			return
 		}
-		cah.deps.BattleState.InMoveMode = true
+		cah.deps.BattleState.EnterInputMode(framework.CombatInputMove)
 	} else {
-		cah.deps.BattleState.InMoveMode = false
+		cah.deps.BattleState.LeaveInputMode(framework.CombatInputMove)
 	}
 }
 
@@ -77,7 +83,7 @@ func (cah *CombatActionHandler) ExecuteAttack() {
 	cah.ClearMoveHistory()
 
 	if cah.deps.ModeManager != nil {
-		if animMode, exists := cah.deps.ModeManager.GetMode("combat_animation"); exists {
+		if animMode, exists := cah.deps.ModeManager.GetMode(framework.ModeCombatAnimation); exists {
 			if caMode, ok := animMode.(*combatanimation.CombatAnimationMode); ok {
 				caMode.SetCombatants(selectedSquad, selectedTarget)
 				caMode.SetOnComplete(func() {
@@ -92,12 +98,10 @@ func (cah *CombatActionHandler) ExecuteAttack() {
 
 func (cah *CombatActionHandler) MoveSquad(squadID ecs.EntityID, newPos coords.LogicalPosition) error {
 	movementSystem := cah.deps.CombatService.MovementSystem
-	combatCache := cah.deps.CombatService.CombatCache
 
 	cmd := squadcommands.NewMoveSquadCommand(
 		cah.deps.Queries.ECSManager,
 		movementSystem,
-		combatCache,
 		squadID,
 		newPos,
 	)
@@ -107,7 +111,7 @@ func (cah *CombatActionHandler) MoveSquad(squadID ecs.EntityID, newPos coords.Lo
 		return errors.New(result.Error)
 	}
 
-	cah.deps.BattleState.InMoveMode = false
+	cah.deps.BattleState.LeaveInputMode(framework.CombatInputMove)
 	return nil
 }
 
@@ -127,7 +131,7 @@ func (cah *CombatActionHandler) isSelectedSquadActed() bool {
 	if selectedSquadID == 0 {
 		return false
 	}
-	actionState := cah.deps.CombatService.CombatCache.FindActionStateBySquadID(selectedSquadID)
+	actionState := combatstate.GetActionState(selectedSquadID, cah.deps.Queries.ECSManager)
 	return actionState != nil && actionState.HasActed
 }
 
@@ -137,7 +141,7 @@ func (cah *CombatActionHandler) ClearMoveHistory() {
 
 func (cah *CombatActionHandler) CycleSquadSelection() {
 	currentFactionID := cah.deps.CombatService.TurnManager.GetCurrentFaction()
-	factionData := cah.deps.Queries.CombatCache.FindFactionDataByID(currentFactionID)
+	factionData := cah.deps.Queries.GetFactionData(currentFactionID)
 	if currentFactionID == 0 || factionData == nil || !factionData.IsPlayerControlled {
 		return
 	}

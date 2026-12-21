@@ -1,5 +1,13 @@
 # Encounter System
 
+> **Updated 2026-12-13 (overworld combat results).** Text below that names any of the following is out of date:
+>
+> - **Casualties.** `combatlifecycle.CountDeadUnits` is deleted (dead units are disposed during combat, so it always returned 0). `OverworldCombatResolver.EnemyUnitsAtStart` is recorded when combat is prepared and the resolver subtracts the enemies still alive. A win now weakens or destroys the threat.
+> - **Garrisons.** `core.GarrisonData`, `GarrisonComponent` and `garrison.GetGarrisonAtNode` are deleted. `SquadData.GarrisonedAtNodeID` on the squad is the only record (NPC garrison squads included); `garrison.SquadsAtNode(manager, nodeID)` is the query. `garrison.ReleaseGarrison` frees owned squads and disposes NPC squads when a node changes owner or is destroyed. Auto-deploy skips garrisoned squads.
+> - **Threat intensity.** `threat.SetThreatIntensity` is the one writer: it clamps to 0..max and sets the influence radius.
+> - **Victory.** `tick.AdvanceTick(manager)` checks `victory.CheckVictoryCondition` every tick and sets `TickStateData.IsGameOver`; `TickResult.GameOver` and `GameOverReason` report it. Conditions: defeat by the two thresholds in `overworldconfig.json`; victory when every threat is eliminated after one has existed. The survival and faction-defeat conditions, `VictoryTimeLimit`, `VictoryFactionDefeat`, `TicksToSurvive` and `TargetFactionType` are deleted.
+> - **Fortification.** `factionAI.fortificationStrengthGain` in `overworldconfig.json` is the base strength a faction gains per Fortify action, scaled by difficulty.
+
 **Last Updated:** 2026-02-17
 
 Technical reference for TinkerRogue's encounter generation, combat lifecycle, and reward systems.

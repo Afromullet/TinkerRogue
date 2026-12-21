@@ -5,11 +5,11 @@ import (
 
 	"game_main/campaign/overworld/core"
 	"game_main/core/common"
+	"game_main/core/config"
 	"game_main/core/coords"
 	"game_main/gui/builders"
 	"game_main/gui/framework"
 	"game_main/gui/specs"
-	"game_main/templates"
 	"game_main/world/worldgen"
 	"game_main/world/worldmapcore"
 
@@ -57,8 +57,8 @@ func regenerateMap(em *ExplorationMode, generatorName string) {
 
 	// 2. Rebuild walkable grid
 	core.InitWalkableGridFromPositions(
-		templates.GameConfig.Display.MapWidth,
-		templates.GameConfig.Display.MapHeight,
+		config.Display.MapWidth,
+		config.Display.MapHeight,
 		em.Context.GameMap.ValidPositions(),
 	)
 
@@ -102,9 +102,7 @@ func init() {
 				}},
 				{Text: "Start Raid", OnClick: func() {
 					em.subMenus.CloseAll()
-					if raidMode, exists := em.ModeManager.GetMode("raid"); exists {
-						em.ModeManager.RequestTransition(raidMode, "Debug: Start Raid")
-					}
+					em.ModeManager.RequestModeTransition(framework.ModeRaid, "Debug: Start Raid")
 				}},
 			})
 			return nil
@@ -119,7 +117,7 @@ func init() {
 			// Detect whether squad_editor is in the current (tactical) mode manager.
 			// When it is (roguelike mode), only show "Squad" and route within tactical context.
 			// When it isn't (overworld mode), show both buttons as today.
-			_, hasSquadInTactical := em.ModeManager.GetMode("squad_editor")
+			_, hasSquadInTactical := em.ModeManager.GetMode(framework.ModeSquadEditor)
 
 			buttons := []builders.ButtonSpec{}
 
@@ -128,7 +126,7 @@ func init() {
 				buttons = append(buttons, builders.ButtonSpec{
 					Text: "Overworld (O)", OnClick: func() {
 						if em.Context.ModeCoordinator != nil {
-							if err := em.Context.ModeCoordinator.ReturnToOverworld("overworld"); err != nil {
+							if err := em.Context.ModeCoordinator.ReturnToOverworld(framework.ModeOverworld); err != nil {
 								fmt.Printf("ERROR: Failed to switch to overworld: %v\n", err)
 							}
 						}
@@ -139,10 +137,14 @@ func init() {
 			// Squad button: route based on whether squad_editor is a local tactical mode
 			buttons = append(buttons, builders.ButtonSpec{
 				Text: "Squad", OnClick: func() {
-					if targetMode, exists := em.ModeManager.GetMode("squad_editor"); exists {
-						em.ModeManager.RequestTransition(targetMode, "Squad button pressed")
+					// Both branches are normal: the squad editor lives in whichever
+					// context the game mode registered it in.
+					if hasSquadInTactical {
+						em.ModeManager.RequestModeTransition(framework.ModeSquadEditor, "Squad button pressed")
 					} else if em.Context.ModeCoordinator != nil {
-						em.Context.ModeCoordinator.ReturnToOverworld("squad_editor")
+						if err := em.Context.ModeCoordinator.ReturnToOverworld(framework.ModeSquadEditor); err != nil {
+							fmt.Printf("ERROR: failed to open the squad editor: %v\n", err)
+						}
 					}
 				},
 			})

@@ -22,7 +22,7 @@ type ScoredAction struct {
 
 // SquadAction interface for executable actions
 type SquadAction interface {
-	Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem, cache *combatstate.CombatQueryCache) bool
+	Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem) bool
 }
 
 // MoveAction represents a movement decision
@@ -31,11 +31,10 @@ type MoveAction struct {
 	target  coords.LogicalPosition
 }
 
-func (ma *MoveAction) Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem, cache *combatstate.CombatQueryCache) bool {
+func (ma *MoveAction) Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem) bool {
 	cmd := squadcommands.NewMoveSquadCommand(
 		manager,
 		movementSystem,
-		cache,
 		ma.squadID,
 		ma.target,
 	)
@@ -51,7 +50,7 @@ type AttackAction struct {
 	aiController *AIController // Records the attack for the turn report
 }
 
-func (aa *AttackAction) Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem, cache *combatstate.CombatQueryCache) bool {
+func (aa *AttackAction) Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem) bool {
 	// Execute the attack
 	result := combatActSystem.ExecuteAttackAction(aa.attackerID, aa.targetID)
 
@@ -85,18 +84,14 @@ type WaitAction struct {
 	squadID ecs.EntityID
 }
 
-func (wa *WaitAction) Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem, cache *combatstate.CombatQueryCache) bool {
-	// CRITICAL: Mark the squad's turn as complete to prevent infinite loops
-	// Use cached query for better performance
-	actionState := cache.FindActionStateBySquadID(wa.squadID)
-	if actionState != nil {
-		// Mark both actions as used so squad finishes turn
-		actionState.HasMoved = true
-		actionState.HasActed = true
-		return true
+func (wa *WaitAction) Execute(manager *common.EntityManager, movementSystem *combatcore.CombatMovementSystem, combatActSystem *combatcore.CombatActionSystem) bool {
+	// CRITICAL: end the squad's turn (action used, no movement left) so the AI
+	// loop stops asking it for more.
+	if combatstate.GetActionState(wa.squadID, manager) == nil {
+		return false // Action state not found
 	}
-
-	return false // Action state not found
+	combatstate.EndSquadTurn(wa.squadID, manager)
+	return true
 }
 
 // ActionEvaluator generates and scores possible actions
@@ -113,8 +108,8 @@ func NewActionEvaluator(ctx ActionContext) *ActionEvaluator {
 func (ae *ActionEvaluator) EvaluateAllActions() []ScoredAction {
 	var actions []ScoredAction
 
-	// Generate movement actions if haven't moved
-	if !ae.ctx.ActionState.HasMoved {
+	// Generate movement actions if the squad hasn't moved and can
+	if !combatstate.HasMoved(ae.ctx.ActionState) && combatstate.MovementRemaining(ae.ctx.ActionState) > 0 {
 		actions = append(actions, ae.evaluateMovement()...)
 	}
 
@@ -161,7 +156,7 @@ func (ae *ActionEvaluator) evaluateMovement() []ScoredAction {
 func (ae *ActionEvaluator) getValidMovementTiles() []coords.LogicalPosition {
 	// Use remaining movement, not base speed (fixes bug where AI ignored partial movement/artifacts)
 	// Zone of Control: cap movement to 1 if adjacent to an enemy squad
-	moveRange := combatstate.GetEffectiveMovementRange(ae.ctx.SquadID, ae.ctx.ActionState.MovementRemaining, ae.ctx.Manager)
+	moveRange := combatstate.GetEffectiveMovementRange(ae.ctx.SquadID, combatstate.MovementRemaining(ae.ctx.ActionState), ae.ctx.Manager)
 
 	grid := common.GridMovement{
 		CanEnter: func(p coords.LogicalPosition) bool {

@@ -1,11 +1,9 @@
 package templates
 
 import (
-	"encoding/json"
 	"fmt"
 	"game_main/core/config"
 	"log"
-	"os"
 )
 
 // AssetPath delegates to config.AssetPath for working-directory-independent asset resolution.
@@ -30,8 +28,9 @@ type EncounterDataWithNew struct {
 // when the file is missing rather than failing.
 
 var monsterDataLoader = Loader[MonstersData]{
-	Name: "monsters",
-	Path: MonsterDataPath,
+	Name:     "monsters",
+	Path:     MonsterDataPath,
+	Validate: validateMonsters,
 }
 
 var nodeDefinitionsLoader = Loader[NodeDefinitionsData]{
@@ -88,7 +87,7 @@ func ReadMonsterData() error {
 	if err != nil {
 		return err
 	}
-	MonsterTemplates = append(MonsterTemplates, data.Monsters...)
+	MonsterTemplates = data.Monsters
 	log.Printf("[templates] monsters loaded: %d entries", len(data.Monsters))
 	return nil
 }
@@ -121,6 +120,23 @@ func ReadEncounterData() error {
 			return fmt.Errorf("templates: encounters: invalid difficulty level sequence: expected %d, got %d",
 				expectedLevel, diff.Level)
 		}
+	}
+
+	// Each level must be usable, and the default level must exist
+	hasDefault := false
+	for _, diff := range encounterData.DifficultyLevels {
+		if diff.Level == DefaultEncounterLevel {
+			hasDefault = true
+		}
+		if diff.PowerMultiplier <= 0 || diff.SquadCount < 1 || diff.MinUnitsPerSquad < 1 ||
+			diff.MaxUnitsPerSquad < diff.MinUnitsPerSquad || diff.MinTargetPower < 0 || diff.MaxTargetPower < diff.MinTargetPower {
+			return fmt.Errorf("templates: encounters: difficulty level %d (%s) has an invalid value: "+
+				"powerMultiplier and squadCount must be positive, units per squad at least 1 with max >= min, target power max >= min >= 0",
+				diff.Level, diff.Name)
+		}
+	}
+	if !hasDefault {
+		return fmt.Errorf("templates: encounters: difficulty level %d is required (it is the default level)", DefaultEncounterLevel)
 	}
 
 	// Build valid squad types map
@@ -188,32 +204,6 @@ func ReadInfluenceConfig() error {
 	}
 	InfluenceConfigTemplate = cfg
 	log.Printf("[templates] influence loaded")
-	return nil
-}
-
-// ReadMapGenConfig loads map generation configuration from JSON.
-// This file is optional: if missing, MapGenConfigTemplate stays nil and
-// generators fall back to their code defaults. Inlined (not Loader-backed)
-// because the nil-pointer sentinel needs to distinguish "file missing" from
-// "file present but empty" — Loader[T]'s Optional path can't express that.
-func ReadMapGenConfig() error {
-	data, err := os.ReadFile(AssetPath(MapGenConfigPath))
-	if err != nil {
-		if os.IsNotExist(err) {
-			log.Printf("[templates] mapgen: file not found at %s, using code defaults", MapGenConfigPath)
-			return nil
-		}
-		return fmt.Errorf("templates: read mapgen (%s): %w", MapGenConfigPath, err)
-	}
-	var cfg JSONMapGenConfig
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return fmt.Errorf("templates: parse mapgen (%s): %w", MapGenConfigPath, err)
-	}
-	if err := validateMapGenConfig(&cfg); err != nil {
-		return fmt.Errorf("templates: validate mapgen: %w", err)
-	}
-	MapGenConfigTemplate = &cfg
-	log.Printf("[templates] mapgen loaded")
 	return nil
 }
 

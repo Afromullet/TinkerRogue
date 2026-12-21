@@ -3,6 +3,7 @@ package guisquads
 import (
 	"fmt"
 	"game_main/gui/builders"
+	"game_main/gui/framework"
 	"game_main/gui/guiunitview"
 	"game_main/tactical/combat/combattypes"
 	rstr "game_main/tactical/squads/roster"
@@ -69,7 +70,7 @@ func (sem *SquadEditorMode) onNewSquad() {
 		},
 	})
 
-	sem.GetEbitenUI().AddWindow(dialog)
+	sem.OpenDialog(dialog)
 }
 
 // tryAddSelectedRosterUnitToCell executes an AddUnitCommand using the currently
@@ -189,7 +190,7 @@ func (sem *SquadEditorMode) removeUnitByID(unitID ecs.EntityID, unitName string)
 		},
 	})
 
-	sem.GetEbitenUI().AddWindow(dialog)
+	sem.OpenDialog(dialog)
 }
 
 // onMakeLeader changes the squad leader to the selected unit
@@ -232,7 +233,7 @@ func (sem *SquadEditorMode) onMakeLeader() {
 		},
 	})
 
-	sem.GetEbitenUI().AddWindow(dialog)
+	sem.OpenDialog(dialog)
 }
 
 // onViewUnit transitions to the unit view mode for the selected unit (via unit list selection)
@@ -247,7 +248,7 @@ func (sem *SquadEditorMode) onViewUnit() {
 // viewUnitByID transitions to the unit view mode for the specified unit.
 // This is the shared logic used by both the "View Unit" button and shift+click on grid.
 func (sem *SquadEditorMode) viewUnitByID(unitID ecs.EntityID) {
-	mode, exists := sem.ModeManager.GetMode("unit_view")
+	mode, exists := sem.ModeManager.GetMode(framework.ModeUnitView)
 	if !exists {
 		sem.SetStatus("Unit view mode not available")
 		return
@@ -294,7 +295,7 @@ func (sem *SquadEditorMode) onRenameSquad() {
 		},
 	})
 
-	sem.GetEbitenUI().AddWindow(dialog)
+	sem.OpenDialog(dialog)
 }
 
 // backfillRosterWithSquadUnits makes sure every unit in the active commander's

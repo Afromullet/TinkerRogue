@@ -1,7 +1,10 @@
 package core
 
 import (
+	"errors"
+	"fmt"
 	"image/color"
+	"sort"
 
 	"game_main/campaign/overworld/ids"
 	"game_main/templates"
@@ -270,14 +273,16 @@ func (r *NodeRegistry) GetEncounterTypeID(threatType ThreatType) ids.EncounterTy
 	return enc.EncounterTypeID
 }
 
-// ValidateNodeRegistry checks that the node registry is internally consistent.
-// Warns if threat nodes lack a matching encounter, or if encounters reference
-// unknown factions. Should be called after the registry is initialized.
-func ValidateNodeRegistry() {
+// ValidateNodeRegistry checks the node and encounter data against each other:
+// there is a default node, every threat node has a faction with at least one
+// encounter, and every encounter's faction has a node. Returns nil when the
+// data is consistent. Run at boot by setup/gamedata.LoadGameData.
+func ValidateNodeRegistry() error {
 	registry := GetNodeRegistry()
+	var errs []error
 
 	if registry.defaultNode == nil {
-		Warnf("NodeRegistry: no default node definition loaded")
+		errs = append(errs, errors.New("no default node definition loaded"))
 	}
 
 	// Check that every threat node has at least one encounter via its faction
@@ -286,12 +291,11 @@ func ValidateNodeRegistry() {
 			continue
 		}
 		if node.FactionID == "" {
-			Warnf("NodeRegistry: threat node %q has no FactionID", id)
+			errs = append(errs, fmt.Errorf("threat node %q has no FactionID", id))
 			continue
 		}
-		encounters := registry.GetEncountersByFaction(node.FactionID)
-		if len(encounters) == 0 {
-			Warnf("NodeRegistry: threat node %q (faction %q) has no matching encounters", id, node.FactionID)
+		if len(registry.GetEncountersByFaction(node.FactionID)) == 0 {
+			errs = append(errs, fmt.Errorf("threat node %q (faction %q) has no matching encounters", id, node.FactionID))
 		}
 	}
 
@@ -308,10 +312,11 @@ func ValidateNodeRegistry() {
 			}
 		}
 		if !foundNode {
-			Warnf("NodeRegistry: encounter %q references faction %q with no matching node", id, enc.FactionID)
+			errs = append(errs, fmt.Errorf("encounter %q references faction %q with no matching node", id, enc.FactionID))
 		}
 	}
 
-	Debugf("NodeRegistry validated: %d nodes, %d encounters",
-		len(registry.nodesByID), len(registry.encountersByID))
+	// Map iteration order is random; sort so the report is stable
+	sort.Slice(errs, func(i, j int) bool { return errs[i].Error() < errs[j].Error() })
+	return errors.Join(errs...)
 }

@@ -20,7 +20,7 @@ type ArtifactPanelDeps struct {
 // ArtifactPanelController manages artifact selection panel state and
 // interactions. Common widget refs and selection plumbing live on the
 // embedded SelectionPanelCore; artifact-specific behavior
-// (charge-availability detail formatting, InArtifactMode mode flag) lives
+// (charge-availability detail formatting, the artifact input mode) lives
 // here.
 type ArtifactPanelController struct {
 	widgets.SelectionPanelCore
@@ -109,7 +109,7 @@ func (ap *ArtifactPanelController) Show() {
 		return
 	}
 
-	ap.deps.BattleState.InArtifactMode = true
+	ap.deps.BattleState.EnterInputMode(framework.CombatInputArtifact)
 	ap.Refresh()
 	ap.ShowSubmenu()
 }

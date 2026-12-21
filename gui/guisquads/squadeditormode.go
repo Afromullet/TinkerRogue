@@ -81,7 +81,7 @@ type GridCell struct {
 func NewSquadEditorMode(modeManager *framework.UIModeManager) *SquadEditorMode {
 	mode := &SquadEditorMode{}
 	mode.squadNav = NewSquadSelector(nil, nil, nil)
-	mode.SetModeName("squad_editor")
+	mode.SetModeName(framework.ModeSquadEditor)
 	mode.ModeManager = modeManager
 	mode.SetSelf(mode) // Required for panel registry building
 	return mode
@@ -96,14 +96,13 @@ func (sem *SquadEditorMode) Initialize(ctx *framework.UIContext) error {
 	// Determine return mode based on context:
 	// In overworld context, ESC returns to overworld mode
 	// In tactical context, ESC is handled by the close button (context switch)
-	returnMode := ""
-	if _, exists := sem.ModeManager.GetMode("overworld"); exists {
-		returnMode = "overworld"
+	returnMode := framework.ModeName("")
+	if _, exists := sem.ModeManager.GetMode(framework.ModeOverworld); exists {
+		returnMode = framework.ModeOverworld
 	}
 
 	// Build base UI using ModeBuilder (minimal config - panels handled by registry)
 	err := framework.NewModeBuilder(&sem.BaseMode, framework.ModeConfig{
-		ModeName:    "squad_editor",
 		ReturnMode:  returnMode,
 		StatusLabel: true,
 	}).Build(ctx)
@@ -202,17 +201,13 @@ func (sem *SquadEditorMode) buildNavigationActions() *widget.Container {
 
 	return builders.CreateRightActionBar(sem.Layout, []builders.ButtonSpec{
 		{Text: "Buy Units (P)", OnClick: func() {
-			if mode, exists := sem.ModeManager.GetMode("unit_purchase"); exists {
-				sem.ModeManager.RequestTransition(mode, "Buy Units clicked")
-			}
+			sem.ModeManager.RequestModeTransition(framework.ModeUnitPurchase, "Buy Units clicked")
 		}},
 		{Text: "Artifacts", OnClick: func() {
-			if mode, exists := sem.ModeManager.GetMode("artifact_manager"); exists {
-				sem.ModeManager.RequestTransition(mode, "Artifacts clicked")
-			}
+			sem.ModeManager.RequestModeTransition(framework.ModeArtifactManager, "Artifacts clicked")
 		}},
 		{Text: "Progression", OnClick: func() {
-			mode, exists := sem.ModeManager.GetMode("progression_manager")
+			mode, exists := sem.ModeManager.GetMode(framework.ModeProgression)
 			if !exists {
 				return
 			}
@@ -233,7 +228,7 @@ func (sem *SquadEditorMode) buildNavigationActions() *widget.Container {
 				return
 			}
 			if sem.Context.ModeCoordinator != nil {
-				if err := sem.Context.ModeCoordinator.EnterTactical("exploration"); err != nil {
+				if err := sem.Context.ModeCoordinator.EnterTactical(framework.ModeExploration); err != nil {
 					fmt.Printf("ERROR: Failed to enter tactical context: %v\n", err)
 				}
 			}
@@ -351,7 +346,7 @@ func (sem *SquadEditorMode) HandleInput(inputState *framework.InputState) bool {
 
 	// P key opens unit purchase mode
 	if inputState.ActionActive(framework.ActionUnitPurchase) {
-		if mode, exists := sem.ModeManager.GetMode("unit_purchase"); exists {
+		if mode, exists := sem.ModeManager.GetMode(framework.ModeUnitPurchase); exists {
 			sem.ModeManager.RequestTransition(mode, "P key pressed")
 			return true
 		}

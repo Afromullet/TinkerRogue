@@ -35,8 +35,8 @@ type UnitPurchaseMode struct {
 
 func NewUnitPurchaseMode(modeManager *framework.UIModeManager) *UnitPurchaseMode {
 	mode := &UnitPurchaseMode{}
-	mode.SetModeName("unit_purchase")
-	mode.SetReturnMode("squad_editor") // ESC returns to squad management
+	mode.SetModeName(framework.ModeUnitPurchase)
+	mode.SetReturnMode(framework.ModeSquadEditor) // ESC returns to squad management
 	mode.ModeManager = modeManager
 	mode.SetSelf(mode) // Required for panel registry building
 	return mode
@@ -52,10 +52,7 @@ func (upm *UnitPurchaseMode) Initialize(ctx *framework.UIContext) error {
 	upm.purchaseService = squadservices.NewUnitPurchaseService(ctx.ECSManager)
 
 	// Build base UI using ModeBuilder (minimal config - panels handled by registry)
-	err := framework.NewModeBuilder(&upm.BaseMode, framework.ModeConfig{
-		ModeName:   "unit_purchase",
-		ReturnMode: "squad_editor",
-	}).Build(ctx)
+	err := framework.NewModeBuilder(&upm.BaseMode, framework.ModeConfig{}).Build(ctx)
 
 	if err != nil {
 		return err

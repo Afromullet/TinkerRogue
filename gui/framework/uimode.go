@@ -39,8 +39,8 @@ type UIMode interface {
 	// GetEbitenUI returns the root ebitenui.UI for this mode
 	GetEbitenUI() *ebitenui.UI
 
-	// GetModeName returns identifier for this mode (for debugging/logging)
-	GetModeName() string
+	// GetModeName returns the identifier this mode is registered under
+	GetModeName() ModeName
 }
 
 // UIContext provides shared game state to all UI modes
@@ -86,6 +86,12 @@ type InputState struct {
 
 	// Per-button just-pressed tracking (more precise than MouseJustPressed which ORs all buttons)
 	mouseJustPressedButtons map[ebiten.MouseButton]bool
+
+	// Where the input is going this frame; ActionMap.ResolveInto gates actions on
+	// these. Set by UIModeManager.
+	DialogOpen      bool // The mode has a modal dialog open
+	TextEntryActive bool // A text field has keyboard focus
+	PointerOverUI   bool // The pointer is over a UI widget (as of the last drawn frame)
 
 	// Semantic actions resolved from the current mode's ActionMap
 	ActionsActive map[InputAction]bool

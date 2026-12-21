@@ -31,9 +31,6 @@ const (
 	LeadershipAttributeBase = 20   // Base leadership for squad leaders
 )
 
-// DefaultPowerProfile selects the default weighted power config.
-const DefaultPowerProfile = "Balanced"
-
 // enemySquadSpec describes a single enemy squad to create. Used internally to
 // stage results before flattening into parallel id/position slices.
 type enemySquadSpec struct {

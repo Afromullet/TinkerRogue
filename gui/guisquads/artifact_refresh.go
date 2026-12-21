@@ -70,7 +70,7 @@ func (am *ArtifactMode) refreshInventory() {
 	current, max := artifacts.GetArtifactCount(inv)
 	am.inventoryTitle.Label = fmt.Sprintf("Artifacts (%d/%d)", current, max)
 
-	allInstances := artifacts.GetAllInstances(inv)
+	allInstances := artifacts.GetAllInstances(inv, am.Queries.ECSManager)
 
 	// Build display entries; track artifact IDs for selection
 	entries := make([]string, 0, len(allInstances))
@@ -209,7 +209,7 @@ func (am *ArtifactMode) refreshInventoryDetail(artifactID string) {
 		totalCopies := artifacts.GetInstanceCount(inv, artifactID)
 		availableCount := 0
 		var equippedSquads []string
-		for _, info := range artifacts.GetAllInstances(inv) {
+		for _, info := range artifacts.GetAllInstances(inv, am.Queries.ECSManager) {
 			if info.DefinitionID != artifactID {
 				continue
 			}
@@ -364,10 +364,9 @@ func (am *ArtifactMode) onEquipmentAction() {
 	}
 
 	squadID := am.squadSelector.CurrentID()
-	playerID := am.Context.PlayerData.PlayerEntityID
 	manager := am.Queries.ECSManager
 
-	err := artifacts.UnequipArtifact(playerID, squadID, am.selectedEquippedArtifact, manager)
+	err := artifacts.UnequipArtifact(squadID, am.selectedEquippedArtifact, manager)
 	if err != nil {
 		am.SetStatus(fmt.Sprintf("Unequip failed: %v", err))
 		return

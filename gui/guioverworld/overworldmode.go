@@ -6,6 +6,7 @@ import (
 	"game_main/campaign/overworld/core"
 	"game_main/campaign/overworld/threat"
 	"game_main/campaign/overworld/tick"
+	"game_main/campaign/overworld/victory"
 	"game_main/core/common"
 	"game_main/gui/framework"
 	"game_main/mind/combatlifecycle"
@@ -55,7 +56,7 @@ func NewOverworldMode(modeManager *framework.UIModeManager, startCombat func(sta
 	om := &OverworldMode{
 		startCombat: startCombat,
 	}
-	om.SetModeName("overworld")
+	om.SetModeName(framework.ModeOverworld)
 	om.SetReturnMode("") // No simple return mode - uses context switching
 	om.ModeManager = modeManager
 	om.SetSelf(om) // Required for panel registry building
@@ -72,10 +73,7 @@ func (om *OverworldMode) Initialize(ctx *framework.UIContext) error {
 	om.state = ctx.ModeCoordinator.GetOverworldState()
 
 	// Build base UI using ModeBuilder
-	err := framework.NewModeBuilder(&om.BaseMode, framework.ModeConfig{
-		ModeName:   "overworld",
-		ReturnMode: "", // Uses context switching instead of simple mode transition
-	}).Build(ctx)
+	err := framework.NewModeBuilder(&om.BaseMode, framework.ModeConfig{}).Build(ctx)
 
 	if err != nil {
 		return err
@@ -127,7 +125,7 @@ func (om *OverworldMode) Initialize(ctx *framework.UIContext) error {
 		RefreshPanels:     om.refreshAllPanels,
 	}
 	om.actionHandler = NewOverworldActionHandler(deps)
-	om.inputHandler = NewOverworldInputHandler(om.actionHandler, deps, om.GetEbitenUI())
+	om.inputHandler = NewOverworldInputHandler(om.actionHandler, deps, om.OpenDialog)
 
 	// Ensure tick state exists
 	tickState := core.GetTickState(ctx.ECSManager)
@@ -258,6 +256,9 @@ func (om *OverworldMode) refreshTickStatus() {
 	statusText := "Ready"
 	if tickState.IsGameOver {
 		statusText = "Game Over"
+		if victoryState := victory.GetVictoryState(om.Context.ECSManager); victoryState != nil && victoryState.Reason != "" {
+			statusText = victoryState.Reason
+		}
 	}
 
 	turnState := commander.GetOverworldTurnState(om.Context.ECSManager)

@@ -1,6 +1,7 @@
 package raid
 
 import (
+	"os"
 	"testing"
 
 	"game_main/core/common"
@@ -8,9 +9,26 @@ import (
 	"game_main/mind/encounter"
 	"game_main/tactical/squads/squadcore"
 	testfx "game_main/testing"
+	"game_main/world/garrisongen"
 
 	"github.com/bytearena/ecs"
 )
+
+// TestMain loads the real raid data: the package reads its tuning values straight
+// from RaidConfig, with no code defaults behind them.
+func TestMain(m *testing.M) {
+	testfx.UseRealAssets()
+	if err := LoadArchetypeData(); err != nil {
+		panic(err)
+	}
+	if err := LoadRaidConfig(); err != nil {
+		panic(err)
+	}
+	if err := garrisongen.LoadConfig(); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
 
 // newTestSquad creates a squad entity plus unitCount member units, all positioned
 // at pos and registered with the spatial grid. It mirrors the shape of what

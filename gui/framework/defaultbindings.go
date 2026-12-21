@@ -17,6 +17,8 @@ func DefaultCombatBindings() *ActionMap {
 		Bind(ebiten.KeyI, ActionInspectMode).
 		Bind(ebiten.KeyTab, ActionCycleSquad).
 		Bind(ebiten.KeySpace, ActionEndTurn).
+		Bind(ebiten.KeyQ, ActionAoERotateLeft).
+		Bind(ebiten.KeyE, ActionAoERotateRight).
 		Bind(ebiten.KeyH, ActionThreatToggle).
 		BindMod(ebiten.KeyH, ModShift, ActionThreatCycleFact).
 		BindMod(ebiten.KeyH, ModCtrl, ActionHealthBarToggle).
@@ -25,8 +27,8 @@ func DefaultCombatBindings() *ActionMap {
 		BindMod(ebiten.KeyZ, ModCtrl, ActionUndoMove).
 		BindMod(ebiten.KeyK, ModCtrl, ActionDebugKillAll).
 		Bind(ebiten.KeyEscape, ActionCancel).
-		BindMouse(ebiten.MouseButtonLeft, ActionMouseClick).
-		BindMouse(ebiten.MouseButtonRight, ActionRightClick)
+		BindMapMouse(ebiten.MouseButtonLeft, ActionMouseClick).
+		BindMapMouse(ebiten.MouseButtonRight, ActionRightClick)
 }
 
 // DefaultOverworldBindings returns all overworld mode key bindings.
@@ -43,7 +45,7 @@ func DefaultOverworldBindings() *ActionMap {
 		Bind(ebiten.KeyR, ActionRecruitCommander).
 		Bind(ebiten.KeyS, ActionSquadManagement).
 		Bind(ebiten.KeyE, ActionEngageThreat).
-		BindMouse(ebiten.MouseButtonLeft, ActionMouseClick)
+		BindMapMouse(ebiten.MouseButtonLeft, ActionMouseClick)
 }
 
 // DefaultSquadEditorBindings returns squad editor mode key bindings.
@@ -89,7 +91,7 @@ func DefaultNodePlacementBindings() *ActionMap {
 		Bind(ebiten.Key2, ActionSelectNodeType2).
 		Bind(ebiten.Key3, ActionSelectNodeType3).
 		Bind(ebiten.Key4, ActionSelectNodeType4).
-		BindMouse(ebiten.MouseButtonLeft, ActionMouseClick)
+		BindMapMouse(ebiten.MouseButtonLeft, ActionMouseClick)
 }
 
 // DefaultRaidFloorMapBindings returns raid floor map key bindings.

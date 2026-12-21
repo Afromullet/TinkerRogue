@@ -67,22 +67,24 @@ func CreateNode(manager *common.EntityManager, params CreateNodeParams) (ecs.Ent
 	return entity.GetID(), nil
 }
 
-// CreatePlayerNode creates a new player-owned node at the given position.
-// Delegates to CreateNode with player-specific defaults, then logs the event.
-// If playerEntityID is non-zero, deducts the node's resource cost from the player's stockpile.
-func CreatePlayerNode(manager *common.EntityManager, pos coords.LogicalPosition, nodeTypeID ids.NodeTypeID, currentTick int64, playerEntityID ecs.EntityID) (ecs.EntityID, error) {
-	// Deduct resource cost if player entity is provided
-	if playerEntityID != 0 {
-		nodeDef := core.GetNodeRegistry().GetNodeByID(nodeTypeID)
-		if nodeDef == nil {
-			return 0, fmt.Errorf("unknown node type ID: %q", nodeTypeID)
-		}
-		stockpile := common.GetResourceStockpile(playerEntityID, manager)
-		if stockpile != nil {
-			if err := core.SpendResources(stockpile, nodeDef.Cost); err != nil {
-				return 0, fmt.Errorf("cannot place node: %w", err)
-			}
-		}
+// CreatePlayerNode places a new player-owned node. It is the entry point for
+// player placement and enforces the placement rules itself (walkable, unoccupied
+// tile; node limit; range from commanderPos or an existing player node; a known
+// node type the player can afford), then spends the cost and creates the node.
+// The placement screen's own validation is for feedback only.
+//
+// commanderPos is the selected commander's position, used for the range rule
+// (nil if there is none; placement must then be in range of an existing node).
+func CreatePlayerNode(manager *common.EntityManager, pos coords.LogicalPosition, nodeTypeID ids.NodeTypeID, currentTick int64, playerEntityID ecs.EntityID, commanderPos *coords.LogicalPosition) (ecs.EntityID, error) {
+	if check := ValidatePlayerPlacementWithCost(manager, pos, commanderPos, playerEntityID, nodeTypeID); !check.Valid {
+		return 0, fmt.Errorf("cannot place node: %s", check.Reason)
+	}
+
+	// Validation guarantees the definition and the stockpile exist and the cost is affordable.
+	nodeDef := core.GetNodeRegistry().GetNodeByID(nodeTypeID)
+	stockpile := common.GetResourceStockpile(playerEntityID, manager)
+	if err := core.SpendResources(stockpile, nodeDef.Cost); err != nil {
+		return 0, fmt.Errorf("cannot place node: %w", err)
 	}
 
 	entityID, err := CreateNode(manager, CreateNodeParams{

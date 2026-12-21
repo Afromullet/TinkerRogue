@@ -25,8 +25,8 @@ func ApplyEffect(entityID ecs.EntityID, effect ActiveEffect, manager *common.Ent
 		return
 	}
 
-	// Apply the stat modifier immediately
-	applyModifierToStat(attr, effect.Stat, effect.Modifier)
+	// Apply the stat modifier immediately and remember what it actually changed
+	effect.Applied = applyModifierToStat(attr, effect.Stat, effect.Modifier)
 
 	// Get or create the effects component
 	var effectsData *ActiveEffectsData
@@ -123,7 +123,7 @@ func TickEffects(entityID ecs.EntityID, manager *common.EntityManager) {
 		e.RemainingTurns--
 		if e.RemainingTurns <= 0 {
 			// Effect expired — reverse the modifier
-			reverseModifierFromStat(attr, e.Stat, e.Modifier)
+			reverseAppliedFromStat(attr, e.Stat, e.Applied)
 			log.Printf("[EFFECT] expired %s on entity %d", e.Name, entityID)
 		} else {
 			kept = append(kept, *e)
@@ -162,34 +162,69 @@ func RemoveAllEffects(entityID ecs.EntityID, manager *common.EntityManager) {
 	}
 
 	for _, e := range effectsData.Effects {
-		reverseModifierFromStat(attr, e.Stat, e.Modifier)
+		reverseAppliedFromStat(attr, e.Stat, e.Applied)
 	}
 	effectsData.Effects = nil
 }
 
-// applyModifierToStat adds a modifier to the corresponding Attributes field.
-func applyModifierToStat(attr *common.Attributes, stat StatType, modifier int) {
-	switch stat {
-	case StatStrength:
-		attr.Strength = max(0, attr.Strength+modifier)
-	case StatDexterity:
-		attr.Dexterity = max(0, attr.Dexterity+modifier)
-	case StatMagic:
-		attr.Magic = max(0, attr.Magic+modifier)
-	case StatLeadership:
-		attr.Leadership = max(0, attr.Leadership+modifier)
-	case StatArmor:
-		attr.Armor = max(0, attr.Armor+modifier)
-	case StatWeapon:
-		attr.Weapon = max(0, attr.Weapon+modifier)
-	case StatMovementSpeed:
-		attr.MovementSpeed = max(0, attr.MovementSpeed+modifier)
-	case StatAttackRange:
-		attr.AttackRange = max(0, attr.AttackRange+modifier)
+// RemoveAllEffectsInWorld removes every active effect from every entity that has
+// any, restoring the stats they changed. Effects exist only during combat, so
+// combat teardown calls this: no unit can leave a battle with a modified stat,
+// whatever faction it was in and however it left. Returns the number of entities
+// cleaned.
+func RemoveAllEffectsInWorld(manager *common.EntityManager) int {
+	cleaned := 0
+	for _, result := range manager.World.Query(activeEffectsTag) {
+		data := common.GetComponentType[*ActiveEffectsData](result.Entity, ActiveEffectsComponent)
+		if data == nil || len(data.Effects) == 0 {
+			continue
+		}
+		RemoveAllEffects(result.Entity.GetID(), manager)
+		cleaned++
 	}
+	return cleaned
 }
 
-// reverseModifierFromStat subtracts a modifier from the corresponding Attributes field.
-func reverseModifierFromStat(attr *common.Attributes, stat StatType, modifier int) {
-	applyModifierToStat(attr, stat, -modifier)
+// statField returns a pointer to the Attributes field for a stat, or nil.
+func statField(attr *common.Attributes, stat StatType) *int {
+	switch stat {
+	case StatStrength:
+		return &attr.Strength
+	case StatDexterity:
+		return &attr.Dexterity
+	case StatMagic:
+		return &attr.Magic
+	case StatLeadership:
+		return &attr.Leadership
+	case StatArmor:
+		return &attr.Armor
+	case StatWeapon:
+		return &attr.Weapon
+	case StatMovementSpeed:
+		return &attr.MovementSpeed
+	case StatAttackRange:
+		return &attr.AttackRange
+	}
+	return nil
+}
+
+// applyModifierToStat adds a modifier to a stat, never taking it below 0, and
+// returns the change it actually made.
+func applyModifierToStat(attr *common.Attributes, stat StatType, modifier int) int {
+	field := statField(attr, stat)
+	if field == nil {
+		return 0
+	}
+	before := *field
+	*field = max(0, before+modifier)
+	return *field - before
+}
+
+// reverseAppliedFromStat undoes a change that applyModifierToStat reported. It
+// subtracts exactly that amount with no clamp, which is what makes apply and
+// remove cancel out even when several effects overlap on one stat.
+func reverseAppliedFromStat(attr *common.Attributes, stat StatType, applied int) {
+	if field := statField(attr, stat); field != nil {
+		*field -= applied
+	}
 }

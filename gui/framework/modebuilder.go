@@ -7,13 +7,13 @@ import (
 // ModeConfig provides declarative configuration for mode initialization.
 // This eliminates repetitive initialization code in each mode.
 //
+// A mode's name and its usual return mode are set once, in its constructor
+// (SetModeName, SetReturnMode); the manager reads the name before Initialize runs.
+//
 // Usage:
 //
 //	func (m *MyMode) Initialize(ctx *UIContext) error {
-//	    err := NewModeBuilder(&m.BaseMode, ModeConfig{
-//	        ModeName:   "my_mode",
-//	        ReturnMode: "parent_mode",
-//	    }).Build(ctx)
+//	    err := NewModeBuilder(&m.BaseMode, ModeConfig{StatusLabel: true}).Build(ctx)
 //	    if err != nil {
 //	        return err
 //	    }
@@ -22,8 +22,9 @@ import (
 //	    return m.BuildPanels(MyPanelType1, MyPanelType2)
 //	}
 type ModeConfig struct {
-	ModeName   string
-	ReturnMode string // Mode to return to on ESC (empty if no return mode)
+	// ReturnMode overrides the return mode set in the constructor. Only for a
+	// mode whose return mode depends on what is registered (the squad editor).
+	ReturnMode ModeName
 
 	StatusLabel bool // Whether to create a status label
 }
@@ -47,7 +48,7 @@ func NewModeBuilder(baseMode *BaseMode, config ModeConfig) *ModeBuilder {
 // Build initializes the mode according to the configuration.
 //
 // Steps performed:
-// 1. Set mode name and return mode
+// 1. Apply a return mode override, if any
 // 2. Initialize BaseMode infrastructure
 // 3. Register hotkeys
 // 4. Create status label (if configured)
@@ -55,8 +56,6 @@ func NewModeBuilder(baseMode *BaseMode, config ModeConfig) *ModeBuilder {
 //
 // After Build() completes, call BuildPanels() to add panels from the registry.
 func (mb *ModeBuilder) Build(ctx *UIContext) error {
-	// Set mode properties
-	mb.baseMode.SetModeName(mb.config.ModeName)
 	if mb.config.ReturnMode != "" {
 		mb.baseMode.SetReturnMode(mb.config.ReturnMode)
 	}

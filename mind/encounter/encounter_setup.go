@@ -16,19 +16,6 @@ import (
 	"github.com/bytearena/ecs"
 )
 
-// getGarrisonForEncounter returns garrison data if this encounter targets a garrisoned node.
-// Returns nil if there's no garrison or no threat node.
-func getGarrisonForEncounter(manager *common.EntityManager, encounterData *core.OverworldEncounterData) *core.GarrisonData {
-	if encounterData.ThreatNodeID == 0 {
-		return nil
-	}
-	garrisonData := garrison.GetGarrisonAtNode(manager, encounterData.ThreatNodeID)
-	if garrisonData == nil || len(garrisonData.SquadIDs) == 0 {
-		return nil
-	}
-	return garrisonData
-}
-
 // SpawnCombatEntities creates player and enemy factions for an overworld encounter.
 // If the target node has a garrison, those squads become the enemies; otherwise new
 // enemies are generated via power budget against the player's deployed squads.
@@ -52,9 +39,9 @@ func SpawnCombatEntities(
 	var enemyIDs []ecs.EntityID
 	var enemyPositions []coords.LogicalPosition
 
-	if garrisonData := getGarrisonForEncounter(manager, encounterData); garrisonData != nil {
+	if garrisonSquads := garrison.SquadsAtNode(manager, encounterData.ThreatNodeID); len(garrisonSquads) > 0 {
 		enemyFactionName = "Garrison Forces"
-		enemyIDs = garrisonData.SquadIDs
+		enemyIDs = garrisonSquads
 		enemyPositions = spawning.GeneratePositionsAroundPoint(playerStartPos, len(enemyIDs), 0, 2*math.Pi, spawning.EnemySpacingDistance, spawning.EnemySpacingDistance)
 	} else {
 		enemyIDs, enemyPositions, err = spawning.GenerateAttackerSquads(manager, playerStartPos, deployedSquads, encounterData)
@@ -74,8 +61,9 @@ func SpawnCombatEntities(
 	)
 }
 
-// ensurePlayerSquadsDeployed returns the player's deployed squad IDs, auto-deploying
-// all owned squads if none are currently deployed.
+// ensurePlayerSquadsDeployed returns the player's deployed squad IDs. If none are
+// deployed it deploys every owned squad that is free to fight: a squad
+// garrisoned at a node stays at its node.
 func ensurePlayerSquadsDeployed(rosterOwnerID ecs.EntityID, manager *common.EntityManager) ([]ecs.EntityID, error) {
 	roster := rstr.GetPlayerSquadRoster(rosterOwnerID, manager)
 	if roster == nil {
@@ -86,7 +74,7 @@ func ensurePlayerSquadsDeployed(rosterOwnerID ecs.EntityID, manager *common.Enti
 	if len(deployed) == 0 {
 		for _, squadID := range roster.OwnedSquads {
 			squadData := common.GetComponentTypeByID[*squadcore.SquadData](manager, squadID, squadcore.SquadComponent)
-			if squadData != nil {
+			if squadData != nil && squadData.GarrisonedAtNodeID == 0 {
 				squadData.IsDeployed = true
 			}
 		}
@@ -110,15 +98,15 @@ func assembleCombatFactions(
 	playerPositions, enemyPositions []coords.LogicalPosition,
 	markPlayerDeployed bool,
 ) (*SpawnResult, error) {
-	fm, playerFactionID, enemyFactionID := combatlifecycle.CreateFactionPair(manager, playerFactionName, enemyFactionName, encounterID)
+	playerFactionID, enemyFactionID := combatlifecycle.CreateFactionPair(manager, playerFactionName, enemyFactionName, encounterID)
 
-	if err := combatlifecycle.EnrollSquadsAtPositions(fm, manager, playerFactionID, playerSquadIDs, playerPositions); err != nil {
+	if err := combatlifecycle.EnrollSquadsAtPositions(manager, playerFactionID, playerSquadIDs, playerPositions); err != nil {
 		return nil, fmt.Errorf("failed to add player squads: %w", err)
 	}
 	if markPlayerDeployed {
 		combatlifecycle.MarkSquadsDeployed(manager, playerSquadIDs)
 	}
-	if err := combatlifecycle.EnrollSquadsAtPositions(fm, manager, enemyFactionID, enemySquadIDs, enemyPositions); err != nil {
+	if err := combatlifecycle.EnrollSquadsAtPositions(manager, enemyFactionID, enemySquadIDs, enemyPositions); err != nil {
 		return nil, fmt.Errorf("failed to add enemy squads: %w", err)
 	}
 

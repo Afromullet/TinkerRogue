@@ -174,9 +174,7 @@ func init() {
 			result.Container = builders.CreateBottomActionBar(upm.Layout, []builders.ButtonSpec{
 				{Text: "Buy Unit", OnClick: func() { upm.purchaseUnit() }},
 				{Text: "Back (ESC)", OnClick: func() {
-					if mode, exists := upm.ModeManager.GetMode("squad_editor"); exists {
-						upm.ModeManager.RequestTransition(mode, "Back button pressed")
-					}
+					upm.ModeManager.RequestModeTransition(framework.ModeSquadEditor, "Back button pressed")
 				}},
 			})
 

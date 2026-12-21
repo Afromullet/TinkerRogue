@@ -28,6 +28,7 @@ TinkerRogue/
 │   │   │   ├── squadqueries.go     # Query functions (use package-level ECS Views)
 │   │   │   ├── squadcreation.go    # CreateSquad (SquadSpec), unit placement, disposal
 │   │   │   ├── squadlayout.go      # SquadLayout: footprint-aware placement for generated squads
+│   │   │   ├── startingsquads.go   # StartingSquadRecipes: the starting squad types named in initialsetup.json
 │   │   │   ├── squadmanager.go     # Manager helpers + ECS View singletons (init())
 │   │   │   └── units.go            # buildUnit: the one unit builder; ApplyUnitComponents
 │   │   ├── squadservices/          # Higher-level orchestration
@@ -48,9 +49,10 @@ TinkerRogue/
 │   │   ├── combatcore/             # Combat loop, actions, movement
 │   │   │   ├── turnmanager.go, combatactionsystem.go
 │   │   │   ├── combatmovementsystem.go, combatprocessing.go
-│   │   ├── combatstate/            # Combat ECS components and query cache
-│   │   │   ├── combatcomponents.go, combatqueries.go, combatqueriescache.go
-│   │   │   ├── combatfactionmanager.go
+│   │   ├── combatstate/            # Combat ECS components, queries, action state, factions
+│   │   │   ├── combatcomponents.go, combatqueries.go
+│   │   │   ├── actionstate.go      # Per-squad action state (component on the squad) and its mutators
+│   │   │   ├── factions.go         # Faction creation, lookup, AddSquadToFaction
 │   │   ├── combatmath/             # Damage math, cover, targeting, balance config
 │   │   │   ├── combatcalculation.go, combatcover.go, combattargeting.go, balanceconfig.go
 │   │   ├── combatdisposal/         # Squad removal/disposal during combat (shared by combatcore + spells)
@@ -78,13 +80,15 @@ TinkerRogue/
 │       │   ├── pipeline.go, context.go, logger.go, balancevalidate.go
 │       ├── spells/                 # Spell casting system
 │       │   ├── components.go, system.go, queries.go, init.go
+│       │   ├── shapes.go           # AreaTiles: AoE geometry, clipped to the map
 │       ├── effects/                # Active effects (buffs/debuffs applied by spells/artifacts)
 │       │   ├── components.go, system.go, queries.go, init.go
-│       ├── artifacts/              # Artifact inventory, charges, behaviors
+│       ├── artifacts/              # Artifact inventory (owned counts), equipment, behaviors
 │       │   ├── components.go, system.go, queries.go, init.go
-│       │   ├── artifactinventory.go, artifactcharges.go
+│       │   ├── artifactinventory.go
+│       │   ├── combatstate.go      # Per-battle charges and pending effects, as components on squads
 │       │   ├── behavior.go, behaviors.go, dispatcher.go, registry.go
-│       │   ├── context.go, pending_effects.go, balanceconfig.go
+│       │   ├── context.go, balanceconfig.go
 │       ├── perks/                  # Perk registry, behaviors, hooks, dispatcher
 │       │   ├── components.go, system.go, queries.go, init.go
 │       │   ├── behaviors_stateless.go, behaviors_per_round.go, behaviors_per_battle.go
@@ -102,7 +106,7 @@ TinkerRogue/
 │   │   ├── ids/                    # Leaf sub-package: typed string IDs (FactionID, EncounterTypeID, ...)
 │   │   │   └── ids.go              # (no deps on core or templates — breaks import cycles)
 │   │   ├── tick/                   # Strategic turn clock (AdvanceTick)
-│   │   │   ├── tickmanager.go, endturn.go
+│   │   │   ├── tickmanager.go, endturn.go, victory_test.go
 │   │   ├── faction/                # NPC faction AI
 │   │   │   ├── system.go, archetype.go, scoring.go
 │   │   ├── threat/                 # Threat node growth
@@ -111,10 +115,10 @@ TinkerRogue/
 │   │   │   ├── system.go, effects.go, queries.go
 │   │   ├── node/                   # Unified node management (creation, lookups, validation)
 │   │   │   ├── system.go, queries.go, validation.go
-│   │   ├── garrison/               # Garrison defense / raid detection
-│   │   │   ├── system.go, queries.go
-│   │   ├── victory/                # Win/loss conditions
-│   │   │   ├── system.go, queries.go
+│   │   ├── garrison/               # Squads stationed at nodes (membership lives on the squad; SquadsAtNode is a query)
+│   │   │   ├── system.go, queries.go, garrison_test.go
+│   │   ├── victory/                # Win/loss conditions, checked by tick.AdvanceTick every tick
+│   │   │   ├── system.go
 │   │   └── overworldlog/           # Tick event recording & export
 │   │       ├── overworld_recorder.go, overworld_summary.go, overworld_export.go
 │   │
@@ -161,19 +165,20 @@ TinkerRogue/
 │   │   └── *_test.go               # Headless GameMap/Rect/biome tests + helpers
 │   ├── worldgen/           # Map generator algorithms and registry
 │   │   ├── registry.go             # Generator registry (self-register via init())
+│   │   ├── config.go               # LoadConfig: generator parameters from mapgenconfig.json + validators
 │   │   ├── gen_cavern.go           # Cellular automata cavern generator
 │   │   ├── gen_rooms_corridors.go  # BSP rooms + corridors
 │   │   ├── gen_overworld.go        # Overworld map generator
 │   │   ├── gen_helpers.go          # Shared generator helpers
-│   │   └── generator_smoke_test.go # Generator invariants + determinism tests
+│   │   └── generator_smoke_test.go, config_test.go # Invariants, determinism, config validation
 │   └── garrisongen/        # Raid floor graph (multi-floor DAG)
 │       ├── dag.go
+│       ├── config.go               # LoadConfig: floor table from mapgenconfig.json (garrison_raid) + validator
 │       └── roomtypes/      # Leaf sub-package: shared room-type ID constants
-│                           # (imported by templates/ to avoid worldmap deps)
 │
 ├── visual/                 # Rendering pipeline
 │   ├── graphics/           # Graphics primitives (color matrices, shapes)
-│   │   ├── colormatrix.go, drawableshapes.go
+│   │   ├── colormatrix.go
 │   ├── rendering/          # Batch rendering, viewport, caching
 │   │   ├── rendering.go, quadbatch.go, renderingcache.go, viewport.go
 │   ├── maprender/          # Map and tile rendering
@@ -188,6 +193,7 @@ TinkerRogue/
 │   │   ├── uimode.go               # UIMode interface
 │   │   ├── basemode.go             # Common mode infrastructure
 │   │   ├── modemanager.go          # Mode lifecycle & transitions
+│   │   ├── modenames.go            # ModeName type and the mode-name constants
 │   │   ├── modebuilder.go          # Declarative mode configuration
 │   │   ├── coordinator.go          # GameModeCoordinator (two-context system)
 │   │   ├── contextstate.go         # TacticalState, OverworldState (UI-only state)
@@ -253,10 +259,11 @@ TinkerRogue/
 ├── input/                  # Input handling
 │   └── cameracontroller.go         # WASD movement, diagonals, map scroll toggle
 │
-├── templates/              # JSON loaders + DTOs + validators for all gamedata
+├── templates/              # Loader[T] + DTOs + validators for the gamedata it owns (15 files);
+│                           # other files are loaded by their owning package with the same Loader[T]
 │   ├── doc.go                      # Package overview, conventions
 │   ├── registry.go                 # Globals + ReadGameData() phase orchestrator
-│   ├── paths.go                    # *Path constants for every gamedata file
+│   ├── paths.go                    # *Path constants for every gamedata file (including those loaded by other packages)
 │   ├── loader.go                   # Generic Loader[T] helper
 │   ├── readdata.go                 # Orchestrated Read* functions per subsystem
 │   ├── gameconfig.go               # Game-wide config loader + validator
@@ -269,19 +276,21 @@ TinkerRogue/
 │   ├── schema_monster.go           # Monster + util + name DTOs
 │   ├── schema_combat.go            # AI + power tuning DTOs
 │   ├── schema_overworld.go         # Overworld + influence + node/encounter DTOs
-│   ├── schema_mapgen.go            # Map-generation DTOs
 │   ├── schema_game.go              # Game-config DTOs (root JSONGameConfig + subs)
 │   ├── validate_shared.go          # Shared helpers (requiredRoles, markFound, etc.)
-│   ├── validation.go               # All subsystem validators (return error, never panic)
+│   ├── validation.go               # Config validators (return error, never panic)
+│   ├── validate_content.go         # Content validators: monsters, spells, artifacts, unit spells, cross-file references
 │   └── namegen.go                  # Procedural name generation
 │
 ├── setup/                  # Game configuration and save system
+│   ├── gamedata/           # The one boot-time data load (no GUI imports; also used by the simulator)
+│   │   ├── gamedata.go             # LoadGameData() error: ordered load steps for every gamedata file
+│   │   └── references.go           # Checks of names owned by other packages (stats, shapes, perks, squad and faction types)
 │   ├── gamesetup/          # Boot orchestration
 │   │   ├── bootstrap.go            # Top-level bootstrap
 │   │   ├── debug_artifacts.go      # Debug-only artifact seeding (DEBUG_MODE)
 │   │   ├── ecsinit.go              # ECS world + subsystem init
 │   │   ├── moderegistry.go         # GUI mode registration
-│   │   ├── mapgenconfig.go         # Map generator configuration
 │   │   ├── playerinit.go           # Player seeding
 │   │   ├── initial_commanders.go   # Driven by initialsetup.json
 │   │   ├── initial_squads.go       # Driven by initialsetup.json

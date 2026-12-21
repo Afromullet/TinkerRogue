@@ -38,9 +38,6 @@ func TestCombatInitialization(t *testing.T) {
 	if combatstate.TurnStateTag == 0 {
 		t.Error("TurnStateTag not built")
 	}
-	if combatstate.ActionStateTag == 0 {
-		t.Error("ActionStateTag not built")
-	}
 }
 
 // ========================================
@@ -50,16 +47,14 @@ func TestCombatInitialization(t *testing.T) {
 func TestCreateFaction(t *testing.T) {
 	manager := CreateTestCombatManager()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Test Faction", true)
+	factionID := combatstate.CreateCombatFaction(manager, "Test Faction", true)
 
 	if factionID == 0 {
 		t.Fatal("Failed to create faction")
 	}
 
-	// Verify faction data (using cache for O(1) lookup instead of O(n) query)
-	faction := cache.FindFactionByID(factionID)
+	// Verify faction data
+	faction := manager.FindEntityByID(factionID)
 	if faction == nil {
 		t.Fatal("Cannot find created faction")
 	}
@@ -76,13 +71,11 @@ func TestCreateFaction(t *testing.T) {
 func TestAddSquadToFaction(t *testing.T) {
 	manager := CreateTestCombatManager()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Test Faction", true)
+	factionID := combatstate.CreateCombatFaction(manager, "Test Faction", true)
 	squadID := CreateTestSquad(manager, "Test Squad", 5)
 
 	pos := coords.LogicalPosition{X: 10, Y: 10}
-	err := fm.AddSquadToFaction(factionID, squadID, pos)
+	err := combatstate.AddSquadToFaction(manager, factionID, squadID, pos)
 	if err != nil {
 		t.Fatalf("Failed to add squad to faction: %v", err)
 	}
@@ -119,12 +112,10 @@ func TestAddSquadToFaction(t *testing.T) {
 func TestEndTurn_AdvancesToNextFaction(t *testing.T) {
 	manager := CreateTestCombatManager()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	faction1 := fm.CreateCombatFaction("Faction 1", true)
-	faction2 := fm.CreateCombatFaction("Faction 2", false)
+	faction1 := combatstate.CreateCombatFaction(manager, "Faction 1", true)
+	faction2 := combatstate.CreateCombatFaction(manager, "Faction 2", false)
 
-	turnMgr := NewTurnManager(manager, cache)
+	turnMgr := NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{faction1, faction2})
 
 	firstFaction := turnMgr.GetCurrentFaction()
@@ -142,12 +133,10 @@ func TestEndTurn_AdvancesToNextFaction(t *testing.T) {
 func TestEndTurn_WrapsAroundToFirstFaction(t *testing.T) {
 	manager := CreateTestCombatManager()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	faction1 := fm.CreateCombatFaction("Faction 1", true)
-	faction2 := fm.CreateCombatFaction("Faction 2", false)
+	faction1 := combatstate.CreateCombatFaction(manager, "Faction 1", true)
+	faction2 := combatstate.CreateCombatFaction(manager, "Faction 2", false)
 
-	turnMgr := NewTurnManager(manager, cache)
+	turnMgr := NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{faction1, faction2})
 
 	initialRound := turnMgr.GetCurrentRound()
@@ -176,8 +165,7 @@ func TestGetSquadMovementSpeed_ReturnsSlowestUnit(t *testing.T) {
 	slowUnit := manager.FindEntityByID(unitIDs[0])
 	common.GetComponentType[*common.Attributes](slowUnit, common.AttributeComponent).MovementSpeed = 2
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem, cache)
+	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem)
 	speed := moveSys.GetSquadMovementSpeed(squadID)
 
 	if speed != 2 {
@@ -188,19 +176,17 @@ func TestGetSquadMovementSpeed_ReturnsSlowestUnit(t *testing.T) {
 func TestMoveSquad_UpdatesPosition(t *testing.T) {
 	manager := CreateTestCombatManager()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Test Faction", true)
+	factionID := combatstate.CreateCombatFaction(manager, "Test Faction", true)
 	squadID := CreateTestSquad(manager, "Test Squad", 3)
 
 	startPos := coords.LogicalPosition{X: 5, Y: 5}
-	fm.AddSquadToFaction(factionID, squadID, startPos)
+	combatstate.AddSquadToFaction(manager, factionID, squadID, startPos)
 
 	// Create action state
-	turnMgr := NewTurnManager(manager, cache)
+	turnMgr := NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{factionID})
 
-	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem, cache)
+	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem)
 	targetPos := coords.LogicalPosition{X: 6, Y: 6}
 
 	err := moveSys.MoveSquad(squadID, targetPos)
@@ -238,29 +224,27 @@ func TestGetSquadAttackRange_ReturnsMaxRange(t *testing.T) {
 func TestExecuteAttackAction_MeleeAttack(t *testing.T) {
 	manager := CreateTestCombatManager()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	playerFaction := fm.CreateCombatFaction("Player", true)
-	enemyFaction := fm.CreateCombatFaction("Enemy", false)
+	playerFaction := combatstate.CreateCombatFaction(manager, "Player", true)
+	enemyFaction := combatstate.CreateCombatFaction(manager, "Enemy", false)
 
 	playerSquad := CreateTestSquad(manager, "Player Squad", 3)
 	enemySquad := CreateTestSquad(manager, "Enemy Squad", 3)
 
-	fm.AddSquadToFaction(playerFaction, playerSquad, coords.LogicalPosition{X: 5, Y: 5})
-	fm.AddSquadToFaction(enemyFaction, enemySquad, coords.LogicalPosition{X: 6, Y: 5})
+	combatstate.AddSquadToFaction(manager, playerFaction, playerSquad, coords.LogicalPosition{X: 5, Y: 5})
+	combatstate.AddSquadToFaction(manager, enemyFaction, enemySquad, coords.LogicalPosition{X: 6, Y: 5})
 
 	// Initialize combat
-	turnMgr := NewTurnManager(manager, cache)
+	turnMgr := NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{playerFaction, enemyFaction})
 
-	combatSys := NewCombatActionSystem(manager, cache)
+	combatSys := NewCombatActionSystem(manager)
 	result := combatSys.ExecuteAttackAction(playerSquad, enemySquad)
 	if !result.Status.Success {
 		t.Fatalf("Failed to execute attack: %s", result.Status.ErrorReason)
 	}
 
 	// Verify squad marked as acted (using cache for O(k) lookup instead of O(n) query)
-	if combatstate.CanSquadAct(cache, playerSquad, manager) {
+	if combatstate.CanSquadAct(playerSquad, manager) {
 		t.Error("Squad should be marked as acted")
 	}
 }
@@ -268,21 +252,19 @@ func TestExecuteAttackAction_MeleeAttack(t *testing.T) {
 func TestCounterattack_DamagePredictionPreventsDeadUnits(t *testing.T) {
 	manager := CreateTestCombatManager()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	playerFaction := fm.CreateCombatFaction("Player", true)
-	enemyFaction := fm.CreateCombatFaction("Enemy", false)
+	playerFaction := combatstate.CreateCombatFaction(manager, "Player", true)
+	enemyFaction := combatstate.CreateCombatFaction(manager, "Enemy", false)
 
 	playerSquad := CreateTestSquad(manager, "Player Squad", 3)
 	enemySquad := CreateTestSquad(manager, "Enemy Squad", 3)
 
-	fm.AddSquadToFaction(playerFaction, playerSquad, coords.LogicalPosition{X: 5, Y: 5})
-	fm.AddSquadToFaction(enemyFaction, enemySquad, coords.LogicalPosition{X: 6, Y: 5})
+	combatstate.AddSquadToFaction(manager, playerFaction, playerSquad, coords.LogicalPosition{X: 5, Y: 5})
+	combatstate.AddSquadToFaction(manager, enemyFaction, enemySquad, coords.LogicalPosition{X: 6, Y: 5})
 
-	turnMgr := NewTurnManager(manager, cache)
+	turnMgr := NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{playerFaction, enemyFaction})
 
-	combatSys := NewCombatActionSystem(manager, cache)
+	combatSys := NewCombatActionSystem(manager)
 	result := combatSys.ExecuteAttackAction(playerSquad, enemySquad)
 	if !result.Status.Success {
 		t.Fatalf("Failed to execute attack: %s", result.Status.ErrorReason)
@@ -324,22 +306,20 @@ func TestCounterattack_DamagePredictionPreventsDeadUnits(t *testing.T) {
 func TestFullCombatLoop_TwoFactions(t *testing.T) {
 	manager := CreateTestCombatManager()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	turnMgr := NewTurnManager(manager, cache)
-	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem, cache)
+	turnMgr := NewTurnManager(manager)
+	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem)
 
 	// Create factions
-	playerID := fm.CreateCombatFaction("Player", true)
-	aiID := fm.CreateCombatFaction("Goblins", false)
+	playerID := combatstate.CreateCombatFaction(manager, "Player", true)
+	aiID := combatstate.CreateCombatFaction(manager, "Goblins", false)
 
 	// Create squads
 	playerSquad1 := CreateTestSquad(manager, "Knights", 5)
 	aiSquad1 := CreateTestSquad(manager, "Goblin Warriors", 5)
 
 	// Assign to factions
-	fm.AddSquadToFaction(playerID, playerSquad1, coords.LogicalPosition{X: 5, Y: 5})
-	fm.AddSquadToFaction(aiID, aiSquad1, coords.LogicalPosition{X: 15, Y: 15})
+	combatstate.AddSquadToFaction(manager, playerID, playerSquad1, coords.LogicalPosition{X: 5, Y: 5})
+	combatstate.AddSquadToFaction(manager, aiID, aiSquad1, coords.LogicalPosition{X: 15, Y: 15})
 
 	// Initialize combat
 	err := turnMgr.InitializeCombat([]ecs.EntityID{playerID, aiID})
@@ -384,37 +364,34 @@ func TestFullCombatLoop_TwoFactions(t *testing.T) {
 // ========================================
 
 // setupZoCTest creates two opposing factions with one squad each at the given positions.
-// Returns manager, cache, faction manager, faction IDs, squad IDs.
+// Returns manager, faction IDs, squad IDs.
 func setupZoCTest(t *testing.T, pos1, pos2 coords.LogicalPosition) (
 	*common.EntityManager,
-	*combatstate.CombatQueryCache,
 	ecs.EntityID, ecs.EntityID,
 	ecs.EntityID, ecs.EntityID,
 ) {
 	t.Helper()
 	manager := CreateTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
 
-	playerFaction := fm.CreateCombatFaction("Player", true)
-	enemyFaction := fm.CreateCombatFaction("Enemy", false)
+	playerFaction := combatstate.CreateCombatFaction(manager, "Player", true)
+	enemyFaction := combatstate.CreateCombatFaction(manager, "Enemy", false)
 
 	playerSquad := CreateTestSquad(manager, "Player Squad", 3)
 	enemySquad := CreateTestSquad(manager, "Enemy Squad", 3)
 
-	fm.AddSquadToFaction(playerFaction, playerSquad, pos1)
-	fm.AddSquadToFaction(enemyFaction, enemySquad, pos2)
+	combatstate.AddSquadToFaction(manager, playerFaction, playerSquad, pos1)
+	combatstate.AddSquadToFaction(manager, enemyFaction, enemySquad, pos2)
 
-	turnMgr := NewTurnManager(manager, cache)
+	turnMgr := NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{playerFaction, enemyFaction})
 
-	return manager, cache, playerFaction, enemyFaction, playerSquad, enemySquad
+	return manager, playerFaction, enemyFaction, playerSquad, enemySquad
 }
 
 func TestIsInZoneOfControl_AdjacentEnemy(t *testing.T) {
 	pos1 := coords.LogicalPosition{X: 5, Y: 5}
 	pos2 := coords.LogicalPosition{X: 6, Y: 5} // Distance 1
-	manager, _, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
+	manager, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
 
 	if !combatstate.IsInZoneOfControl(playerSquad, manager) {
 		t.Error("Player squad should be in ZoC (adjacent enemy)")
@@ -427,7 +404,7 @@ func TestIsInZoneOfControl_AdjacentEnemy(t *testing.T) {
 func TestIsInZoneOfControl_NoAdjacentEnemy(t *testing.T) {
 	pos1 := coords.LogicalPosition{X: 5, Y: 5}
 	pos2 := coords.LogicalPosition{X: 8, Y: 5} // Distance 3
-	manager, _, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
+	manager, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
 
 	if combatstate.IsInZoneOfControl(playerSquad, manager) {
 		t.Error("Player squad should NOT be in ZoC (enemy at distance 3)")
@@ -440,7 +417,7 @@ func TestIsInZoneOfControl_NoAdjacentEnemy(t *testing.T) {
 func TestIsInZoneOfControl_DiagonalEnemy(t *testing.T) {
 	pos1 := coords.LogicalPosition{X: 5, Y: 5}
 	pos2 := coords.LogicalPosition{X: 6, Y: 6} // Diagonal, Chebyshev distance 1
-	manager, _, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
+	manager, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
 
 	if !combatstate.IsInZoneOfControl(playerSquad, manager) {
 		t.Error("Player squad should be in ZoC (diagonal enemy at Chebyshev distance 1)")
@@ -452,17 +429,15 @@ func TestIsInZoneOfControl_DiagonalEnemy(t *testing.T) {
 
 func TestIsInZoneOfControl_FriendlyAdjacent(t *testing.T) {
 	manager := CreateTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
 
-	playerFaction := fm.CreateCombatFaction("Player", true)
+	playerFaction := combatstate.CreateCombatFaction(manager, "Player", true)
 	squad1 := CreateTestSquad(manager, "Squad 1", 3)
 	squad2 := CreateTestSquad(manager, "Squad 2", 3)
 
-	fm.AddSquadToFaction(playerFaction, squad1, coords.LogicalPosition{X: 5, Y: 5})
-	fm.AddSquadToFaction(playerFaction, squad2, coords.LogicalPosition{X: 6, Y: 5})
+	combatstate.AddSquadToFaction(manager, playerFaction, squad1, coords.LogicalPosition{X: 5, Y: 5})
+	combatstate.AddSquadToFaction(manager, playerFaction, squad2, coords.LogicalPosition{X: 6, Y: 5})
 
-	turnMgr := NewTurnManager(manager, cache)
+	turnMgr := NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{playerFaction})
 
 	if combatstate.IsInZoneOfControl(squad1, manager) {
@@ -473,7 +448,7 @@ func TestIsInZoneOfControl_FriendlyAdjacent(t *testing.T) {
 func TestIsInZoneOfControl_DestroyedSquadIgnored(t *testing.T) {
 	pos1 := coords.LogicalPosition{X: 5, Y: 5}
 	pos2 := coords.LogicalPosition{X: 6, Y: 5}
-	manager, _, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
+	manager, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
 
 	// Destroy the enemy squad by killing all units
 	unitIDs := squadcore.GetUnitIDsInSquad(enemySquad, manager)
@@ -496,9 +471,9 @@ func TestIsInZoneOfControl_DestroyedSquadIgnored(t *testing.T) {
 func TestGetValidMovementTiles_InZoC(t *testing.T) {
 	pos1 := coords.LogicalPosition{X: 10, Y: 10}
 	pos2 := coords.LogicalPosition{X: 11, Y: 10} // Adjacent enemy
-	manager, cache, _, _, playerSquad, _ := setupZoCTest(t, pos1, pos2)
+	manager, _, _, playerSquad, _ := setupZoCTest(t, pos1, pos2)
 
-	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem, cache)
+	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem)
 	tiles := moveSys.GetValidMovementTiles(playerSquad)
 
 	// All returned tiles should be within Chebyshev distance 1 of the squad position
@@ -519,9 +494,9 @@ func TestGetValidMovementTiles_InZoC(t *testing.T) {
 func TestGetValidMovementTiles_NotInZoC(t *testing.T) {
 	pos1 := coords.LogicalPosition{X: 10, Y: 10}
 	pos2 := coords.LogicalPosition{X: 20, Y: 20} // Far away enemy
-	manager, cache, _, _, playerSquad, _ := setupZoCTest(t, pos1, pos2)
+	manager, _, _, playerSquad, _ := setupZoCTest(t, pos1, pos2)
 
-	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem, cache)
+	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem)
 	tiles := moveSys.GetValidMovementTiles(playerSquad)
 
 	// Should have tiles beyond distance 1 (squad speed is 5)
@@ -542,9 +517,9 @@ func TestGetValidMovementTiles_NotInZoC(t *testing.T) {
 func TestZoC_MutualEffect(t *testing.T) {
 	pos1 := coords.LogicalPosition{X: 10, Y: 10}
 	pos2 := coords.LogicalPosition{X: 11, Y: 10}
-	manager, cache, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
+	manager, _, _, playerSquad, enemySquad := setupZoCTest(t, pos1, pos2)
 
-	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem, cache)
+	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem)
 
 	playerTiles := moveSys.GetValidMovementTiles(playerSquad)
 	enemyTiles := moveSys.GetValidMovementTiles(enemySquad)
@@ -559,5 +534,32 @@ func TestZoC_MutualEffect(t *testing.T) {
 		if pos2.ChebyshevDistance(&tile) > 1 {
 			t.Error("Enemy movement should be capped to 1 in mutual ZoC")
 		}
+	}
+}
+
+// Bug C17: zone of control was applied when listing tiles but not when moving, so
+// any caller that did not go through the tile list could ignore it.
+func TestMoveSquad_EnforcesZoneOfControl(t *testing.T) {
+	pos1 := coords.LogicalPosition{X: 10, Y: 10}
+	pos2 := coords.LogicalPosition{X: 11, Y: 10} // adjacent enemy
+	manager, _, _, playerSquad, _ := setupZoCTest(t, pos1, pos2)
+	moveSys := NewMovementSystem(manager, common.GlobalPositionSystem)
+
+	if err := moveSys.MoveSquad(playerSquad, coords.LogicalPosition{X: 7, Y: 10}); err == nil {
+		t.Fatal("squad in an enemy's zone of control moved 3 tiles")
+	}
+	if got, _ := combatstate.GetSquadMapPosition(playerSquad, manager); got != pos1 {
+		t.Errorf("squad moved to %v by a refused move", got)
+	}
+	if combatstate.HasMoved(combatstate.GetActionState(playerSquad, manager)) {
+		t.Error("a refused move spent movement")
+	}
+
+	if err := moveSys.MoveSquad(playerSquad, coords.LogicalPosition{X: 9, Y: 10}); err != nil {
+		t.Fatalf("one-tile move out of zone of control refused: %v", err)
+	}
+	// Clear of the enemy now, the rest of its movement is usable.
+	if err := moveSys.MoveSquad(playerSquad, coords.LogicalPosition{X: 6, Y: 10}); err != nil {
+		t.Errorf("move after leaving zone of control refused: %v", err)
 	}
 }

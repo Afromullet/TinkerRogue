@@ -1,12 +1,11 @@
 package perks
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
-	"game_main/core/config"
-	"game_main/tactical/squads/unitdefs"
 	"log"
-	"os"
+
+	"game_main/templates"
 )
 
 // PerkTier classifies perk implementation complexity.
@@ -64,13 +63,9 @@ type PerkDefinition struct {
 	Description   string       `json:"description"`
 	Tier          PerkTier     `json:"tier"`
 	Category      PerkCategory `json:"category"`
-	Roles         []string     `json:"roles"`         // ["Tank"], ["DPS", "Support"], etc.
 	ExclusiveWith []PerkID     `json:"exclusiveWith"` // Mutually exclusive perk IDs
 	UnlockCost    int          `json:"unlockCost"`    // Perk points to unlock
 }
-
-// PerkDataPath is the relative path within assets to the perk data file.
-const PerkDataPath = "gamedata/perkdata.json"
 
 // PerkRegistry is the global registry of all perk definitions, keyed by perk ID.
 var PerkRegistry = make(map[PerkID]*PerkDefinition)
@@ -94,87 +89,77 @@ type perkDataFile struct {
 	Perks []PerkDefinition `json:"perks"`
 }
 
-// LoadPerkDefinitions reads perk definitions from a JSON file and populates
-// PerkRegistry. Returns the slice of problems found (duplicate IDs, invalid
-// roles, asymmetric exclusiveWith pairs). Perks with at least one invalid role
-// are skipped entirely so they cannot silently fail role-filtered UI. Callers
-// decide whether errors are fatal (e.g. fail startup in debug builds).
-func LoadPerkDefinitions() []error {
-	var errs []error
+var perkDataLoader = templates.Loader[perkDataFile]{
+	Name:     "perks",
+	Path:     templates.PerkDataPath,
+	Validate: validatePerkData,
+}
 
-	data, err := os.ReadFile(config.AssetPath(PerkDataPath))
+// LoadPerkDefinitions reads perkdata.json and replaces PerkRegistry with its
+// contents. Any problem in the file (missing ID or name, duplicate ID, an
+// exclusiveWith entry that does not exist or is not mutual) is an error and
+// leaves the registry as it was.
+func LoadPerkDefinitions() error {
+	file, err := perkDataLoader.Load()
 	if err != nil {
-		log.Printf("WARNING: Failed to read perk data: %v", err)
-		return []error{fmt.Errorf("read perk data: %w", err)}
+		return err
 	}
-
-	var perkFile perkDataFile
-	if err := json.Unmarshal(data, &perkFile); err != nil {
-		log.Printf("WARNING: Failed to parse perk data: %v", err)
-		return []error{fmt.Errorf("parse perk data: %w", err)}
+	registry := make(map[PerkID]*PerkDefinition, len(file.Perks))
+	for i := range file.Perks {
+		registry[file.Perks[i].ID] = &file.Perks[i]
 	}
+	PerkRegistry = registry
+	log.Printf("[perks] perk definitions loaded: %d", len(PerkRegistry))
+	return nil
+}
 
-	// Validate and populate registry
-	for i := range perkFile.Perks {
-		perk := &perkFile.Perks[i]
-
-		// Check for duplicate IDs
-		if _, exists := PerkRegistry[perk.ID]; exists {
-			log.Printf("WARNING: Duplicate perk ID %q, skipping", perk.ID)
+func validatePerkData(file *perkDataFile) error {
+	var errs []error
+	byID := make(map[PerkID]*PerkDefinition, len(file.Perks))
+	for i := range file.Perks {
+		perk := &file.Perks[i]
+		if perk.ID == "" {
+			errs = append(errs, fmt.Errorf("perk #%d has no id", i))
+			continue
+		}
+		if perk.Name == "" {
+			errs = append(errs, fmt.Errorf("perk %q has no name", perk.ID))
+		}
+		if _, exists := byID[perk.ID]; exists {
 			errs = append(errs, fmt.Errorf("duplicate perk ID %q", perk.ID))
 			continue
 		}
-
-		// Validate roles. Skip the entire perk if any role is invalid — a
-		// perk with all-invalid roles silently disappears from role-filtered
-		// UI, so fail loud instead.
-		invalidRole := false
-		for _, role := range perk.Roles {
-			if _, err := unitdefs.GetRole(role); err != nil {
-				log.Printf("WARNING: Perk %q has invalid role %q: %v", perk.ID, role, err)
-				errs = append(errs, fmt.Errorf("perk %q has invalid role %q: %w", perk.ID, role, err))
-				invalidRole = true
-			}
-		}
-		if invalidRole {
-			continue
-		}
-
-		PerkRegistry[perk.ID] = perk
+		byID[perk.ID] = perk
 	}
 
-	// Validate exclusive pairs are symmetric
-	for _, perk := range PerkRegistry {
+	// Exclusive pairs must exist and be declared on both sides
+	for i := range file.Perks {
+		perk := &file.Perks[i]
 		for _, exID := range perk.ExclusiveWith {
-			other := PerkRegistry[exID]
+			other := byID[exID]
 			if other == nil {
-				log.Printf("WARNING: Perk %q has exclusiveWith %q which doesn't exist", perk.ID, exID)
 				errs = append(errs, fmt.Errorf("perk %q has exclusiveWith %q which doesn't exist", perk.ID, exID))
 				continue
 			}
-			found := false
+			mutual := false
 			for _, otherExID := range other.ExclusiveWith {
 				if otherExID == perk.ID {
-					found = true
+					mutual = true
 					break
 				}
 			}
-			if !found {
-				log.Printf("WARNING: Perk %q is exclusive with %q but not vice versa", perk.ID, exID)
+			if !mutual {
 				errs = append(errs, fmt.Errorf("perk %q is exclusive with %q but not vice versa", perk.ID, exID))
 			}
 		}
 	}
-
-	log.Printf("Loaded %d perk definitions", len(PerkRegistry))
-	return errs
+	return errors.Join(errs...)
 }
 
 // ValidateHookCoverage checks that JSON definitions and behavior registrations
-// are in sync. Returns the slice of problems found; empty means everything
-// matches. Callers decide whether mismatches are fatal (e.g. fail startup in
-// debug builds).
-func ValidateHookCoverage() []error {
+// are in sync: every perk in the data has code behind it and the reverse.
+// Returns nil when they match.
+func ValidateHookCoverage() error {
 	var errs []error
 	for id := range PerkRegistry {
 		if GetPerkBehavior(id) == nil {
@@ -186,5 +171,5 @@ func ValidateHookCoverage() []error {
 			errs = append(errs, fmt.Errorf("perk %q has a registered behavior but no JSON definition", id))
 		}
 	}
-	return errs
+	return errors.Join(errs...)
 }

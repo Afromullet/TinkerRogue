@@ -69,40 +69,21 @@ func clampPowerTarget(raw float64, mod templates.JSONEncounterDifficulty) float6
 }
 
 // getDifficultyModifier retrieves difficulty settings for a given encounter level.
-// Falls back to level 3 (fair fight) if level is invalid.
+// A level the data does not define uses templates.DefaultEncounterLevel, which the
+// loader guarantees is defined.
 // Applies global difficulty overlay (power scale, squad/unit count offsets).
 func getDifficultyModifier(level int) templates.JSONEncounterDifficulty {
 	var result templates.JSONEncounterDifficulty
-
-	found := false
-	for _, t := range templates.EncounterDifficultyTemplates {
-		if t.Level == level {
-			result = t
-			found = true
-			break
-		}
-	}
-
-	if !found {
+	for _, wanted := range []int{level, templates.DefaultEncounterLevel} {
+		found := false
 		for _, t := range templates.EncounterDifficultyTemplates {
-			if t.Level == 3 {
-				result = t
-				found = true
+			if t.Level == wanted {
+				result, found = t, true
 				break
 			}
 		}
-	}
-
-	if !found {
-		result = templates.JSONEncounterDifficulty{
-			Level:            3,
-			Name:             "Fair Fight",
-			PowerMultiplier:  1.0,
-			SquadCount:       4,
-			MinUnitsPerSquad: 3,
-			MaxUnitsPerSquad: 5,
-			MinTargetPower:   50.0,
-			MaxTargetPower:   2000.0,
+		if found {
+			break
 		}
 	}
 

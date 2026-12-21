@@ -6,22 +6,13 @@ import (
 	"game_main/world/worldmapcore"
 )
 
-// RoomsCorridorsConfig holds parameters for the rooms-and-corridors generator
+// RoomsCorridorsConfig holds parameters for the rooms-and-corridors generator.
+// Loaded from the rooms_corridors section of mapgenconfig.json (see config.go).
 type RoomsCorridorsConfig struct {
-	MinRoomSize int
-	MaxRoomSize int
-	MaxRooms    int
-	Seed        int64 // 0 = use time-based seed
-}
-
-// DefaultRoomsCorridorsConfig returns sensible defaults for rooms-and-corridors generation
-func DefaultRoomsCorridorsConfig() RoomsCorridorsConfig {
-	return RoomsCorridorsConfig{
-		MinRoomSize: 6,
-		MaxRoomSize: 10,
-		MaxRooms:    30,
-		Seed:        0,
-	}
+	MinRoomSize int   `json:"minRoomSize"`
+	MaxRoomSize int   `json:"maxRoomSize"`
+	MaxRooms    int   `json:"maxRooms"`
+	Seed        int64 `json:"-"` // 0 = use time-based seed
 }
 
 // RoomsAndCorridorsGenerator implements the classic roguelike generation
@@ -105,5 +96,5 @@ func (g *RoomsAndCorridorsGenerator) connectRooms(result *worldmapcore.Generatio
 
 // Register this generator on package initialization
 func init() {
-	RegisterGenerator(NewRoomsAndCorridorsGenerator(DefaultRoomsCorridorsConfig()))
+	RegisterGenerator(roomsCorridorsGenerator)
 }

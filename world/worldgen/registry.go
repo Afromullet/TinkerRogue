@@ -7,12 +7,6 @@ import (
 	"game_main/world/worldmapcore"
 )
 
-// ConfigOverride is an optional hook that returns a configured MapGenerator
-// for the given name. If set and returns non-nil, the returned generator
-// replaces the default-registered one for that generation call.
-// Set by game_main after loading JSON config.
-var ConfigOverride func(name string) worldmapcore.MapGenerator
-
 // Generator registry for algorithm selection
 var generators = make(map[string]worldmapcore.MapGenerator)
 
@@ -21,16 +15,11 @@ func RegisterGenerator(gen worldmapcore.MapGenerator) {
 	generators[gen.Name()] = gen
 }
 
-// GetGenerator retrieves algorithm by name, checking ConfigOverride first,
-// then falling back to the registry, then to the default "rooms_corridors".
-// Logs a warning when falling back from an unknown name so typos in save
-// files or config don't silently swap the algorithm.
+// GetGenerator retrieves algorithm by name from the registry, falling back to
+// the default "rooms_corridors". Logs a warning when falling back from an
+// unknown name so typos in save files or config don't silently swap the
+// algorithm. Generators get their parameters from LoadConfig (config.go).
 func GetGenerator(name string) worldmapcore.MapGenerator {
-	if ConfigOverride != nil {
-		if gen := ConfigOverride(name); gen != nil {
-			return gen
-		}
-	}
 	if gen, ok := generators[name]; ok {
 		return gen
 	}

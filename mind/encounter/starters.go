@@ -37,8 +37,9 @@ func (s *OverworldCombatStarter) Prepare(manager *common.EntityManager) (*combat
 	var resolver combatlifecycle.CombatResolver
 	if threatNodeID != 0 {
 		resolver = &OverworldCombatResolver{
-			ThreatNodeID:  threatNodeID,
-			EnemySquadIDs: enemySquadIDs,
+			ThreatNodeID:      threatNodeID,
+			EnemySquadIDs:     enemySquadIDs,
+			EnemyUnitsAtStart: countLivingUnits(manager, enemySquadIDs),
 		}
 	}
 
@@ -65,8 +66,8 @@ func (s *GarrisonDefenseStarter) Prepare(manager *common.EntityManager) (*combat
 		return nil, nil, err
 	}
 
-	garrisonData := garrison.GetGarrisonAtNode(manager, s.TargetNodeID)
-	if garrisonData == nil || len(garrisonData.SquadIDs) == 0 {
+	garrisonSquads := garrison.SquadsAtNode(manager, s.TargetNodeID)
+	if len(garrisonSquads) == 0 {
 		return nil, nil, fmt.Errorf("no garrison at node %d", s.TargetNodeID)
 	}
 
@@ -79,9 +80,9 @@ func (s *GarrisonDefenseStarter) Prepare(manager *common.EntityManager) (*combat
 		return nil, nil, fmt.Errorf("node %d has no position", s.TargetNodeID)
 	}
 
-	garrisonPositions := spawning.GeneratePlayerSquadPositions(*nodePos, len(garrisonData.SquadIDs))
+	garrisonPositions := spawning.GeneratePlayerSquadPositions(*nodePos, len(garrisonSquads))
 
-	enemyIDs, enemyPositions, err := spawning.GenerateAttackerSquads(manager, *nodePos, garrisonData.SquadIDs, encounterData)
+	enemyIDs, enemyPositions, err := spawning.GenerateAttackerSquads(manager, *nodePos, garrisonSquads, encounterData)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate attackers: %w", err)
 	}
@@ -89,7 +90,7 @@ func (s *GarrisonDefenseStarter) Prepare(manager *common.EntityManager) (*combat
 	spawnResult, err := assembleCombatFactions(
 		manager, s.EncounterID,
 		"Garrison Defense", "Attacking Forces",
-		garrisonData.SquadIDs, enemyIDs,
+		garrisonSquads, enemyIDs,
 		garrisonPositions, enemyPositions,
 		true,
 	)

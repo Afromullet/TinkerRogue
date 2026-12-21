@@ -3,9 +3,21 @@ package worldgen
 import (
 	"game_main/core/common"
 	"game_main/core/coords"
+	testfx "game_main/testing"
 	"game_main/world/worldmapcore"
+	"os"
 	"testing"
 )
+
+// TestMain loads mapgenconfig.json, the only source of generator parameters, so
+// the smoke tests run the generators with the values the game ships.
+func TestMain(m *testing.M) {
+	testfx.UseRealAssets()
+	if err := LoadConfig(); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
 
 // withTestCoords resizes the global coords.CoordManager and coords.ScreenInfo
 // so generator index math matches the test's GenContext, restoring the
@@ -62,7 +74,7 @@ func TestRoomsCorridorsGeneratorInvariants(t *testing.T) {
 	withTestCoords(t, w, h)
 	ctx := worldmapcore.GenContext{Width: w, Height: h, TileSize: 16}
 
-	cfg := DefaultRoomsCorridorsConfig()
+	cfg := roomsCorridorsGenerator.config
 	cfg.Seed = 12345
 	gen := NewRoomsAndCorridorsGenerator(cfg)
 
@@ -93,7 +105,7 @@ func TestRoomsCorridorsGeneratorDeterminism(t *testing.T) {
 	withTestCoords(t, w, h)
 	ctx := worldmapcore.GenContext{Width: w, Height: h, TileSize: 16}
 
-	cfg := DefaultRoomsCorridorsConfig()
+	cfg := roomsCorridorsGenerator.config
 	cfg.Seed = 12345
 
 	first := NewRoomsAndCorridorsGenerator(cfg).Generate(ctx, worldmapcore.TileImageSet{})
@@ -114,7 +126,7 @@ func TestCavernGeneratorInvariants(t *testing.T) {
 	withTestCoords(t, w, h)
 	ctx := worldmapcore.GenContext{Width: w, Height: h, TileSize: 16}
 
-	cfg := DefaultCavernConfig()
+	cfg := cavernGenerator.config
 	cfg.Seed = 4242 // seeds the noise; the walk/CA use the global RNG below
 	common.SetRNGSeed(4242, 4242)
 
@@ -138,7 +150,7 @@ func TestCavernGeneratorDeterminism(t *testing.T) {
 	withTestCoords(t, w, h)
 	ctx := worldmapcore.GenContext{Width: w, Height: h, TileSize: 16}
 
-	cfg := DefaultCavernConfig()
+	cfg := cavernGenerator.config
 	cfg.Seed = 4242
 
 	// CavernGenerator seeds only its noise from config; chamber placement and

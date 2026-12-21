@@ -22,9 +22,7 @@ import (
 type CombatService struct {
 	EntityManager   *common.EntityManager
 	TurnManager     *combatcore.TurnManager
-	FactionManager  *combatstate.CombatFactionManager
 	MovementSystem  *combatcore.CombatMovementSystem
-	CombatCache     *combatstate.CombatQueryCache
 	CombatActSystem *combatcore.CombatActionSystem
 
 	// Battle recording for export
@@ -52,26 +50,23 @@ type CombatService struct {
 // PowerLogger is set up by setupPowerDispatch which also routes ability and
 // gear messages through it.
 func NewCombatService(manager *common.EntityManager) *CombatService {
-	cache := combatstate.NewCombatQueryCache(manager)
 	battleRecorder := battlelog.NewBattleRecorder()
-	combatActSystem := combatcore.NewCombatActionSystem(manager, cache)
-	movementSystem := combatcore.NewMovementSystem(manager, common.GlobalPositionSystem, cache)
-	turnManager := combatcore.NewTurnManager(manager, cache)
+	combatActSystem := combatcore.NewCombatActionSystem(manager)
+	movementSystem := combatcore.NewMovementSystem(manager, common.GlobalPositionSystem)
+	turnManager := combatcore.NewTurnManager(manager)
 
 	combatActSystem.SetBattleRecorder(battleRecorder)
 
 	cs := &CombatService{
 		EntityManager:   manager,
 		TurnManager:     turnManager,
-		FactionManager:  combatstate.NewCombatFactionManager(manager, cache),
 		MovementSystem:  movementSystem,
-		CombatCache:     cache,
 		CombatActSystem: combatActSystem,
 		BattleRecorder:  battleRecorder,
 		AI:              NewAICoordinator(),
-		Powers:          NewPowerOrchestrator(manager, cache),
+		Powers:          NewPowerOrchestrator(manager),
 		guiHooks:        &GUIHooks{},
-		exit:            NewCombatExitController(manager, turnManager, cache),
+		exit:            NewCombatExitController(manager, turnManager),
 	}
 
 	// Install the shared logger (creates perkDispatcher inside the orchestrator)
@@ -91,9 +86,17 @@ func (cs *CombatService) SetOnTurnEndGUI(fn func(round int)) {
 	cs.guiHooks.OnTurnEnd = fn
 }
 
-// GetChargeTracker returns the artifact charge tracker for the current battle.
-func (cs *CombatService) GetChargeTracker() *artifacts.ArtifactChargeTracker {
-	return cs.Powers.ChargeTracker()
+// ActivateArtifact activates an artifact for a faction. All rules (whose turn it
+// is, who has the artifact, charges, which squads are legal targets) are checked
+// by the artifact dispatcher; callers pass only who, what and at whom.
+func (cs *CombatService) ActivateArtifact(factionID ecs.EntityID, behaviorKey string, targetSquadID ecs.EntityID) error {
+	return cs.Powers.ActivateArtifact(factionID, behaviorKey, targetSquadID)
+}
+
+// CanActivateArtifact reports whether a faction has a charged copy of an
+// artifact to use. For display; ActivateArtifact checks everything.
+func (cs *CombatService) CanActivateArtifact(factionID ecs.EntityID, behaviorKey string) bool {
+	return cs.Powers.CanActivateArtifact(factionID, behaviorKey)
 }
 
 // InitializeCombat initializes combat with the given factions. Squad-to-faction
@@ -101,10 +104,8 @@ func (cs *CombatService) GetChargeTracker() *artifacts.ArtifactChargeTracker {
 // EnrollSquadsAtPositions; this method only runs the per-faction artifact and
 // perk setup that depends on faction membership being complete.
 func (cs *CombatService) InitializeCombat(factionIDs []ecs.EntityID) error {
-	// Clear all charge/pending state for the new battle. The tracker instance
-	// is shared with the ArtifactDispatcher; resetting in place preserves the
-	// pipeline subscriber bindings rather than swapping the tracker out.
-	cs.Powers.ChargeTracker().Reset()
+	// No artifact charge or pending effect carries over from an earlier battle.
+	artifacts.ClearCombatState(cs.EntityManager)
 
 	// Apply minor artifact effects to all factions before combat initialization
 	for _, factionID := range factionIDs {
@@ -168,6 +169,9 @@ func (cs *CombatService) TeardownCombat(enemySquadIDs []ecs.EntityID) {
 	// Remove all active effects from player units before leaving combat
 	cs.cleanupEffects()
 
+	// Artifact charges and pending effects are per-battle state on squads
+	artifacts.ClearCombatState(cs.EntityManager)
+
 	// Strip combat state from player squads via direct calls into the owning
 	// packages. Must happen BEFORE faction entities are disposed:
 	// collectPlayerSquadIDs reads FactionMembershipComponent to identify
@@ -190,7 +194,6 @@ func (cs *CombatService) TeardownCombat(enemySquadIDs []ecs.EntityID) {
 
 	// Dispose all combat entities in one pass
 	cs.disposeMatching(combatstate.FactionTag, "factions", nil)
-	cs.disposeMatching(combatstate.ActionStateTag, "action states", nil)
 	cs.disposeMatching(combatstate.TurnStateTag, "turn states", nil)
 	cs.disposeEnemySquads(enemySquadIDs)
 	cs.disposeMatching(squadcore.SquadMemberTag, "enemy units", func(entity *ecs.Entity) bool {
@@ -206,31 +209,11 @@ func (cs *CombatService) TeardownCombat(enemySquadIDs []ecs.EntityID) {
 	cs.Powers.Logger().Log("service", 0, "=== Combat Teardown Complete ===")
 }
 
-// cleanupEffects removes all active effects from player squad units only.
-// Enemy units are skipped — they're disposed seconds later in TeardownCombat and
-// don't need their effect components scrubbed. Filtering to player squads avoids
-// pointless work and the surprise of an effect counter incrementing for units
-// that are about to be deleted.
+// cleanupEffects removes every active effect in the world and restores the stats
+// they changed. It does not depend on faction membership: garrison squads have
+// theirs stripped before teardown runs, and they must not keep a battle's buffs.
 func (cs *CombatService) cleanupEffects() {
-	playerSquadSet := make(map[ecs.EntityID]bool)
-	for _, id := range cs.collectPlayerSquadIDs() {
-		playerSquadSet[id] = true
-	}
-
-	cleaned := 0
-	for _, result := range cs.EntityManager.World.Query(squadcore.SquadMemberTag) {
-		entity := result.Entity
-		member := common.GetComponentType[*squadcore.SquadMemberData](entity, squadcore.SquadMemberComponent)
-		if member == nil || !playerSquadSet[member.SquadID] {
-			continue
-		}
-		unitID := entity.GetID()
-		if effects.HasActiveEffects(unitID, cs.EntityManager) {
-			effects.RemoveAllEffects(unitID, cs.EntityManager)
-			cleaned++
-		}
-	}
-	if cleaned > 0 {
+	if cleaned := effects.RemoveAllEffectsInWorld(cs.EntityManager); cleaned > 0 {
 		cs.Powers.Logger().Log("service", 0, fmt.Sprintf("Cleaned up effects from %d units", cleaned))
 	}
 }

@@ -29,23 +29,47 @@ type BaseMode struct {
 	StatusLabel   *widget.Text            // Optional status label for display and logging - set by modes that need it
 	Panels        *PanelRegistry          // Built panels with type-safe access
 
-	modeName   string
-	returnMode string // Mode to return to on ESC/close
-	self       UIMode // Reference to concrete mode for panel building
+	modeName   ModeName
+	returnMode ModeName         // Mode to return to on ESC/close
+	self       UIMode           // Reference to concrete mode for panel building
+	dialogs    []*widget.Window // Modal dialogs opened through OpenDialog that may still be open
+}
+
+// OpenDialog shows a modal dialog on this mode's UI. Open dialogs this way, not
+// with GetEbitenUI().AddWindow: the mode's hotkeys and map clicks are suspended
+// while a dialog opened here is up.
+func (bm *BaseMode) OpenDialog(dialog *widget.Window) {
+	bm.ui.AddWindow(dialog)
+	bm.dialogs = append(bm.dialogs, dialog)
+}
+
+// HasOpenDialog reports whether a dialog opened with OpenDialog is still open.
+func (bm *BaseMode) HasOpenDialog() bool {
+	open := bm.dialogs[:0]
+	for _, dialog := range bm.dialogs {
+		if bm.ui.IsWindowOpen(dialog) {
+			open = append(open, dialog)
+		}
+	}
+	for i := len(open); i < len(bm.dialogs); i++ {
+		bm.dialogs[i] = nil
+	}
+	bm.dialogs = open
+	return len(bm.dialogs) > 0
 }
 
 // SetModeName sets the mode identifier
-func (bm *BaseMode) SetModeName(name string) {
+func (bm *BaseMode) SetModeName(name ModeName) {
 	bm.modeName = name
 }
 
 // SetReturnMode sets the mode to return to on ESC/close
-func (bm *BaseMode) SetReturnMode(name string) {
+func (bm *BaseMode) SetReturnMode(name ModeName) {
 	bm.returnMode = name
 }
 
 // GetReturnMode returns the mode name to return to on ESC/close
-func (bm *BaseMode) GetReturnMode() string {
+func (bm *BaseMode) GetReturnMode() ModeName {
 	return bm.returnMode
 }
 
@@ -96,11 +120,8 @@ func (bm *BaseMode) SetStatus(message string) {
 // mode-specific input.
 func (bm *BaseMode) HandleCommonInput(inputState *InputState) bool {
 	// ESC key - return to designated mode
-	if inputState.ActionActive(ActionCancel) {
-		if returnMode, exists := bm.ModeManager.GetMode(bm.returnMode); exists {
-			bm.ModeManager.RequestTransition(returnMode, "ESC pressed")
-			return true
-		}
+	if inputState.ActionActive(ActionCancel) && bm.returnMode != "" {
+		return bm.ModeManager.RequestModeTransition(bm.returnMode, "ESC pressed")
 	}
 	return false
 }
@@ -114,7 +135,7 @@ func (bm *BaseMode) GetEbitenUI() *ebitenui.UI {
 }
 
 // GetModeName returns identifier for this mode (for debugging/logging).
-func (bm *BaseMode) GetModeName() string {
+func (bm *BaseMode) GetModeName() ModeName {
 	return bm.modeName
 }
 

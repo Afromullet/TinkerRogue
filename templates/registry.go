@@ -10,9 +10,11 @@ import "fmt"
 //  2. NodeDefinitions before EncounterData (validateNodeEncounterLinks reads both;
 //     validateEncounterDefinitions consults NodeDefinitionTemplates for the
 //     required-IDs set via requiredNodeIDsFrom).
-//  3. Spells before UnitSpells (UnitSpells validates spell IDs exist in registry).
-//  4. InitialSetup last (references squad and faction types from earlier configs).
-//  5. MapGenConfig is the only optional loader; absence is a warning, not fatal.
+//  3. Monsters and Spells before UnitSpells (UnitSpells checks both exist).
+//  4. InitialSetup last; then validateCrossReferences checks references between files.
+//
+// Every file is required. mapgenconfig.json is not loaded here: world/worldgen
+// and world/garrisongen each read their own section of it.
 //
 // Registries are mutated only by their loaders; all 56 downstream consumers
 // read them after ReadGameData() returns.
@@ -35,9 +37,6 @@ var EncounterDefinitionTemplates []JSONEncounterDefinition
 
 // Influence interaction configuration
 var InfluenceConfigTemplate JSONInfluenceConfig
-
-// Map generation configuration (optional — nil means use code defaults)
-var MapGenConfigTemplate *JSONMapGenConfig
 
 // Name generation configuration
 var NameConfigTemplate JSONNameConfig
@@ -68,7 +67,6 @@ func ReadGameData() error {
 		{"power", ReadPowerConfig},
 		{"overworld", ReadOverworldConfig},
 		{"influence", ReadInfluenceConfig},
-		{"mapgen", ReadMapGenConfig},
 		// Phase D: spells before unit-spells (unit-spells validates spell IDs exist)
 		{"spells", LoadSpellDefinitions},
 		{"unitspells", LoadUnitSpellDefinitions},
@@ -80,6 +78,9 @@ func ReadGameData() error {
 		if err := l.fn(); err != nil {
 			return fmt.Errorf("ReadGameData: %s: %w", l.name, err)
 		}
+	}
+	if err := validateCrossReferences(); err != nil {
+		return fmt.Errorf("ReadGameData: references between files: %w", err)
 	}
 	return nil
 }

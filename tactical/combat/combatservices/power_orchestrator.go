@@ -3,7 +3,6 @@ package combatservices
 import (
 	"game_main/core/common"
 	"game_main/tactical/combat/combatcore"
-	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/combat/combattypes"
 	"game_main/tactical/powers/artifacts"
 	"game_main/tactical/powers/perks"
@@ -29,22 +28,18 @@ type GUIHooks struct {
 // directly — adding a new power system is a single subscriber registration in
 // WirePipeline, not a surgical edit to NewCombatService.
 type PowerOrchestrator struct {
-	chargeTracker      *artifacts.ArtifactChargeTracker
 	artifactDispatcher *artifacts.ArtifactDispatcher
 	perkDispatcher     *perks.SquadPerkDispatcher
 	pipeline           *powercore.PowerPipeline
 	logger             powercore.PowerLogger
 }
 
-// NewPowerOrchestrator constructs the orchestrator with its artifact pieces
-// already wired (charge tracker shared with the dispatcher) but without a
-// logger or perk dispatcher — those are set by InstallLogger so the same
-// logger instance flows through every subsystem.
-func NewPowerOrchestrator(manager *common.EntityManager, cache *combatstate.CombatQueryCache) *PowerOrchestrator {
-	chargeTracker := artifacts.NewArtifactChargeTracker()
+// NewPowerOrchestrator constructs the orchestrator with its artifact dispatcher
+// but without a logger or perk dispatcher — those are set by InstallLogger so
+// the same logger instance flows through every subsystem.
+func NewPowerOrchestrator(manager *common.EntityManager) *PowerOrchestrator {
 	return &PowerOrchestrator{
-		chargeTracker:      chargeTracker,
-		artifactDispatcher: artifacts.NewArtifactDispatcher(manager, cache, chargeTracker),
+		artifactDispatcher: artifacts.NewArtifactDispatcher(manager),
 		pipeline:           &powercore.PowerPipeline{},
 	}
 }
@@ -118,10 +113,9 @@ func (o *PowerOrchestrator) WirePipeline(
 // Logger returns the canonical PowerLogger installed via InstallLogger.
 func (o *PowerOrchestrator) Logger() powercore.PowerLogger { return o.logger }
 
-// ChargeTracker returns the per-battle artifact charge tracker. Callers reset
-// it via ChargeTracker().Reset() at the start of each combat.
-func (o *PowerOrchestrator) ChargeTracker() *artifacts.ArtifactChargeTracker {
-	return o.chargeTracker
+// CanActivateArtifact reports whether a faction has a charged copy of an artifact to use.
+func (o *PowerOrchestrator) CanActivateArtifact(factionID ecs.EntityID, behaviorKey string) bool {
+	return o.artifactDispatcher.CanActivate(factionID, behaviorKey)
 }
 
 // StartPerkTurnFor runs the perk turn-start step (state reset + TurnStart hooks)
@@ -132,4 +126,10 @@ func (o *PowerOrchestrator) StartPerkTurnFor(squadIDs []ecs.EntityID, round int,
 	if o.perkDispatcher != nil {
 		o.perkDispatcher.DispatchTurnStart(squadIDs, round, em)
 	}
+}
+
+// ActivateArtifact activates an artifact for a faction through the dispatcher's
+// validated entry point (see artifacts.ArtifactDispatcher.Activate).
+func (o *PowerOrchestrator) ActivateArtifact(factionID ecs.EntityID, behaviorKey string, targetSquadID ecs.EntityID) error {
+	return o.artifactDispatcher.Activate(factionID, behaviorKey, targetSquadID)
 }

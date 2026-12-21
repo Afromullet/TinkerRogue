@@ -30,11 +30,10 @@ type CombatThreatLayer struct {
 func NewCombatThreatLayer(
 	factionID ecs.EntityID,
 	manager *common.EntityManager,
-	cache *combatstate.CombatQueryCache,
 	baseThreatMgr *FactionThreatLevelManager,
 ) *CombatThreatLayer {
 	return &CombatThreatLayer{
-		ThreatLayerBase:     NewThreatLayerBase(factionID, manager, cache),
+		ThreatLayerBase:     NewThreatLayerBase(factionID, manager),
 		meleeThreatByPos:    make(map[coords.LogicalPosition]float64),
 		rangedPressureByPos: make(map[coords.LogicalPosition]float64),
 		baseThreatMgr:       baseThreatMgr,

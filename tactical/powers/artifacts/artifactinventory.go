@@ -9,16 +9,16 @@ import (
 // NewArtifactInventory creates a new empty artifact inventory with the given capacity.
 func NewArtifactInventory(maxArtifacts int) *ArtifactInventoryData {
 	return &ArtifactInventoryData{
-		OwnedArtifacts: make(map[string][]*ArtifactInstance),
-		MaxArtifacts:   maxArtifacts,
+		Owned:        make(map[string]int),
+		MaxArtifacts: maxArtifacts,
 	}
 }
 
 // totalInstanceCount returns the total number of artifact instances across all definition IDs.
 func totalInstanceCount(inv *ArtifactInventoryData) int {
 	count := 0
-	for _, instances := range inv.OwnedArtifacts {
-		count += len(instances)
+	for _, copies := range inv.Owned {
+		count += copies
 	}
 	return count
 }

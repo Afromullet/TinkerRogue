@@ -182,10 +182,8 @@ func (rr *RaidRunner) SelectRoom(nodeID int) (RoomOutcome, error) {
 
 	switch room.RoomType {
 	case garrisongen.GarrisonRoomRestRoom:
-		if RaidConfig != nil {
-			for _, squadID := range raidState.PlayerSquadIDs {
-				combatlifecycle.ApplyHPRecovery(rr.manager, squadID, RaidConfig.Recovery.RestRoomHPPercent)
-			}
+		for _, squadID := range raidState.PlayerSquadIDs {
+			combatlifecycle.ApplyHPRecovery(rr.manager, squadID, RaidConfig.Recovery.RestRoomHPPercent)
 		}
 		MarkRoomCleared(rr.manager, room.NodeID, room.FloorNumber)
 		return RoomRested, nil

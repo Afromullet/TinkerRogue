@@ -15,6 +15,19 @@ func IsCombatActive(manager *common.EntityManager) bool {
 	return len(manager.World.Query(TurnStateTag)) > 0
 }
 
+// GetCurrentFaction returns the faction whose turn it is, or 0 if no combat is active.
+func GetCurrentFaction(manager *common.EntityManager) ecs.EntityID {
+	results := manager.World.Query(TurnStateTag)
+	if len(results) == 0 {
+		return 0
+	}
+	turnState := common.GetComponentType[*TurnStateData](results[0].Entity, TurnStateComponent)
+	if turnState == nil || turnState.CurrentTurnIndex < 0 || turnState.CurrentTurnIndex >= len(turnState.TurnOrder) {
+		return 0
+	}
+	return turnState.TurnOrder[turnState.CurrentTurnIndex]
+}
+
 // GetSquadFaction returns the faction ID for a squad in combat.
 // Returns 0 if squad is not in combat (doesn't have FactionMembershipComponent).
 func GetSquadFaction(squadID ecs.EntityID, manager *common.EntityManager) ecs.EntityID {
@@ -124,72 +137,6 @@ func IsSquad(entityID ecs.EntityID, manager *common.EntityManager) bool {
 
 	combatFaction := common.GetComponentType[*CombatFactionData](entity, FactionMembershipComponent)
 	return combatFaction != nil
-}
-
-// ========================================
-// ACTION STATE HELPERS
-// ========================================
-
-// CreateActionStateForSquad creates an ActionStateData entity for a squad.
-// MovementRemaining is initialized from the squad's actual speed.
-func CreateActionStateForSquad(manager *common.EntityManager, squadID ecs.EntityID) {
-	movementSpeed := squadcore.GetSquadMovementSpeedOrDefault(squadID, manager)
-
-	actionEntity := manager.World.NewEntity()
-	actionEntity.AddComponent(ActionStateComponent, &ActionStateData{
-		SquadID:           squadID,
-		HasMoved:          false,
-		HasActed:          false,
-		MovementRemaining: movementSpeed,
-	})
-}
-
-// CanSquadAct checks if a squad can perform an action this turn (uses cached query for O(k) performance)
-func CanSquadAct(cache *CombatQueryCache, squadID ecs.EntityID, manager *common.EntityManager) bool {
-	actionState := cache.FindActionStateBySquadID(squadID)
-	if actionState == nil {
-		return false
-	}
-	return !actionState.HasActed
-}
-
-// CanSquadMove checks if a squad can still move this turn (uses cached query for O(k) performance)
-func CanSquadMove(cache *CombatQueryCache, squadID ecs.EntityID, manager *common.EntityManager) bool {
-	actionState := cache.FindActionStateBySquadID(squadID)
-	if actionState == nil {
-		return false
-	}
-	return actionState.MovementRemaining > 0
-}
-
-// MarkSquadAsActed marks a squad as having used its combat action.
-func MarkSquadAsActed(cache *CombatQueryCache, squadID ecs.EntityID, manager *common.EntityManager) {
-	actionState := cache.FindActionStateBySquadID(squadID)
-	if actionState == nil {
-		return
-	}
-	actionState.HasActed = true
-}
-
-// MarkSquadAsMoved marks a squad as having used movement
-func MarkSquadAsMoved(cache *CombatQueryCache, squadID ecs.EntityID, manager *common.EntityManager) {
-	actionState := cache.FindActionStateBySquadID(squadID)
-	if actionState == nil {
-		return
-	}
-	actionState.HasMoved = true
-}
-
-// DecrementMovementRemaining reduces squad's remaining movement
-func DecrementMovementRemaining(cache *CombatQueryCache, squadID ecs.EntityID, amount int, manager *common.EntityManager) {
-	actionState := cache.FindActionStateBySquadID(squadID)
-	if actionState == nil {
-		return
-	}
-	actionState.MovementRemaining -= amount
-	if actionState.MovementRemaining < 0 {
-		actionState.MovementRemaining = 0
-	}
 }
 
 // ========================================

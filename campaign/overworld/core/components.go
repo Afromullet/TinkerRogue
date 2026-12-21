@@ -31,9 +31,6 @@ var (
 	OverworldEncounterComponent *ecs.Component
 )
 
-// GarrisonComponent tracks squads garrisoned at a node
-var GarrisonComponent *ecs.Component
-
 // OverworldFactionData - Renamed to avoid conflict with combat.FactionComponent
 // Represents persistent strategic factions on the overworld
 type OverworldFactionData struct {
@@ -80,12 +77,6 @@ type OverworldEncounterData struct {
 
 	// Garrison defense fields
 	AttackingFactionType FactionType // Faction attacking the garrisoned node
-}
-
-// GarrisonData tracks squads garrisoned at an overworld node.
-// Attached to node entities that have a garrison. Not all nodes need it.
-type GarrisonData struct {
-	SquadIDs []ecs.EntityID // Squads assigned to garrison this node
 }
 
 // PendingRaid describes an NPC faction raid targeting a player-owned garrisoned node.

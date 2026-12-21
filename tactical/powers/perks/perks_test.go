@@ -90,7 +90,9 @@ var perkRegistryLoadOnce sync.Once
 // Relies on TestMain to set the asset-root env var.
 func setupTestPerkRegistry() {
 	perkRegistryLoadOnce.Do(func() {
-		_ = LoadPerkDefinitions()
+		if err := LoadPerkDefinitions(); err != nil {
+			panic(err)
+		}
 	})
 }
 
@@ -267,7 +269,7 @@ func TestEquipPerk_Success(t *testing.T) {
 	setupTestPerkRegistry()
 
 	squadID := createTestSquadWithPerks(manager)
-	err := EquipPerk(squadID, PerkCounterpunch, MaxPerkSlots, manager)
+	err := EquipPerk(squadID, PerkCounterpunch, manager)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -281,7 +283,7 @@ func TestEquipPerk_AlreadyEquipped(t *testing.T) {
 	setupTestPerkRegistry()
 
 	squadID := createTestSquadWithPerks(manager, PerkCounterpunch)
-	err := EquipPerk(squadID, PerkCounterpunch, MaxPerkSlots, manager)
+	err := EquipPerk(squadID, PerkCounterpunch, manager)
 	if err == nil {
 		t.Error("Expected error when equipping already-equipped perk")
 	}
@@ -292,7 +294,7 @@ func TestEquipPerk_SlotsFull(t *testing.T) {
 	setupTestPerkRegistry()
 
 	squadID := createTestSquadWithPerks(manager, PerkCounterpunch, PerkFortify, PerkOpeningSalvo)
-	err := EquipPerk(squadID, PerkResolute, MaxPerkSlots, manager)
+	err := EquipPerk(squadID, PerkResolute, manager)
 	if err == nil {
 		t.Error("Expected error when all slots are full")
 	}
@@ -304,21 +306,21 @@ func TestEquipPerk_ExclusionBlocks(t *testing.T) {
 
 	// cleave <-> precision_strike
 	squadID := createTestSquadWithPerks(manager, PerkCleave)
-	err := EquipPerk(squadID, PerkPrecisionStrike, MaxPerkSlots, manager)
+	err := EquipPerk(squadID, PerkPrecisionStrike, manager)
 	if err == nil {
 		t.Error("Expected error for mutually exclusive perks cleave/precision_strike")
 	}
 
 	// reckless_assault <-> stalwart
 	squadID2 := createTestSquadWithPerks(manager, PerkRecklessAssault)
-	err = EquipPerk(squadID2, PerkStalwart, MaxPerkSlots, manager)
+	err = EquipPerk(squadID2, PerkStalwart, manager)
 	if err == nil {
 		t.Error("Expected error for mutually exclusive perks reckless_assault/stalwart")
 	}
 
 	// bloodlust <-> field_medic
 	squadID3 := createTestSquadWithPerks(manager, PerkBloodlust)
-	err = EquipPerk(squadID3, PerkFieldMedic, MaxPerkSlots, manager)
+	err = EquipPerk(squadID3, PerkFieldMedic, manager)
 	if err == nil {
 		t.Error("Expected error for mutually exclusive perks bloodlust/field_medic")
 	}
@@ -329,7 +331,7 @@ func TestEquipPerk_NonExclusiveAllowed(t *testing.T) {
 	setupTestPerkRegistry()
 
 	squadID := createTestSquadWithPerks(manager, PerkCounterpunch)
-	err := EquipPerk(squadID, PerkFortify, MaxPerkSlots, manager)
+	err := EquipPerk(squadID, PerkFortify, manager)
 	if err != nil {
 		t.Fatalf("Expected no error for non-exclusive perks, got %v", err)
 	}
@@ -870,22 +872,22 @@ func TestMultiPerk_ExclusionPreventsCleaveAndPrecisionStrike(t *testing.T) {
 	setupTestPerkRegistry()
 
 	squadID := createTestSquadWithPerks(manager)
-	err := EquipPerk(squadID, PerkCleave, MaxPerkSlots, manager)
+	err := EquipPerk(squadID, PerkCleave, manager)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = EquipPerk(squadID, PerkPrecisionStrike, MaxPerkSlots, manager)
+	err = EquipPerk(squadID, PerkPrecisionStrike, manager)
 	if err == nil {
 		t.Error("Should not be able to equip both Cleave and Precision Strike")
 	}
 
 	// Reverse order should also fail
 	squadID2 := createTestSquadWithPerks(manager)
-	err = EquipPerk(squadID2, PerkPrecisionStrike, MaxPerkSlots, manager)
+	err = EquipPerk(squadID2, PerkPrecisionStrike, manager)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = EquipPerk(squadID2, PerkCleave, MaxPerkSlots, manager)
+	err = EquipPerk(squadID2, PerkCleave, manager)
 	if err == nil {
 		t.Error("Should not be able to equip both Precision Strike and Cleave")
 	}
@@ -1144,15 +1146,12 @@ func TestDeadshotsPatience_HitModifierIsAccuracyBonus(t *testing.T) {
 // ========================================
 
 // TestNoOrphanPerks fails if any perk has a JSON definition without a
-// registered behavior (or vice versa). Mirrors the boot-time
-// reportCoverage("perk", ValidateHookCoverage()) guard so drift is caught at
-// pre-merge time, not just at startup.
+// registered behavior (or vice versa). Mirrors the boot-time check in
+// gamedata.LoadGameData so drift is caught at pre-merge time, not just at startup.
 func TestNoOrphanPerks(t *testing.T) {
 	setupTestPerkRegistry()
-	if errs := ValidateHookCoverage(); len(errs) != 0 {
-		for _, e := range errs {
-			t.Error(e)
-		}
+	if err := ValidateHookCoverage(); err != nil {
+		t.Error(err)
 	}
 }
 

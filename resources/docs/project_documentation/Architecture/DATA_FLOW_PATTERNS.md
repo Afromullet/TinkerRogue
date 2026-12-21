@@ -1,5 +1,39 @@
 # Data Flow Patterns
 
+> **Updated 2026-12-13 (overworld combat results).** Text below that names any of the following is out of date:
+>
+> - **Casualties.** `combatlifecycle.CountDeadUnits` is deleted (dead units are disposed during combat, so it always returned 0). `OverworldCombatResolver.EnemyUnitsAtStart` is recorded when combat is prepared and the resolver subtracts the enemies still alive. A win now weakens or destroys the threat.
+> - **Garrisons.** `core.GarrisonData`, `GarrisonComponent` and `garrison.GetGarrisonAtNode` are deleted. `SquadData.GarrisonedAtNodeID` on the squad is the only record (NPC garrison squads included); `garrison.SquadsAtNode(manager, nodeID)` is the query. `garrison.ReleaseGarrison` frees owned squads and disposes NPC squads when a node changes owner or is destroyed. Auto-deploy skips garrisoned squads.
+> - **Threat intensity.** `threat.SetThreatIntensity` is the one writer: it clamps to 0..max and sets the influence radius.
+> - **Victory.** `tick.AdvanceTick(manager)` checks `victory.CheckVictoryCondition` every tick and sets `TickStateData.IsGameOver`; `TickResult.GameOver` and `GameOverReason` report it. Conditions: defeat by the two thresholds in `overworldconfig.json`; victory when every threat is eliminated after one has existed. The survival and faction-defeat conditions, `VictoryTimeLimit`, `VictoryFactionDefeat`, `TicksToSurvive` and `TargetFactionType` are deleted.
+> - **Fortification.** `factionAI.fortificationStrengthGain` in `overworldconfig.json` is the base strength a faction gains per Fortify action, scaled by difficulty.
+
+> **Updated 2026-12-13 (one boot-time data load).** Text below that names any of the following is out of date:
+>
+> - **Loading.** `setup/gamedata.LoadGameData() error` loads and cross-checks every gamedata file; `main` is the only fatal point. `gamesetup.LoadGameData`, `reportCoverage` and the raid loads in `game_main/setup.go` are gone. Every file is required and goes through `templates.Loader[T]`; a broken combat balance, raid or map-generation file now stops the game at boot.
+> - **No code defaults.** The AI threat accessors, role multipliers, composition bonuses, raid accessors and encounter difficulty lookup read loaded data only. `evaluation.GetPowerConfigByProfile(name)` is `evaluation.GetPowerConfig()`.
+> - **Map generation.** `mapgenconfig.json` is the only source. `worldgen.LoadConfig` and `garrisongen.LoadConfig` read their sections; `worldgen.ConfigOverride`, `gamesetup.InitMapGenConfigOverride`, the `Default*Config()` functions, `garrisongen.SetGarrisonFloorScaling` and the `templates` map-generation DTOs are deleted.
+> - **`core/config`.** `config.Default*` and `config.SetConfigFromJSON` are replaced by `config.Combat` and `config.Display` (for example `config.Combat.BaseCapacity`, `config.Display.TilePixels`). `coords.ApplyDisplayConfig()` rebuilds the coordinate manager after load.
+> - **Factions and squad types.** `core.ParseFactionType` replaces `factionTypeFromString`; starting squad types are `squadcore.StartingSquadRecipes`.
+
+> **Updated 2026-12-13 (powers state is derived).** Three stored copies are gone; text below that describes them is out of date:
+>
+> - **Spell list.** `SpellBookData`/`SpellBookComponent` are deleted. `spells.GetSquadSpellIDs(squadID, manager)` computes the list each time: the leader's unit-type spells that the owning commander has unlocked. Mana is given by `spells.EnsureSquadMana` when a squad is created or enters combat. Saves no longer contain a spellbook.
+> - **Artifacts.** The squad's `EquipmentData.EquippedArtifacts` is the only record of who carries what. `ArtifactInventoryData.Owned` is copies owned per artifact ID; a copy is available when fewer squads carry it than are owned (`SquadsCarrying`, `IsArtifactAvailable(inv, id, manager)`), so an artifact on a destroyed squad returns to the inventory. `ArtifactInstance` and `MarkArtifactEquipped/Available` are deleted; `UnequipArtifact(squadID, artifactID, manager)` no longer takes a player ID. The gear save chunk writes `owned` and still reads the old `ownedArtifacts` list.
+> - **Artifact battle state.** `ArtifactChargeTracker` and `PendingEffectQueue` are deleted. Charges are `ArtifactChargeData` on the squad carrying the copy (so each copy has its own charge) and a deferred effect is `PendingArtifactEffectsData` on the squad it will hit, applied at that squad's turn start (`artifacts/combatstate.go`). `BehaviorContext` carries `SourceSquadID` instead of a tracker; `artifacts.ClearCombatState` runs at combat start and teardown; the GUI asks `CombatService.CanActivateArtifact(factionID, behaviorKey)`.
+> - **Effects.** `ActiveEffect.Applied` records the change actually made and removal reverses exactly that. `effects.RemoveAllEffectsInWorld` cleans every unit at combat teardown.
+
+> **Updated 2026-12-13 (rules at the entry points).** These functions now enforce their own rules, so the combat screen, the AI and tests all get the same game:
+>
+> - `spells.ExecuteSpellCast(casterSquadID, spellID, spells.SpellTarget{...}, manager)` checks that it is the caster's turn, that the squad has not acted, mana and spellbook, and that targets are on the right side (damage and debuffs hit enemies, buffs affect friendly squads). For an area spell it finds the affected squads itself and it uses the caster's action. AoE geometry is `spells.AreaTiles` (clipped to the map; a Cone is a widening wedge of length × length tiles); `visual/graphics/drawableshapes.go` is deleted. Rotation is bound to Q and E.
+> - Artifacts are activated with `CombatService.ActivateArtifact(factionID, behaviorKey, targetSquadID)`, which goes to `artifacts.ArtifactDispatcher.Activate`: turn, ownership, charge and target side are checked there and it builds its own context and logger.
+> - `progression.EquipPerk(squadID, perkID, manager)` checks that the squad's owner has unlocked the perk, then applies the slot rules in `perks.EquipPerk` (which no longer takes a slot count). Perks no longer have roles.
+> - `CombatMovementSystem.MoveSquad` enforces zone of control.
+> - `node.CreatePlayerNode(..., commanderPos)` validates placement and cost itself.
+>
+> Passages below that show the GUI doing these checks, or the old signatures, describe the old code.
+
+
 > **Updated 2026-12-13 (building units and squads).** There is one unit builder, `squadcore.buildUnit` (exported as `CreateUnitEntity` for a unit outside a squad), and one way to create a squad with units, `squadcore.CreateSquad(manager, SquadSpec{...})`, which replaces `CreateSquadFromTemplate`. A `UnitTemplate` no longer carries a grid position or a leader flag; those are on `squadcore.UnitPlacement`. Generated squads get their formation from `squadcore.SquadLayout`. `templates/entity_factory.go` (`CreateCreatureEntity`, `CreateUnit`, `EntityConfig`) is deleted. Passages below that name those functions describe the old code.
 
 

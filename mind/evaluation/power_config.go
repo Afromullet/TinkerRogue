@@ -20,25 +20,14 @@ type PowerConfig struct {
 	HealthPenalty float64 // Exponent for health-based power scaling (e.g., 2.0 = squared)
 }
 
-// Power calculation constants
-const (
-	// Default category weights for balanced profile
-	DefaultOffensiveWeight = 0.4
-	DefaultDefensiveWeight = 0.4
-	DefaultUtilityWeight   = 0.2
-)
-
-// --- Data-Driven Accessor Functions ---
-// These functions retrieve power evaluation configuration from JSON templates.
-// They replace direct constant/map access to enable designer-friendly tuning.
-
-// GetPowerConfigByProfile returns power configuration for the specified profile name.
-// Converts JSON profile to runtime PowerConfig struct.
-// Falls back to default balanced profile if not found.
-func GetPowerConfigByProfile(profileName string) *PowerConfig {
-	// Try to find profile in loaded config
+// GetPowerConfig returns the weights used to score squad power: the default
+// profile from powerconfig.json, which the loader guarantees exists
+// (templates.DefaultPowerProfile). There is one profile and one accessor; if a
+// second weighting is ever needed, add a typed name and an error on a miss
+// rather than a string lookup with a silent fallback.
+func GetPowerConfig() *PowerConfig {
 	for _, profile := range templates.PowerConfigTemplate.Profiles {
-		if profile.Name == profileName {
+		if profile.Name == templates.DefaultPowerProfile {
 			return &PowerConfig{
 				OffensiveWeight: profile.OffensiveWeight,
 				DefensiveWeight: profile.DefensiveWeight,
@@ -47,11 +36,6 @@ func GetPowerConfigByProfile(profileName string) *PowerConfig {
 			}
 		}
 	}
-	// Fallback to default balanced profile
-	return &PowerConfig{
-		OffensiveWeight: DefaultOffensiveWeight,
-		DefensiveWeight: DefaultDefensiveWeight,
-		UtilityWeight:   DefaultUtilityWeight,
-		HealthPenalty:   2.0,
-	}
+	// Only reachable when powerconfig.json has not been loaded.
+	return &PowerConfig{}
 }

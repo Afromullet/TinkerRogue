@@ -34,8 +34,14 @@ type ActiveEffect struct {
 	Name           string
 	Source         EffectSource
 	Stat           StatType
-	Modifier       int // positive = buff, negative = debuff
+	Modifier       int // requested change: positive = buff, negative = debuff
 	RemainingTurns int // -1 = permanent (equipment/perks), 0 = expired
+
+	// Applied is the change the effect actually made to the stat. It differs from
+	// Modifier when the stat was clamped at 0 (a -2 debuff on a stat of 1 applies
+	// -1). Removing the effect undoes exactly this amount, so applying and
+	// removing always cancel out. Set by ApplyEffect.
+	Applied int
 }
 
 // ActiveEffectsData is the ECS component attached to entities with active effects.

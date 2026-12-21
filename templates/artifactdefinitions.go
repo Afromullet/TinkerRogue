@@ -1,12 +1,22 @@
 package templates
 
-import "log"
+import (
+	"fmt"
+	"log"
+)
 
 // ArtifactStatModifier defines one stat change an artifact applies.
 type ArtifactStatModifier struct {
 	Stat     string `json:"stat"`
 	Modifier int    `json:"modifier"`
 }
+
+// Artifact tiers. A minor artifact is a set of stat modifiers; a major artifact
+// is a behavior implemented in tactical/powers/artifacts.
+const (
+	ArtifactTierMinor = "minor"
+	ArtifactTierMajor = "major"
+)
 
 // ArtifactDefinition is a static blueprint for an artifact loaded from JSON.
 type ArtifactDefinition struct {
@@ -31,45 +41,38 @@ type artifactDataFile struct {
 	Artifacts []ArtifactDefinition `json:"artifacts"`
 }
 
-// LoadArtifactDefinitions reads artifact definitions from JSON files and populates ArtifactRegistry.
-// Missing files are non-fatal (registry stays empty).
+// LoadArtifactDefinitions reads the minor and major artifact files and replaces
+// ArtifactRegistry. An ID may appear only once across both files.
 func LoadArtifactDefinitions() error {
-	total := 0
-	n, err := loadArtifactFile(MinorArtifactDataPath)
-	if err != nil {
-		return err
+	registry := make(map[string]*ArtifactDefinition)
+	files := []struct{ path, tier string }{
+		{MinorArtifactDataPath, ArtifactTierMinor},
+		{MajorArtifactDataPath, ArtifactTierMajor},
 	}
-	total += n
-	n, err = loadArtifactFile(MajorArtifactDataPath)
-	if err != nil {
-		return err
-	}
-	total += n
-	log.Printf("[templates] artifacts loaded: %d definitions", total)
-	return nil
-}
-
-// loadArtifactFile reads a single artifact JSON file and adds entries to ArtifactRegistry.
-// Returns the number of artifacts loaded.
-func loadArtifactFile(path string) (int, error) {
-	loader := Loader[artifactDataFile]{
-		Name:     "artifacts",
-		Path:     path,
-		Optional: true,
-	}
-	artifactFile, err := loader.Load()
-	if err != nil {
-		return 0, err
-	}
-
-	for i := range artifactFile.Artifacts {
-		artifact := &artifactFile.Artifacts[i]
-		// Major artifacts use their ID as the behavior key
-		if artifact.Tier == "major" && artifact.Behavior == "" {
-			artifact.Behavior = artifact.ID
+	for _, f := range files {
+		tier := f.tier
+		loader := Loader[artifactDataFile]{
+			Name:     tier + " artifacts",
+			Path:     f.path,
+			Validate: func(file *artifactDataFile) error { return validateArtifactFile(file, tier) },
 		}
-		ArtifactRegistry[artifact.ID] = artifact
+		artifactFile, err := loader.Load()
+		if err != nil {
+			return err
+		}
+		for i := range artifactFile.Artifacts {
+			artifact := &artifactFile.Artifacts[i]
+			// Major artifacts use their ID as the behavior key
+			if artifact.Tier == ArtifactTierMajor && artifact.Behavior == "" {
+				artifact.Behavior = artifact.ID
+			}
+			if _, exists := registry[artifact.ID]; exists {
+				return fmt.Errorf("templates: validate artifacts: id %q is defined in both artifact files", artifact.ID)
+			}
+			registry[artifact.ID] = artifact
+		}
 	}
-
-	return len(artifactFile.Artifacts), nil
+	ArtifactRegistry = registry
+	log.Printf("[templates] artifacts loaded: %d definitions", len(registry))
+	return nil
 }

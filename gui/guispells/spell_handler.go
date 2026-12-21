@@ -2,13 +2,12 @@ package guispells
 
 import (
 	"game_main/core/coords"
+	"game_main/gui/framework"
 	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/powers/spells"
 	"game_main/templates"
 	"game_main/visual/graphics"
 	"game_main/visual/vfx"
-
-	"github.com/bytearena/ecs"
 )
 
 // SpellCastingHandler manages the full spell casting workflow:
@@ -16,9 +15,12 @@ import (
 type SpellCastingHandler struct {
 	deps *SpellCastingDeps
 
-	// AoE targeting state
-	activeShape *graphics.BaseShape
-	prevIndices []int // for clearing highlights
+	// AoE targeting state. The area itself is computed by spells.AreaTiles; the
+	// handler only remembers which spell is being aimed, its facing, and which
+	// tiles it last tinted.
+	aoeSpell     *templates.SpellDefinition
+	aoeDirection spells.ShapeDirection
+	prevIndices  []int // for clearing highlights
 }
 
 // NewSpellCastingHandler creates a new spell casting handler.
@@ -28,10 +30,10 @@ func NewSpellCastingHandler(deps *SpellCastingDeps) *SpellCastingHandler {
 	}
 }
 
-// EnterSpellMode sets the spell mode flag. The handler is the single authority
-// for all InSpellMode transitions (enter, cancel, and post-cast clear).
+// EnterSpellMode makes spell casting the combat input mode. The handler is the
+// single authority for entering and leaving it (enter, cancel, post-cast clear).
 func (h *SpellCastingHandler) EnterSpellMode() {
-	h.deps.BattleState.InSpellMode = true
+	h.deps.BattleState.EnterInputMode(framework.CombatInputSpell)
 }
 
 // SelectSpell validates mana and enters targeting based on spell type.
@@ -53,19 +55,20 @@ func (h *SpellCastingHandler) SelectSpell(spellID templates.SpellID) {
 	h.deps.BattleState.SelectedSpellID = spellID
 
 	if !spell.IsSingleTarget() {
-		// Initialize AoE shape targeting
-		h.activeShape = createAoEShape(spell)
+		// Start AoE targeting with the default facing
+		h.aoeSpell = spell
+		h.aoeDirection = spells.DefaultShapeDirection
 	}
 }
 
 // IsInSpellMode returns true if spell mode is active (spell list or targeting).
 func (h *SpellCastingHandler) IsInSpellMode() bool {
-	return h.deps.BattleState.InSpellMode
+	return h.deps.BattleState.InInputMode(framework.CombatInputSpell)
 }
 
 // IsAoETargeting returns true if currently in AoE targeting mode.
 func (h *SpellCastingHandler) IsAoETargeting() bool {
-	return h.activeShape != nil
+	return h.aoeSpell != nil
 }
 
 // HasSelectedSpell returns true if a spell has been selected for targeting.
@@ -76,7 +79,7 @@ func (h *SpellCastingHandler) HasSelectedSpell() bool {
 // CancelSpellMode clears all spell state and overlays.
 func (h *SpellCastingHandler) CancelSpellMode() {
 	h.ClearOverlay()
-	h.deps.BattleState.InSpellMode = false
+	h.deps.BattleState.LeaveInputMode(framework.CombatInputSpell)
 	h.deps.BattleState.SelectedSpellID = ""
 }
 
@@ -109,13 +112,12 @@ func (h *SpellCastingHandler) CanSelectedSquadCast() bool {
 	if squadID == 0 {
 		return false
 	}
-	// Check squad has a spellbook
-	book := spells.GetSpellBook(squadID, h.deps.ECSManager)
-	if book == nil || len(book.SpellIDs) == 0 {
+	// Check the squad has any spell it can cast
+	if len(spells.GetSquadSpellIDs(squadID, h.deps.ECSManager)) == 0 {
 		return false
 	}
 	// Check squad hasn't already acted
-	actionState := h.deps.Queries.CombatCache.FindActionStateBySquadID(squadID)
+	actionState := combatstate.GetActionState(squadID, h.deps.ECSManager)
 	if actionState != nil && actionState.HasActed {
 		return false
 	}
@@ -129,11 +131,10 @@ func (h *SpellCastingHandler) CastBlockReason() string {
 	if squadID == 0 {
 		return "No squad selected"
 	}
-	book := spells.GetSpellBook(squadID, h.deps.ECSManager)
-	if book == nil || len(book.SpellIDs) == 0 {
+	if len(spells.GetSquadSpellIDs(squadID, h.deps.ECSManager)) == 0 {
 		return "Squad has no spells"
 	}
-	actionState := h.deps.Queries.CombatCache.FindActionStateBySquadID(squadID)
+	actionState := combatstate.GetActionState(squadID, h.deps.ECSManager)
 	if actionState != nil && actionState.HasActed {
 		return "Squad has already acted this turn"
 	}
@@ -143,6 +144,7 @@ func (h *SpellCastingHandler) CastBlockReason() string {
 // --- Targeting ---
 
 // HandleSingleTargetClick processes a click during single-target spell casting.
+// Whether the clicked squad is a legal target is decided by ExecuteSpellCast.
 func (h *SpellCastingHandler) HandleSingleTargetClick(mouseX, mouseY int) {
 	if h.deps.PlayerPos == nil {
 		return
@@ -150,22 +152,29 @@ func (h *SpellCastingHandler) HandleSingleTargetClick(mouseX, mouseY int) {
 
 	clickedPos := coords.MouseToLogicalPosition(mouseX, mouseY, *h.deps.PlayerPos)
 	clickedSquadID := combatstate.GetSquadAtPosition(clickedPos, h.deps.ECSManager)
-
 	if clickedSquadID == 0 {
 		return
 	}
 
-	encounterID := h.deps.Encounter.GetCurrentEncounterID()
-	if !h.deps.Queries.IsEnemySquadInEncounter(clickedSquadID, encounterID) {
-		return
-	}
-
-	h.executeSpellOnTargets([]ecs.EntityID{clickedSquadID}, nil)
+	h.castSelectedSpell(spells.SpellTarget{SquadID: clickedSquadID})
 }
 
-// HandleAoETargetingFrame updates the shape overlay to follow the mouse.
+// aoeIndices returns the tile indices of the area being aimed, placed at pos.
+func (h *SpellCastingHandler) aoeIndices(pos coords.LogicalPosition) []int {
+	return tilesToIndices(spells.AreaTiles(h.aoeSpell.Shape, pos, h.aoeDirection))
+}
+
+func tilesToIndices(tiles []coords.LogicalPosition) []int {
+	indices := make([]int, len(tiles))
+	for i, tile := range tiles {
+		indices[i] = coords.CoordManager.LogicalToIndex(tile)
+	}
+	return indices
+}
+
+// HandleAoETargetingFrame updates the area overlay to follow the mouse.
 func (h *SpellCastingHandler) HandleAoETargetingFrame(mouseX, mouseY int) {
-	if h.activeShape == nil || h.deps.PlayerPos == nil || h.deps.GameMap == nil {
+	if h.aoeSpell == nil || h.deps.PlayerPos == nil || h.deps.GameMap == nil {
 		return
 	}
 
@@ -174,17 +183,9 @@ func (h *SpellCastingHandler) HandleAoETargetingFrame(mouseX, mouseY int) {
 		h.deps.GameMap.ApplyColorMatrix(h.prevIndices, graphics.NewEmptyMatrix())
 	}
 
-	// Convert mouse to logical via global CoordManager (correct screen dimensions),
-	// then back to pixel for shape positioning.
 	logicalPos := coords.MouseToLogicalPosition(mouseX, mouseY, *h.deps.PlayerPos)
-	pixelPos := coords.CoordManager.LogicalToPixel(logicalPos)
+	indices := h.aoeIndices(logicalPos)
 
-	// Update shape position and get indices
-	h.activeShape.UpdatePosition(pixelPos.X, pixelPos.Y)
-	indices := h.activeShape.GetIndices()
-
-	// Apply spell overlay color to each tile (ApplyColorMatrixToIndex
-	// bounds-checks internally).
 	spellOverlay := graphics.ColorMatrix{R: 0.8, G: 0.2, B: 0.8, A: 0.4}
 	for _, idx := range indices {
 		h.deps.GameMap.ApplyColorMatrixToIndex(idx, spellOverlay)
@@ -193,53 +194,28 @@ func (h *SpellCastingHandler) HandleAoETargetingFrame(mouseX, mouseY int) {
 	h.prevIndices = indices
 }
 
-// HandleAoEConfirmClick gathers squads in the AoE area and executes the spell.
+// HandleAoEConfirmClick casts the area spell at the clicked tile with the current
+// facing. Which squads it affects is decided by ExecuteSpellCast.
 func (h *SpellCastingHandler) HandleAoEConfirmClick(mouseX, mouseY int) {
-	if h.activeShape == nil || h.deps.PlayerPos == nil {
+	if h.aoeSpell == nil || h.deps.PlayerPos == nil {
 		return
 	}
 
-	// Convert mouse to logical via global CoordManager (correct screen dimensions),
-	// then back to pixel for shape positioning.
 	logicalPos := coords.MouseToLogicalPosition(mouseX, mouseY, *h.deps.PlayerPos)
-	pixelPos := coords.CoordManager.LogicalToPixel(logicalPos)
-	h.activeShape.UpdatePosition(pixelPos.X, pixelPos.Y)
-
-	// Gather squads in the affected tiles
-	indices := h.activeShape.GetIndices()
-	squadSet := make(map[ecs.EntityID]bool)
-
-	for _, idx := range indices {
-		logicalPos := coords.CoordManager.IndexToLogical(idx)
-		squadID := combatstate.GetSquadAtPosition(logicalPos, h.deps.ECSManager)
-		if squadID != 0 && h.deps.Queries.IsEnemySquadInEncounter(squadID, h.deps.Encounter.GetCurrentEncounterID()) {
-			squadSet[squadID] = true
-		}
-	}
-
-	if len(squadSet) == 0 {
-		return
-	}
-
-	targetIDs := make([]ecs.EntityID, 0, len(squadSet))
-	for id := range squadSet {
-		targetIDs = append(targetIDs, id)
-	}
-
-	h.executeSpellOnTargets(targetIDs, &logicalPos)
+	h.castSelectedSpell(spells.SpellTarget{Position: logicalPos, Direction: h.aoeDirection})
 }
 
-// RotateShapeLeft rotates the AoE shape counterclockwise.
+// RotateShapeLeft rotates a directional area (line, cone) counterclockwise.
 func (h *SpellCastingHandler) RotateShapeLeft() {
-	if h.activeShape != nil && h.activeShape.Direction != nil {
-		*h.activeShape.Direction = graphics.RotateLeft(*h.activeShape.Direction)
+	if h.aoeSpell != nil && spells.IsDirectional(h.aoeSpell.Shape) {
+		h.aoeDirection = spells.RotateLeft(h.aoeDirection)
 	}
 }
 
-// RotateShapeRight rotates the AoE shape clockwise.
+// RotateShapeRight rotates a directional area (line, cone) clockwise.
 func (h *SpellCastingHandler) RotateShapeRight() {
-	if h.activeShape != nil && h.activeShape.Direction != nil {
-		*h.activeShape.Direction = graphics.RotateRight(*h.activeShape.Direction)
+	if h.aoeSpell != nil && spells.IsDirectional(h.aoeSpell.Shape) {
+		h.aoeDirection = spells.RotateRight(h.aoeDirection)
 	}
 }
 
@@ -248,30 +224,17 @@ func (h *SpellCastingHandler) ClearOverlay() {
 	if h.deps.GameMap != nil && len(h.prevIndices) > 0 {
 		h.deps.GameMap.ApplyColorMatrix(h.prevIndices, graphics.NewEmptyMatrix())
 	}
-	h.activeShape = nil
+	h.aoeSpell = nil
 	h.prevIndices = nil
-}
-
-// createAoEShape creates a BaseShape from the spell's shape definition.
-func createAoEShape(spell *templates.SpellDefinition) *graphics.BaseShape {
-	if spell.Shape == nil {
-		return graphics.CreateShapeFromConfig(nil)
-	}
-	return graphics.CreateShapeFromConfig(&graphics.ShapeConfig{
-		Type:   spell.Shape.Type,
-		Size:   spell.Shape.Size,
-		Length: spell.Shape.Length,
-		Width:  spell.Shape.Width,
-		Height: spell.Shape.Height,
-		Radius: spell.Shape.Radius,
-	})
 }
 
 // --- Execution ---
 
-// executeSpellOnTargets casts the selected spell on the given target squads.
-// targetPos is the clicked position for AoE spells (nil for single-target).
-func (h *SpellCastingHandler) executeSpellOnTargets(targetSquadIDs []ecs.EntityID, targetPos *coords.LogicalPosition) {
+// castSelectedSpell casts the selected spell at target. All rules (whose turn it
+// is, whether the squad has acted, mana, which squads are legal targets) are
+// enforced by spells.ExecuteSpellCast, which also uses the squad's action; this
+// method only shows the result.
+func (h *SpellCastingHandler) castSelectedSpell(target spells.SpellTarget) {
 	spellID := h.deps.BattleState.SelectedSpellID
 	if spellID == "" {
 		return
@@ -287,48 +250,39 @@ func (h *SpellCastingHandler) executeSpellOnTargets(targetSquadIDs []ecs.EntityI
 		return
 	}
 
-	result := spells.ExecuteSpellCast(squadID, spellID, targetSquadIDs, h.deps.ECSManager)
-
+	result := spells.ExecuteSpellCast(squadID, spellID, target, h.deps.ECSManager)
 	if !result.Success {
 		return
 	}
 
-	// Trigger VX at target positions
-	triggerSpellVX(spell, targetSquadIDs, targetPos, h.deps)
+	// Play the effect where the spell actually landed
+	triggerSpellVX(spell, result, h.deps)
 
 	// Clear AoE overlay before changing mode flags
 	h.ClearOverlay()
 
-	// Mark the casting squad as having acted (cannot attack after casting)
-	combatstate.MarkSquadAsActed(h.deps.Queries.CombatCache, squadID, h.deps.ECSManager)
-
 	// Clear spell mode
-	h.deps.BattleState.InSpellMode = false
+	h.deps.BattleState.LeaveInputMode(framework.CombatInputSpell)
 	h.deps.BattleState.SelectedSpellID = ""
 }
 
-// triggerSpellVX creates visual effects at the target location.
-// For AoE spells, targetPos is the clicked position; for single-target, it's nil and squad positions are used.
-func triggerSpellVX(spell *templates.SpellDefinition, targetSquadIDs []ecs.EntityID, targetPos *coords.LogicalPosition, deps *SpellCastingDeps) {
+// triggerSpellVX creates visual effects for a successful cast. An area spell
+// plays on the tiles the cast covered (as placed and rotated); a single-target
+// spell plays at each affected squad.
+func triggerSpellVX(spell *templates.SpellDefinition, result *spells.SpellCastResult, deps *SpellCastingDeps) {
 	playerPos := deps.PlayerPos
 	if playerPos == nil {
 		return
 	}
 
-	// AoE: one visual effect area at the clicked position
-	if spell.IsAoE() && spell.Shape != nil && targetPos != nil {
-		pixelX := targetPos.X * coords.ScreenInfo.TileSize
-		pixelY := targetPos.Y * coords.ScreenInfo.TileSize
-		shape := createAoEShape(spell)
-		shape.UpdatePosition(pixelX, pixelY)
+	if spell.IsAoE() {
 		vx := vfx.CreateVisualEffectByType(spell.VXType, 0, 0, spell.VXDuration)
-		area := vfx.NewVisualEffectArea(playerPos.X, playerPos.Y, shape.GetIndices(), vx)
+		area := vfx.NewVisualEffectArea(playerPos.X, playerPos.Y, tilesToIndices(result.AffectedTiles), vx)
 		vfx.AddVXArea(area)
 		return
 	}
 
-	// Single target: VX at each squad's screen position
-	for _, squadID := range targetSquadIDs {
+	for _, squadID := range result.AffectedSquadIDs {
 		squadInfo := deps.Queries.GetSquadInfo(squadID)
 		if squadInfo == nil || squadInfo.Position == nil {
 			continue

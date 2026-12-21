@@ -13,28 +13,28 @@ type EquipmentData struct {
 	MaxSlots          int
 }
 
-// ArtifactInstance represents a single copy of an artifact.
-// EquippedOn is 0 when the instance is available, or the squad EntityID when equipped.
-type ArtifactInstance struct {
-	EquippedOn ecs.EntityID
-}
-
-// ArtifactInstanceInfo is a flat view of one artifact instance for GUI display.
+// ArtifactInstanceInfo is a flat view of one copy of an artifact for GUI display.
+// EquippedOn is the squad carrying that copy, or 0 if the copy is available.
 type ArtifactInstanceInfo struct {
 	DefinitionID  string
 	EquippedOn    ecs.EntityID
 	InstanceIndex int
 }
 
-// ArtifactInventoryData tracks which artifacts a player owns and their equipped state.
-// OwnedArtifacts maps artifactID -> slice of instances (supports multiple copies).
+// ArtifactInventoryData records which artifacts a player owns: how many copies of
+// each. That is all it stores. Which squad carries a copy is recorded once, on
+// the squad (EquipmentData); how many copies are available is owned minus the
+// number of squads carrying one (IsArtifactAvailable, GetAllInstances).
 type ArtifactInventoryData struct {
-	OwnedArtifacts map[string][]*ArtifactInstance
-	MaxArtifacts   int
+	Owned        map[string]int // artifact ID -> copies owned
+	MaxArtifacts int
 }
 
 // ECS variables
 var (
 	EquipmentComponent         *ecs.Component
 	ArtifactInventoryComponent *ecs.Component
+
+	// equipmentTag finds every squad that carries artifacts.
+	equipmentTag ecs.Tag
 )

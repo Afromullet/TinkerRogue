@@ -4,11 +4,13 @@
 // timing varies:
 //   - Immediate: Activate mutates state now (TwinStrike, ChainOfCommand, EchoDrums).
 //   - Reactive:  OnAttackComplete mutates state when an event fires (EngagementChains).
-//   - Deferred:  Activate queues a pending effect; OnPostReset consumes it on the
-//     target faction's next reset (DeadlockShackles, SaboteursHourglass).
+//   - Deferred:  Activate records a pending effect on each affected squad;
+//     OnPostReset applies it at that squad's next turn start
+//     (DeadlockShackles, SaboteursHourglass).
 //
 // The deferred pattern is factored into requireCharge + activateWithPending +
-// activateBroadcastPending + applyPendingEffects below.
+// activateAgainstAllEnemies + applyPendingEffects below. Charges and pending
+// effects are ECS state on squads; see combatstate.go.
 //
 // Charge ordering: behaviors that consume a charge MUST do so AFTER all
 // validation has passed and BEFORE mutating any combat state. The check
@@ -42,74 +44,65 @@ func init() {
 // Shared helpers (charge + pending flow)
 // ========================================
 
-// requireCharge checks that the behavior's charge is available, returning a
-// standard error if not.
+// requireCharge checks that the acting squad's copy still has its charge,
+// returning a standard error if not.
 func requireCharge(ctx *BehaviorContext, behaviorKey string) error {
-	if !ctx.ChargeTracker.IsAvailable(behaviorKey) {
-		return fmt.Errorf("%s already used this battle", behaviorKey)
+	if !IsChargeAvailable(ctx.SourceSquadID, behaviorKey, ctx.Manager) {
+		return fmt.Errorf("%s has no charge available", behaviorKey)
 	}
 	return nil
 }
 
-// activateWithPending is the common pattern for behaviors that queue a
-// targeted pending effect and consume a charge on activation (Deadlock).
+// activateWithPending is the common pattern for behaviors that spend a charge
+// and take effect on one squad at the start of its next turn (Deadlock).
 func activateWithPending(ctx *BehaviorContext, behaviorKey string, chargeType ChargeType, targetSquadID ecs.EntityID) error {
 	if err := requireCharge(ctx, behaviorKey); err != nil {
 		return err
 	}
-	ctx.ChargeTracker.UseCharge(behaviorKey, chargeType)
-	ctx.ChargeTracker.Pending.Add(behaviorKey, targetSquadID)
+	ctx.UseCharge(behaviorKey, chargeType)
+	queuePendingEffect(targetSquadID, behaviorKey, ctx.Manager)
 	return nil
 }
 
-// activateBroadcastPending is the common pattern for behaviors whose pending
-// effect should fire against every squad in the consuming faction (Saboteur).
-func activateBroadcastPending(ctx *BehaviorContext, behaviorKey string, chargeType ChargeType) error {
+// activateAgainstAllEnemies is the common pattern for behaviors that spend a
+// charge and take effect on every living enemy squad at the start of its next
+// turn (Saboteur). "Enemy" is every faction other than the acting squad's.
+func activateAgainstAllEnemies(ctx *BehaviorContext, behaviorKey string, chargeType ChargeType) error {
 	if err := requireCharge(ctx, behaviorKey); err != nil {
 		return err
 	}
-	ctx.ChargeTracker.UseCharge(behaviorKey, chargeType)
-	ctx.ChargeTracker.Pending.AddBroadcast(behaviorKey)
+	ctx.UseCharge(behaviorKey, chargeType)
+
+	ownFaction := combatstate.GetSquadFaction(ctx.SourceSquadID, ctx.Manager)
+	for _, factionID := range combatstate.GetAllFactions(ctx.Manager) {
+		if factionID == ownFaction {
+			continue
+		}
+		for _, squadID := range combatstate.GetActiveSquadsForFaction(factionID, ctx.Manager) {
+			queuePendingEffect(squadID, behaviorKey, ctx.Manager)
+		}
+	}
 	return nil
 }
 
-// applyPendingEffects consumes queued effects for behaviorKey and invokes
-// applyFn for each affected squad in squadIDs. Mode (broadcast vs targeted)
-// is read from the pending effects themselves — each behavior is consistent
-// across all its queued effects, so the first entry's BroadcastEffect flag
-// determines how the rest are applied.
+// applyPendingEffects runs applyFn for each of the given squads that has a
+// pending effect of this behavior (once per queued effect), and clears them. The squads
+// are the ones whose turn is starting, so an effect only ever lands on the squad
+// it was queued for.
 func applyPendingEffects(
 	ctx *BehaviorContext,
 	behaviorKey string,
 	squadIDs []ecs.EntityID,
-	applyFn func(actionState *combatstate.ActionStateData, squadID ecs.EntityID),
+	applyFn func(squadID ecs.EntityID),
 ) {
-	if ctx.ChargeTracker == nil {
-		return
-	}
-	pendingEffects := ctx.ChargeTracker.Pending.Consume(behaviorKey)
-	if len(pendingEffects) == 0 {
-		return
-	}
-
-	broadcast := pendingEffects[0].BroadcastEffect
-	var targetSet map[ecs.EntityID]bool
-	if !broadcast {
-		targetSet = make(map[ecs.EntityID]bool, len(pendingEffects))
-		for _, pe := range pendingEffects {
-			targetSet[pe.TargetSquadID] = true
-		}
-	}
-
 	for _, sid := range squadIDs {
-		if !broadcast && !targetSet[sid] {
+		count := consumePendingEffect(sid, behaviorKey, ctx.Manager)
+		if count == 0 || combatstate.GetActionState(sid, ctx.Manager) == nil {
 			continue
 		}
-		actionState := ctx.Cache.FindActionStateBySquadID(sid)
-		if actionState == nil {
-			continue
+		for i := 0; i < count; i++ {
+			applyFn(sid)
 		}
-		applyFn(actionState, sid)
 	}
 }
 
@@ -125,13 +118,11 @@ func (EngagementChainsBehavior) OnAttackComplete(ctx *BehaviorContext, attackerI
 	if !result.Status.TargetDestroyed || result.Status.AttackerDestroyed {
 		return
 	}
-	actionState := ctx.Cache.FindActionStateBySquadID(attackerID)
-	if actionState == nil {
+	if combatstate.GetActionState(attackerID, ctx.Manager) == nil {
 		return
 	}
 	squadSpeed := squadcore.GetSquadMovementSpeedOrDefault(attackerID, ctx.Manager)
-	actionState.MovementRemaining = squadSpeed
-	actionState.HasMoved = false
+	combatstate.RefreshMovement(attackerID, squadSpeed, ctx.Manager)
 	ctx.Log(BehaviorEngagementChains, attackerID, fmt.Sprintf("gets full move action (speed %d)", squadSpeed))
 }
 
@@ -144,22 +135,19 @@ type SaboteursHourglassBehavior struct{ BaseBehavior }
 func (SaboteursHourglassBehavior) BehaviorKey() string     { return BehaviorSaboteursHourglass }
 func (SaboteursHourglassBehavior) IsPlayerActivated() bool { return true }
 
-// OnPostReset applies -MovementReduction to every enemy squad (AOE).
-// Queued by Activate as a broadcast pending effect, so applyPendingEffects
-// fires for all squads in squadIDs regardless of TargetSquadID.
+// OnPostReset applies -MovementReduction to each squad the activation marked
+// (every enemy squad alive when it was activated).
 func (SaboteursHourglassBehavior) OnPostReset(ctx *BehaviorContext, factionID ecs.EntityID, squadIDs []ecs.EntityID) {
 	applyPendingEffects(ctx, BehaviorSaboteursHourglass, squadIDs,
-		func(actionState *combatstate.ActionStateData, sid ecs.EntityID) {
-			actionState.MovementRemaining -= ArtifactBalance.SaboteursHourglass.MovementReduction
-			if actionState.MovementRemaining < 0 {
-				actionState.MovementRemaining = 0
-			}
-			ctx.Log(BehaviorSaboteursHourglass, sid, fmt.Sprintf("movement reduced to %d", actionState.MovementRemaining))
+		func(sid ecs.EntityID) {
+			combatstate.ReduceMovement(sid, ArtifactBalance.SaboteursHourglass.MovementReduction, ctx.Manager)
+			remaining := combatstate.MovementRemaining(combatstate.GetActionState(sid, ctx.Manager))
+			ctx.Log(BehaviorSaboteursHourglass, sid, fmt.Sprintf("movement reduced to %d", remaining))
 		})
 }
 
 func (SaboteursHourglassBehavior) Activate(ctx *BehaviorContext, _ ecs.EntityID) error {
-	if err := activateBroadcastPending(ctx, BehaviorSaboteursHourglass, ChargeOncePerBattle); err != nil {
+	if err := activateAgainstAllEnemies(ctx, BehaviorSaboteursHourglass, ChargeOncePerBattle); err != nil {
 		return err
 	}
 	ctx.Log(BehaviorSaboteursHourglass, 0, "activated")
@@ -180,15 +168,15 @@ func (TwinStrikeBehavior) Activate(ctx *BehaviorContext, targetSquadID ecs.Entit
 	if err := requireCharge(ctx, BehaviorTwinStrike); err != nil {
 		return err
 	}
-	actionState := ctx.Cache.FindActionStateBySquadID(targetSquadID)
+	actionState := combatstate.GetActionState(targetSquadID, ctx.Manager)
 	if actionState == nil {
 		return fmt.Errorf("squad %d has no action state", targetSquadID)
 	}
 	if !actionState.HasActed {
 		return fmt.Errorf("squad %d has not attacked yet this turn", targetSquadID)
 	}
-	ctx.ChargeTracker.UseCharge(BehaviorTwinStrike, ChargeOncePerBattle)
-	actionState.HasActed = false
+	ctx.UseCharge(BehaviorTwinStrike, ChargeOncePerBattle)
+	combatstate.RestoreAction(targetSquadID, ctx.Manager)
 	ctx.Log(BehaviorTwinStrike, targetSquadID, "activated")
 	return nil
 }
@@ -213,7 +201,7 @@ func (DeadlockShacklesBehavior) Activate(ctx *BehaviorContext, targetSquadID ecs
 
 func (DeadlockShacklesBehavior) OnPostReset(ctx *BehaviorContext, factionID ecs.EntityID, squadIDs []ecs.EntityID) {
 	applyPendingEffects(ctx, BehaviorDeadlockShackles, squadIDs,
-		func(_ *combatstate.ActionStateData, sid ecs.EntityID) {
+		func(sid ecs.EntityID) {
 			ctx.SetSquadLocked(sid)
 			ctx.Log(BehaviorDeadlockShackles, sid, "squad fully locked this turn")
 		})
@@ -235,34 +223,29 @@ func (ChainOfCommandBehavior) Activate(ctx *BehaviorContext, targetSquadID ecs.E
 		return err
 	}
 
-	// Find source squad: the faction squad that has this behavior
-	targetFaction := combatstate.GetSquadFaction(targetSquadID, ctx.Manager)
-	if targetFaction == 0 {
-		return fmt.Errorf("target squad %d is not in combat", targetSquadID)
-	}
-	factionSquads := combatstate.GetActiveSquadsForFaction(targetFaction, ctx.Manager)
-	sourceSquadID := GetFactionSquadWithBehavior(factionSquads, BehaviorChainOfCommand, ctx.Manager)
+	// The source is the squad whose copy is being used
+	sourceSquadID := ctx.SourceSquadID
 	if sourceSquadID == 0 {
-		return fmt.Errorf("no squad with %s behavior in faction", BehaviorChainOfCommand)
+		return fmt.Errorf("no squad with %s is acting", BehaviorChainOfCommand)
 	}
 	if sourceSquadID == targetSquadID {
 		return fmt.Errorf("cannot pass action to self")
 	}
 
 	// Validate source is fresh (hasn't moved or acted)
-	sourceState := ctx.Cache.FindActionStateBySquadID(sourceSquadID)
+	sourceState := combatstate.GetActionState(sourceSquadID, ctx.Manager)
 	if sourceState == nil {
 		return fmt.Errorf("source squad %d has no action state", sourceSquadID)
 	}
 	if sourceState.HasActed {
 		return fmt.Errorf("source squad %d has already acted", sourceSquadID)
 	}
-	if sourceState.HasMoved {
+	if combatstate.HasMoved(sourceState) {
 		return fmt.Errorf("source squad %d has already moved", sourceSquadID)
 	}
 
 	// Validate target has acted
-	targetState := ctx.Cache.FindActionStateBySquadID(targetSquadID)
+	targetState := combatstate.GetActionState(targetSquadID, ctx.Manager)
 	if targetState == nil {
 		return fmt.Errorf("target squad %d has no action state", targetSquadID)
 	}
@@ -271,7 +254,7 @@ func (ChainOfCommandBehavior) Activate(ctx *BehaviorContext, targetSquadID ecs.E
 	}
 
 	squadSpeed := squadcore.GetSquadMovementSpeedOrDefault(targetSquadID, ctx.Manager)
-	ctx.ChargeTracker.UseCharge(BehaviorChainOfCommand, ChargeOncePerRound)
+	ctx.UseCharge(BehaviorChainOfCommand, ChargeOncePerRound)
 
 	// Fully spend the source
 	ctx.SetSquadLocked(sourceSquadID)
@@ -298,17 +281,16 @@ func (EchoDrumsBehavior) Activate(ctx *BehaviorContext, targetSquadID ecs.Entity
 	if err := requireCharge(ctx, BehaviorEchoDrums); err != nil {
 		return err
 	}
-	actionState := ctx.Cache.FindActionStateBySquadID(targetSquadID)
+	actionState := combatstate.GetActionState(targetSquadID, ctx.Manager)
 	if actionState == nil {
 		return fmt.Errorf("squad %d has no action state", targetSquadID)
 	}
-	if !actionState.HasMoved || !actionState.HasActed {
+	if !combatstate.HasMoved(actionState) || !actionState.HasActed {
 		return fmt.Errorf("squad %d must have moved and attacked first", targetSquadID)
 	}
 	squadSpeed := squadcore.GetSquadMovementSpeedOrDefault(targetSquadID, ctx.Manager)
-	ctx.ChargeTracker.UseCharge(BehaviorEchoDrums, ChargeOncePerRound)
-	actionState.HasMoved = false
-	actionState.MovementRemaining = squadSpeed
+	ctx.UseCharge(BehaviorEchoDrums, ChargeOncePerRound)
+	combatstate.RefreshMovement(targetSquadID, squadSpeed, ctx.Manager)
 	ctx.Log(BehaviorEchoDrums, targetSquadID, fmt.Sprintf("gets bonus movement phase (speed %d)", squadSpeed))
 	return nil
 }

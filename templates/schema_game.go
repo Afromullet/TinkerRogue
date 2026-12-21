@@ -1,13 +1,15 @@
 package templates
 
+import "game_main/core/config"
+
 // JSONGameConfig is the root container for game balance configuration.
 // Loaded from gamedata/gameconfig.json at startup.
 type JSONGameConfig struct {
 	Player    PlayerConfig             `json:"player"`
 	Commander CommanderConfig          `json:"commander"`
 	FactionAI FactionStartingResources `json:"factionAI"`
-	Combat    CombatConfig             `json:"combat"`
-	Display   DisplayConfig            `json:"display"`
+	Combat    config.CombatConfig      `json:"combat"`  // owned by core/config
+	Display   config.DisplayConfig     `json:"display"` // owned by core/config
 	Encounter EncounterRewardsConfig   `json:"encounter"`
 }
 
@@ -58,29 +60,6 @@ type FactionStartingResources struct {
 	StartingIron  int `json:"startingIron"`
 	StartingWood  int `json:"startingWood"`
 	StartingStone int `json:"startingStone"`
-}
-
-type CombatConfig struct {
-	DefaultMovementSpeed int     `json:"defaultMovementSpeed"`
-	DefaultAttackRange   int     `json:"defaultAttackRange"`
-	BaseHitChance        int     `json:"baseHitChance"`
-	MaxHitRate           int     `json:"maxHitRate"`
-	MaxCritChance        int     `json:"maxCritChance"`
-	MaxDodgeChance       int     `json:"maxDodgeChance"`
-	BaseCapacity         int     `json:"baseCapacity"`
-	MaxCapacity          int     `json:"maxCapacity"`
-	BaseMagicResist      int     `json:"baseMagicResist"`
-	CritDamageBonus      float64 `json:"critDamageBonus"`
-}
-
-type DisplayConfig struct {
-	MapWidth       int `json:"mapWidth"`
-	MapHeight      int `json:"mapHeight"`
-	TilePixels     int `json:"tilePixels"`
-	ScaleFactor    int `json:"scaleFactor"`
-	RightPadding   int `json:"rightPadding"`
-	ZoomSquares    int `json:"zoomSquares"`
-	StaticUIOffset int `json:"staticUIOffset"`
 }
 
 // EncounterRewardsConfig holds the tunables for overworld threat-encounter reward

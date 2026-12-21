@@ -9,6 +9,7 @@ import (
 	"game_main/core/common"
 	"game_main/mind/combatlifecycle"
 	"game_main/tactical/commander"
+	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )
@@ -17,14 +18,32 @@ import (
 // Runtime information (victory, player entity, player squads) is supplied via
 // ResolutionContext at exit time, so this resolver can be built eagerly in
 // OverworldCombatStarter.Prepare.
+//
+// EnemyUnitsAtStart is the number of living enemy units when combat began. Dead
+// units and destroyed squads are disposed during combat, so casualties cannot be
+// counted afterwards; they are the difference between this and who is left.
 type OverworldCombatResolver struct {
-	ThreatNodeID  ecs.EntityID
-	EnemySquadIDs []ecs.EntityID
+	ThreatNodeID      ecs.EntityID
+	EnemySquadIDs     []ecs.EntityID
+	EnemyUnitsAtStart int
+}
+
+// countLivingUnits totals the living units in the given squads. A squad that no
+// longer exists counts as zero.
+func countLivingUnits(manager *common.EntityManager, squadIDs []ecs.EntityID) int {
+	total := 0
+	for _, squadID := range squadIDs {
+		total += squadcore.CountLivingUnitsInSquad(manager, squadID)
+	}
+	return total
 }
 
 func (r *OverworldCombatResolver) Resolve(manager *common.EntityManager, ctx combatlifecycle.ResolutionContext) *combatlifecycle.ResolutionResult {
-	// Count casualties
-	enemyUnitsKilled := combatlifecycle.CountDeadUnits(manager, r.EnemySquadIDs)
+	// Casualties: who was alive at the start minus who is alive now
+	enemyUnitsKilled := r.EnemyUnitsAtStart - countLivingUnits(manager, r.EnemySquadIDs)
+	if enemyUnitsKilled < 0 {
+		enemyUnitsKilled = 0
+	}
 
 	// Find threat node
 	threatEntity := manager.FindEntityByID(r.ThreatNodeID)
@@ -54,7 +73,6 @@ func (r *OverworldCombatResolver) resolveVictory(
 ) *combatlifecycle.ResolutionResult {
 	damageDealt := enemyUnitsKilled / EnemiesPerIntensityPoint
 	oldIntensity := nodeData.Intensity
-	nodeData.Intensity -= damageDealt
 	currentTick := core.GetCurrentTick(manager)
 
 	rewards := CalculateIntensityReward(oldIntensity)
@@ -65,7 +83,7 @@ func (r *OverworldCombatResolver) resolveVictory(
 		CommanderIDs:   commandersForSquads(manager, ctx.PlayerSquadIDs),
 	}
 
-	if nodeData.Intensity <= 0 {
+	if oldIntensity-damageDealt <= 0 {
 		threat.DestroyThreatNode(manager, threatEntity)
 
 		core.LogEvent(core.EventCombatResolved, currentTick, r.ThreatNodeID,
@@ -86,7 +104,9 @@ func (r *OverworldCombatResolver) resolveVictory(
 		}
 	}
 
-	// Weakened but not destroyed — partial rewards
+	// Weakened but not destroyed — partial rewards. The influence radius shrinks
+	// with the intensity.
+	threat.SetThreatIntensity(threatEntity, nodeData, oldIntensity-damageDealt)
 	partialRewards := rewards.Scale(0.5)
 	nodeData.GrowthProgress = 0.0
 
@@ -115,16 +135,9 @@ func (r *OverworldCombatResolver) resolveDefeat(
 	nodeData *core.OverworldNodeData,
 ) *combatlifecycle.ResolutionResult {
 	oldIntensity := nodeData.Intensity
-	nodeData.Intensity += DefeatIntensityGrowth
+	threat.SetThreatIntensity(threatEntity, nodeData, oldIntensity+DefeatIntensityGrowth)
 	nodeData.GrowthProgress = 0.0
 	currentTick := core.GetCurrentTick(manager)
-
-	// Update influence radius
-	influenceData := common.GetComponentType[*core.InfluenceData](threatEntity, core.InfluenceComponent)
-	if influenceData != nil {
-		params := core.GetThreatTypeParamsFromConfig(core.ThreatType(nodeData.NodeTypeID))
-		influenceData.Radius = params.BaseRadius + nodeData.Intensity
-	}
 
 	core.LogEvent(core.EventCombatResolved, currentTick, r.ThreatNodeID,
 		fmt.Sprintf("Combat defeat - Threat %d grew to intensity %d", r.ThreatNodeID, nodeData.Intensity),

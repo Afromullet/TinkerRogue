@@ -338,17 +338,26 @@ func TestRoundTrip_GearChunk(t *testing.T) {
 	player := em1.World.NewEntity()
 	player.AddComponent(common.PlayerComponent, &common.Player{})
 	inv := artifacts.NewArtifactInventory(4)
-	inv.OwnedArtifacts["flame_ring"] = []*artifacts.ArtifactInstance{{EquippedOn: 0}, {EquippedOn: 0}}
-	inv.OwnedArtifacts["iron_charm"] = []*artifacts.ArtifactInstance{{EquippedOn: 0}}
+	inv.Owned["flame_ring"] = 2
+	inv.Owned["iron_charm"] = 1
 	player.AddComponent(artifacts.ArtifactInventoryComponent, inv)
 	em1.RegisterEntityPosition(player, coords.LogicalPosition{X: 1, Y: 1})
 	common.PlayerTag = ecs.BuildTag(common.PlayerComponent, common.PositionComponent)
 
-	playerChunk := &chunks.PlayerChunk{}
-	gearChunk := &chunks.GearChunk{}
+	// One squad carries a flame_ring. That fact is saved once, with the squad.
+	squadID := buildSquadWithMembers(em1, "Vanguard", coords.LogicalPosition{X: 2, Y: 3}, 1)
+	em1.FindEntityByID(squadID).AddComponent(artifacts.EquipmentComponent, &artifacts.EquipmentData{
+		EquippedArtifacts: []string{"flame_ring"}, MaxSlots: 2,
+	})
+
+	playerChunk, squadChunk, gearChunk := &chunks.PlayerChunk{}, &chunks.SquadChunk{}, &chunks.GearChunk{}
 	playerData, err := playerChunk.Save(em1)
 	if err != nil {
 		t.Fatalf("player Save: %v", err)
+	}
+	squadData, err := squadChunk.Save(em1)
+	if err != nil {
+		t.Fatalf("squad Save: %v", err)
 	}
 	gearData, err := gearChunk.Save(em1)
 	if err != nil {
@@ -358,39 +367,73 @@ func TestRoundTrip_GearChunk(t *testing.T) {
 		t.Fatal("gear Save returned nil data")
 	}
 
-	em2 := testfx.NewTestEntityManager()
-	idMap := savesystem.NewEntityIDMap()
-	// Player must load first so the owner entity exists and is registered in idMap.
-	if err := playerChunk.Load(em2, playerData, idMap); err != nil {
-		t.Fatalf("player Load: %v", err)
+	// The same inventory as an older save wrote it: one entry per copy, each
+	// naming the squad that carried it.
+	var legacy map[string]any
+	if err := json.Unmarshal(gearData, &legacy); err != nil {
+		t.Fatal(err)
 	}
-	if err := gearChunk.Load(em2, gearData, idMap); err != nil {
-		t.Fatalf("gear Load: %v", err)
+	legacyInv := legacy["inventory"].(map[string]any)
+	delete(legacyInv, "owned")
+	legacyInv["ownedArtifacts"] = map[string]any{
+		"flame_ring": []map[string]any{{"equippedOn": squadID}, {"equippedOn": 0}},
+		"iron_charm": []map[string]any{{"equippedOn": 0}},
 	}
-	// RemapIDs attaches the inventory to the loaded player.
-	if err := playerChunk.RemapIDs(em2, idMap); err != nil {
-		t.Fatalf("player RemapIDs: %v", err)
-	}
-	if err := gearChunk.RemapIDs(em2, idMap); err != nil {
-		t.Fatalf("gear RemapIDs: %v", err)
+	legacyData, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	results := em2.World.Query(common.PlayerTag)
-	if len(results) != 1 {
-		t.Fatalf("want exactly 1 player after load, got %d", len(results))
-	}
-	loadedInv := common.GetComponentType[*artifacts.ArtifactInventoryData](results[0].Entity, artifacts.ArtifactInventoryComponent)
-	if loadedInv == nil {
-		t.Fatal("loaded player missing artifact inventory")
-	}
-	if loadedInv.MaxArtifacts != 4 {
-		t.Errorf("MaxArtifacts = %d, want 4", loadedInv.MaxArtifacts)
-	}
-	if got := len(loadedInv.OwnedArtifacts["flame_ring"]); got != 2 {
-		t.Errorf("flame_ring instances = %d, want 2", got)
-	}
-	if got := len(loadedInv.OwnedArtifacts["iron_charm"]); got != 1 {
-		t.Errorf("iron_charm instances = %d, want 1", got)
+	for _, tc := range []struct {
+		name string
+		gear json.RawMessage
+	}{{"current", gearData}, {"legacy", legacyData}} {
+		em2 := testfx.NewTestEntityManager()
+		idMap := savesystem.NewEntityIDMap()
+		// Player and squads must load first so the owners exist and are in idMap.
+		if err := playerChunk.Load(em2, playerData, idMap); err != nil {
+			t.Fatalf("%s: player Load: %v", tc.name, err)
+		}
+		if err := squadChunk.Load(em2, squadData, idMap); err != nil {
+			t.Fatalf("%s: squad Load: %v", tc.name, err)
+		}
+		if err := gearChunk.Load(em2, tc.gear, idMap); err != nil {
+			t.Fatalf("%s: gear Load: %v", tc.name, err)
+		}
+		if err := playerChunk.RemapIDs(em2, idMap); err != nil {
+			t.Fatalf("%s: player RemapIDs: %v", tc.name, err)
+		}
+		if err := gearChunk.RemapIDs(em2, idMap); err != nil {
+			t.Fatalf("%s: gear RemapIDs: %v", tc.name, err)
+		}
+
+		results := em2.World.Query(common.PlayerTag)
+		if len(results) != 1 {
+			t.Fatalf("%s: want exactly 1 player after load, got %d", tc.name, len(results))
+		}
+		loadedInv := common.GetComponentType[*artifacts.ArtifactInventoryData](results[0].Entity, artifacts.ArtifactInventoryComponent)
+		if loadedInv == nil {
+			t.Fatalf("%s: loaded player missing artifact inventory", tc.name)
+		}
+		if loadedInv.MaxArtifacts != 4 {
+			t.Errorf("%s: MaxArtifacts = %d, want 4", tc.name, loadedInv.MaxArtifacts)
+		}
+		if loadedInv.Owned["flame_ring"] != 2 || loadedInv.Owned["iron_charm"] != 1 {
+			t.Errorf("%s: owned = %v, want flame_ring 2, iron_charm 1", tc.name, loadedInv.Owned)
+		}
+
+		carriers := artifacts.SquadsCarrying("flame_ring", em2)
+		if len(carriers) != 1 {
+			t.Fatalf("%s: squads carrying flame_ring = %v, want one", tc.name, carriers)
+		}
+		// One copy carried, one free; the charm is free.
+		if !artifacts.IsArtifactAvailable(loadedInv, "flame_ring", em2) || !artifacts.IsArtifactAvailable(loadedInv, "iron_charm", em2) {
+			t.Errorf("%s: availability after load is wrong", tc.name)
+		}
+		instances := artifacts.GetAllInstances(loadedInv, em2)
+		if len(instances) != 3 || instances[0].EquippedOn != carriers[0] || instances[1].EquippedOn != 0 {
+			t.Errorf("%s: instances = %+v", tc.name, instances)
+		}
 	}
 }
 

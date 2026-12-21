@@ -3,25 +3,19 @@ package simulator
 import (
 	"fmt"
 	"game_main/core/common"
+	"game_main/setup/gamedata"
 	"game_main/tactical/squads/unitdefs"
-	"game_main/templates"
 
 	"github.com/bytearena/ecs"
 )
 
-// bootstrapECS initializes the minimum ECS state needed for headless combat simulation.
-// Replicates game_main/componentinit.go logic without any rendering/ebiten dependencies.
+// bootstrapECS loads the game's static data the same way the game does
+// (setup/gamedata.LoadGameData), so the simulator runs on the same unit
+// templates, combat balance, perks and artifacts. No rendering dependencies.
 func bootstrapECS() {
-	// 1. Load game data from JSON files (monster templates, configs, etc.)
-	if err := templates.ReadGameData(); err != nil {
+	if err := gamedata.LoadGameData(); err != nil {
 		panic(fmt.Sprintf("bootstrapECS: %v", err))
 	}
-
-	// 2. Convert JSON monster data into UnitTemplates
-	if err := unitdefs.InitUnitTemplatesFromJSON(); err != nil {
-		panic(fmt.Sprintf("failed to initialize unit templates: %v", err))
-	}
-
 	fmt.Printf("Loaded %d unit templates\n", len(unitdefs.Units))
 }
 

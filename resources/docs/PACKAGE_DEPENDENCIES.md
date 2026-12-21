@@ -2,7 +2,7 @@
 
 **Generated:** 2026-12-13
 **Module:** `game_main` (see `go.mod`)
-**Total packages:** 84
+**Total packages:** 85
 
 Lists every internal Go package in the module and the other internal packages it imports. Third-party imports (`github.com/...`, `golang.org/...`) and the Go standard library are excluded. Paths are shown relative to the module root. Test files are not counted.
 
@@ -61,6 +61,7 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 
 ## campaign/overworld/threat
 - campaign/overworld/core
+- campaign/overworld/garrison
 - campaign/overworld/ids
 - campaign/overworld/node
 - core/common
@@ -72,6 +73,7 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - campaign/overworld/faction
 - campaign/overworld/influence
 - campaign/overworld/threat
+- campaign/overworld/victory
 - core/common
 - tactical/commander
 
@@ -87,12 +89,13 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - mind/combatlifecycle
 - mind/encounter
 - mind/evaluation
-- tactical/combat/combatstate
 - tactical/commander
 - tactical/squads/roster
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
+- templates
 - world/garrisongen
+- world/garrisongen/roomtypes
 
 ## core/common
 - core/config
@@ -114,11 +117,11 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - gui/guistartmenu
 - input
 - mind/encounter
+- setup/gamedata
 - setup/gamesetup
 - setup/savesystem
 - setup/savesystem/chunks
 - tactical/commander
-- tactical/squads/unitdefs
 - visual/maprender
 - visual/rendering
 - visual/vfx
@@ -149,7 +152,6 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - tactical/combat/combatservices
 - tactical/combat/combatstate
 - tactical/powers/artifacts
-- tactical/powers/powercore
 
 ## gui/guicombat
 - core/common
@@ -189,6 +191,7 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - mind/encounter
 - tactical/combat/combatdisposal
 - tactical/combat/combatservices
+- tactical/combat/combatstate
 - tactical/squads/squadcommands
 
 ## gui/guicombat/combatinput
@@ -216,11 +219,11 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 ## gui/guiexploration
 - campaign/overworld/core
 - core/common
+- core/config
 - core/coords
 - gui/builders
 - gui/framework
 - gui/specs
-- templates
 - world/worldgen
 - world/worldmapcore
 
@@ -249,6 +252,7 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - campaign/overworld/ids
 - campaign/overworld/threat
 - campaign/overworld/tick
+- campaign/overworld/victory
 - core/common
 - core/config
 - core/coords
@@ -389,6 +393,7 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 
 ## mind/evaluation
 - core/common
+- core/config
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
 - templates
@@ -405,6 +410,21 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 
 ## resources/assets/fonts
 *(no internal dependencies)*
+
+## setup/gamedata
+- campaign/overworld/core
+- campaign/raid
+- core/coords
+- tactical/combat/combatmath
+- tactical/powers/artifacts
+- tactical/powers/effects
+- tactical/powers/perks
+- tactical/powers/spells
+- tactical/squads/squadcore
+- tactical/squads/unitdefs
+- templates
+- world/garrisongen
+- world/worldgen
 
 ## setup/gamesetup
 - campaign/overworld/core
@@ -430,18 +450,15 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - mind/encounter
 - setup/savesystem
 - setup/savesystem/chunks
-- tactical/combat/combatmath
 - tactical/combat/combatservices
 - tactical/commander
 - tactical/powers/artifacts
-- tactical/powers/perks
 - tactical/powers/spells
 - tactical/squads/roster
 - tactical/squads/squadcommands
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
 - templates
-- world/garrisongen
 - world/worldgen
 - world/worldmapcore
 
@@ -462,7 +479,6 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
 - tactical/squads/unitprogression
-- templates
 - world/worldmapcore
 
 ## tactical/combat/battlelog
@@ -490,10 +506,10 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 
 ## tactical/combat/combatmath
 - core/common
-- core/config
 - tactical/combat/combattypes
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
+- templates
 
 ## tactical/combat/combatservices
 - core/common
@@ -526,7 +542,6 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 
 ## tactical/powers/artifacts
 - core/common
-- core/config
 - tactical/combat/combatstate
 - tactical/combat/combattypes
 - tactical/powers/effects
@@ -539,26 +554,27 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 
 ## tactical/powers/perks
 - core/common
-- core/config
 - core/coords
 - tactical/combat/combatstate
 - tactical/combat/combattypes
 - tactical/powers/powercore
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
+- templates
 
 ## tactical/powers/powercore
 - core/common
-- tactical/combat/combatstate
 - tactical/combat/combattypes
 
 ## tactical/powers/progression
 - core/common
 - tactical/powers/perks
+- tactical/squads/roster
 - templates
 
 ## tactical/powers/spells
 - core/common
+- core/coords
 - tactical/combat/combatdisposal
 - tactical/combat/combatstate
 - tactical/commander
@@ -609,10 +625,10 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - campaign/overworld/ids
 - core/common
 - core/config
-- world/garrisongen/roomtypes
 
 ## testing
 - core/common
+- core/config
 
 ## tools
 - tools/combat_analysis/combat_balance
@@ -628,8 +644,10 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - core/coords
 - mind/ai
 - mind/combatlifecycle
+- setup/gamedata
 - tactical/combat/battlelog
 - tactical/combat/combatservices
+- tactical/combat/combatstate
 - tactical/squads/squadcore
 - tactical/squads/unitdefs
 - templates
@@ -648,8 +666,7 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 - visual/rendering
 
 ## visual/graphics
-- core/common
-- core/coords
+*(no internal dependencies)*
 
 ## visual/maprender
 - core/coords
@@ -668,6 +685,7 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 
 ## world/garrisongen
 - core/common
+- templates
 - world/garrisongen/roomtypes
 
 ## world/garrisongen/roomtypes
@@ -676,6 +694,7 @@ Regenerate with `go list -f '{{.ImportPath}}|{{len .GoFiles}}|{{join .Imports ",
 ## world/worldgen
 - core/common
 - core/coords
+- templates
 - world/worldmapcore
 
 ## world/worldmapcore

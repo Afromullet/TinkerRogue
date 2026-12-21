@@ -39,17 +39,9 @@ func GetAllCommanders(playerID ecs.EntityID, manager *common.EntityManager) []ec
 // library applies to this squad" — since progression is per-commander and the
 // squad→commander link lives implicitly inside each commander's SquadRoster.
 func FindCommanderForSquad(squadID ecs.EntityID, manager *common.EntityManager) ecs.EntityID {
-	for _, result := range manager.World.Query(CommanderTag) {
-		commanderID := result.Entity.GetID()
-		sr := common.GetComponentType[*roster.SquadRoster](result.Entity, roster.SquadRosterComponent)
-		if sr == nil {
-			continue
-		}
-		for _, id := range sr.OwnedSquads {
-			if id == squadID {
-				return commanderID
-			}
-		}
+	ownerID := roster.FindSquadOwner(squadID, manager)
+	if ownerID == 0 || !manager.HasComponent(ownerID, CommanderComponent) {
+		return 0
 	}
-	return 0
+	return ownerID
 }

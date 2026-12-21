@@ -103,7 +103,7 @@ func (tf *CombatTurnFlow) presentTurn(report *combatservices.TurnReport) {
 		return
 	}
 
-	animMode, exists := tf.modeManager.GetMode("combat_animation")
+	animMode, exists := tf.modeManager.GetMode(framework.ModeCombatAnimation)
 	caMode, ok := animMode.(*combatanimation.CombatAnimationMode)
 	if !exists || !ok {
 		tf.showTurnResult(report, false)
@@ -140,9 +140,7 @@ func (tf *CombatTurnFlow) showTurnResult(report *combatservices.TurnReport, from
 	}
 
 	if fromAnimation {
-		if combatMode, exists := tf.modeManager.GetMode("combat"); exists {
-			tf.modeManager.RequestTransition(combatMode, "AI attacks complete")
-		}
+		tf.modeManager.RequestModeTransition(framework.ModeCombat, "AI attacks complete")
 	}
 
 	tf.turnOrderComponent.Refresh()
@@ -174,10 +172,10 @@ func (tf *CombatTurnFlow) finishCombat(result *combatservices.VictoryCheckResult
 	tf.combatOver = true
 
 	// Read the destination before ExitCombat clears the active encounter.
-	returnModeName := "exploration"
+	returnModeName := framework.ModeExploration
 	if tf.encounter != nil {
 		if mode := tf.encounter.PostCombatReturnMode(); mode != "" {
-			returnModeName = mode
+			returnModeName = framework.ModeName(mode) // the mind layer names the mode by its key
 		}
 
 		// Single call handles: resolution, rewards, entity cleanup, post-combat callback

@@ -3,6 +3,8 @@ package framework
 import (
 	"fmt"
 
+	einput "github.com/ebitenui/ebitenui/input"
+	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
@@ -10,7 +12,8 @@ import (
 // UIModeManager coordinates switching between UI modes
 type UIModeManager struct {
 	currentMode       UIMode
-	modes             map[string]UIMode // Registry of all available modes
+	currentExited     bool                // currentMode already got its Exit call (context switch)
+	modes             map[ModeName]UIMode // Registry of all available modes
 	context           *UIContext
 	pendingTransition *ModeTransition
 	inputState        *InputState
@@ -23,7 +26,7 @@ type UIModeManager struct {
 
 func NewUIModeManager(ctx *UIContext) *UIModeManager {
 	return &UIModeManager{
-		modes:   make(map[string]UIMode),
+		modes:   make(map[ModeName]UIMode),
 		context: ctx,
 		inputState: &InputState{
 			KeysPressed:             make(map[ebiten.Key]bool),
@@ -49,14 +52,49 @@ func (umm *UIModeManager) RegisterMode(mode UIMode) error {
 	return nil
 }
 
-// SetMode switches to the specified mode
-func (umm *UIModeManager) SetMode(modeName string) error {
+// SetMode switches to the specified mode immediately
+func (umm *UIModeManager) SetMode(modeName ModeName) error {
 	newMode, exists := umm.modes[modeName]
 	if !exists {
 		return fmt.Errorf("mode %s not registered", modeName)
 	}
 
 	return umm.transitionToMode(newMode, fmt.Sprintf("SetMode(%s)", modeName))
+}
+
+// RequestModeTransition queues a transition to the named mode (it happens at the
+// start of the next frame). It is the one way to ask for a mode by name: if the
+// mode is not registered in this manager it logs that and returns false, so a
+// button that leads nowhere says so instead of doing nothing.
+func (umm *UIModeManager) RequestModeTransition(name ModeName, reason string) bool {
+	mode, exists := umm.modes[name]
+	if !exists {
+		current := ModeName("")
+		if umm.currentMode != nil {
+			current = umm.currentMode.GetModeName()
+		}
+		fmt.Printf("WARNING: mode %q is not registered here; staying on %q (%s)\n", name, current, reason)
+		return false
+	}
+	umm.RequestTransition(mode, reason)
+	return true
+}
+
+// leaveCurrentMode calls Exit on the current mode because the game is switching
+// to the other context. The mode is told when it is left, not when its context
+// is next entered. It stays the current mode (the frame that triggered the
+// switch may still be updating it) but is marked as already exited, so the next
+// transition in this manager does not call Exit a second time.
+func (umm *UIModeManager) leaveCurrentMode(toMode UIMode) error {
+	if umm.currentMode == nil || umm.currentExited {
+		return nil
+	}
+	if err := umm.currentMode.Exit(toMode); err != nil {
+		return fmt.Errorf("failed to exit mode %s: %w", umm.currentMode.GetModeName(), err)
+	}
+	umm.currentExited = true
+	umm.pendingTransition = nil
+	return nil
 }
 
 // RequestTransition queues a mode transition (happens at end of frame)
@@ -69,12 +107,13 @@ func (umm *UIModeManager) RequestTransition(toMode UIMode, reason string) {
 
 // transitionToMode performs the actual mode switch
 func (umm *UIModeManager) transitionToMode(toMode UIMode, reason string) error {
-	// Exit current mode
-	if umm.currentMode != nil {
+	// Exit current mode (unless a context switch already did)
+	if umm.currentMode != nil && !umm.currentExited {
 		if err := umm.currentMode.Exit(toMode); err != nil {
 			return fmt.Errorf("failed to exit mode %s: %w", umm.currentMode.GetModeName(), err)
 		}
 	}
+	umm.currentExited = false
 
 	// Enter new mode
 	if err := toMode.Enter(umm.currentMode); err != nil {
@@ -88,16 +127,17 @@ func (umm *UIModeManager) transitionToMode(toMode UIMode, reason string) error {
 
 // Update updates the current mode and processes transitions
 func (umm *UIModeManager) Update(deltaTime float64) error {
-	// Update input state
-	umm.updateInputState()
-
-	// Handle pending transition
+	// Handle pending transition first, so this frame's actions are resolved with
+	// the bindings of the mode that will handle them.
 	if umm.pendingTransition != nil {
 		if err := umm.transitionToMode(umm.pendingTransition.ToMode, umm.pendingTransition.Reason); err != nil {
 			return err
 		}
 		umm.pendingTransition = nil
 	}
+
+	// Update input state
+	umm.updateInputState()
 
 	// Update current mode
 	if umm.currentMode != nil {
@@ -114,6 +154,12 @@ func (umm *UIModeManager) Update(deltaTime float64) error {
 	}
 
 	return nil
+}
+
+// DialogHost is implemented by modes that can show modal dialogs (BaseMode does).
+// While HasOpenDialog is true the mode's actions are not resolved.
+type DialogHost interface {
+	HasOpenDialog() bool
 }
 
 // OverlayRenderer is an optional interface for modes that need to draw
@@ -181,6 +227,20 @@ func (umm *UIModeManager) updateInputState() {
 		umm.inputState.KeysJustReleased[key] = true
 	}
 
+	// Where is the input going? ebitenui records whether the pointer was over a
+	// widget when the UI was last drawn.
+	umm.inputState.PointerOverUI = einput.UIHovered
+	umm.inputState.DialogOpen = false
+	umm.inputState.TextEntryActive = false
+	if umm.currentMode != nil {
+		if host, ok := umm.currentMode.(DialogHost); ok {
+			umm.inputState.DialogOpen = host.HasOpenDialog()
+		}
+		if ui := umm.currentMode.GetEbitenUI(); ui != nil {
+			_, umm.inputState.TextEntryActive = ui.GetFocusedWidget().(*widget.TextInput)
+		}
+	}
+
 	// Resolve semantic actions if current mode provides an ActionMap
 	clear(umm.inputState.ActionsActive)
 	if umm.currentMode != nil {
@@ -198,7 +258,7 @@ func (umm *UIModeManager) GetCurrentMode() UIMode {
 }
 
 // GetMode retrieves a registered mode by name
-func (umm *UIModeManager) GetMode(name string) (UIMode, bool) {
+func (umm *UIModeManager) GetMode(name ModeName) (UIMode, bool) {
 	mode, exists := umm.modes[name]
 	return mode, exists
 }

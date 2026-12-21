@@ -1,319 +1,143 @@
 package artifacts
 
 import (
-	"game_main/core/common"
-	testfx "game_main/testing"
 	"testing"
+
+	"game_main/core/common"
+	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )
 
-func getFirstSquadWithArtifact(inv *ArtifactInventoryData, artifactID string) ecs.EntityID {
-	instances, exists := inv.OwnedArtifacts[artifactID]
-	if !exists {
-		return 0
+// The inventory stores how many copies of each artifact the player owns and
+// nothing else. Which squad carries a copy is recorded on the squad, and
+// availability is counted from that.
+
+func TestInventory_OwnedCountsAndCapacity(t *testing.T) {
+	inv := NewArtifactInventory(3)
+	if current, max := GetArtifactCount(inv); current != 0 || max != 3 {
+		t.Fatalf("new inventory = %d/%d, want 0/3", current, max)
 	}
-	for _, inst := range instances {
-		if inst.EquippedOn != 0 {
-			return inst.EquippedOn
+
+	for _, id := range []string{"iron_bulwark", "iron_bulwark", "berserkers_torc"} {
+		if err := AddArtifactToInventory(inv, id); err != nil {
+			t.Fatalf("add %s: %v", id, err)
 		}
 	}
-	return 0
-}
-
-// ========================================
-// PURE DATA STRUCTURE TESTS
-// ========================================
-
-func TestNewArtifactInventory(t *testing.T) {
-	inv := NewArtifactInventory(10)
-	if inv == nil {
-		t.Fatal("Expected non-nil inventory")
+	if GetInstanceCount(inv, "iron_bulwark") != 2 || GetInstanceCount(inv, "berserkers_torc") != 1 {
+		t.Errorf("owned = %v", inv.Owned)
 	}
-	current, max := GetArtifactCount(inv)
-	if current != 0 {
-		t.Errorf("Expected 0 artifacts, got %d", current)
+	if !OwnsArtifact(inv, "iron_bulwark") || OwnsArtifact(inv, "nothing") {
+		t.Error("OwnsArtifact is wrong")
 	}
-	if max != 10 {
-		t.Errorf("Expected max 10, got %d", max)
-	}
-}
-
-func TestAddArtifact(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	err := AddArtifactToInventory(inv, "sword_of_dawn")
-	if err != nil {
-		t.Fatalf("Failed to add artifact: %v", err)
-	}
-	if !OwnsArtifact(inv, "sword_of_dawn") {
-		t.Error("Expected to own artifact after adding")
-	}
-	current, _ := GetArtifactCount(inv)
-	if current != 1 {
-		t.Errorf("Expected 1 artifact, got %d", current)
-	}
-}
-
-func TestAddDuplicate(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	AddArtifactToInventory(inv, "sword_of_dawn")
-	err := AddArtifactToInventory(inv, "sword_of_dawn")
-	if err != nil {
-		t.Errorf("Adding duplicate should succeed (instance-based): %v", err)
-	}
-	current, _ := GetArtifactCount(inv)
-	if current != 2 {
-		t.Errorf("Expected 2 instances, got %d", current)
-	}
-}
-
-func TestAddOverCapacity(t *testing.T) {
-	inv := NewArtifactInventory(2)
-	AddArtifactToInventory(inv, "artifact_a")
-	AddArtifactToInventory(inv, "artifact_b")
-	err := AddArtifactToInventory(inv, "artifact_c")
-	if err == nil {
-		t.Error("Expected error when exceeding capacity")
-	}
-	current, _ := GetArtifactCount(inv)
-	if current != 2 {
-		t.Errorf("Expected 2 artifacts, got %d", current)
-	}
-}
-
-func TestRemoveArtifact(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	AddArtifactToInventory(inv, "sword_of_dawn")
-
-	err := RemoveArtifactFromInventory(inv, "sword_of_dawn")
-	if err != nil {
-		t.Fatalf("Failed to remove artifact: %v", err)
-	}
-	if OwnsArtifact(inv, "sword_of_dawn") {
-		t.Error("Should not own artifact after removal")
-	}
-}
-
-func TestRemoveNonexistent(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	err := RemoveArtifactFromInventory(inv, "nonexistent")
-	if err == nil {
-		t.Error("Expected error when removing nonexistent artifact")
-	}
-}
-
-func TestRemoveEquippedFails(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	AddArtifactToInventory(inv, "sword_of_dawn")
-	MarkArtifactEquipped(inv, "sword_of_dawn", ecs.EntityID(42))
-
-	err := RemoveArtifactFromInventory(inv, "sword_of_dawn")
-	if err == nil {
-		t.Error("Expected error when removing equipped artifact")
-	}
-	if !OwnsArtifact(inv, "sword_of_dawn") {
-		t.Error("Equipped artifact should still be owned after failed removal")
-	}
-}
-
-func TestMarkEquipped(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	AddArtifactToInventory(inv, "sword_of_dawn")
-
-	err := MarkArtifactEquipped(inv, "sword_of_dawn", ecs.EntityID(10))
-	if err != nil {
-		t.Fatalf("Failed to mark equipped: %v", err)
-	}
-	if IsArtifactAvailable(inv, "sword_of_dawn") {
-		t.Error("Equipped artifact should not be available")
-	}
-	if getFirstSquadWithArtifact(inv, "sword_of_dawn") != ecs.EntityID(10) {
-		t.Errorf("Expected squad 10, got %d", getFirstSquadWithArtifact(inv, "sword_of_dawn"))
-	}
-}
-
-func TestMarkEquippedAlreadyEquipped(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	AddArtifactToInventory(inv, "sword_of_dawn")
-	MarkArtifactEquipped(inv, "sword_of_dawn", ecs.EntityID(10))
-
-	err := MarkArtifactEquipped(inv, "sword_of_dawn", ecs.EntityID(20))
-	if err == nil {
-		t.Error("Expected error when marking already-equipped artifact")
-	}
-}
-
-func TestMarkAvailable(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	AddArtifactToInventory(inv, "sword_of_dawn")
-	MarkArtifactEquipped(inv, "sword_of_dawn", ecs.EntityID(10))
-
-	err := MarkArtifactAvailable(inv, "sword_of_dawn", ecs.EntityID(10))
-	if err != nil {
-		t.Fatalf("Failed to mark available: %v", err)
-	}
-	if !IsArtifactAvailable(inv, "sword_of_dawn") {
-		t.Error("Artifact should be available after marking available")
-	}
-}
-func TestOwnsArtifact(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	if OwnsArtifact(inv, "nonexistent") {
-		t.Error("Should not own artifact that was never added")
-	}
-	AddArtifactToInventory(inv, "sword_of_dawn")
-	if !OwnsArtifact(inv, "sword_of_dawn") {
-		t.Error("Should own added artifact")
-	}
-	// Owns even when equipped
-	MarkArtifactEquipped(inv, "sword_of_dawn", ecs.EntityID(10))
-	if !OwnsArtifact(inv, "sword_of_dawn") {
-		t.Error("Should still own equipped artifact")
-	}
-}
-
-func TestIsArtifactAvailable(t *testing.T) {
-	inv := NewArtifactInventory(5)
-	if IsArtifactAvailable(inv, "nonexistent") {
-		t.Error("Nonexistent artifact should not be available")
-	}
-	AddArtifactToInventory(inv, "sword_of_dawn")
-	if !IsArtifactAvailable(inv, "sword_of_dawn") {
-		t.Error("Newly added artifact should be available")
-	}
-	MarkArtifactEquipped(inv, "sword_of_dawn", ecs.EntityID(10))
-	if IsArtifactAvailable(inv, "sword_of_dawn") {
-		t.Error("Equipped artifact should not be available")
-	}
-}
-
-func TestCanAddArtifact(t *testing.T) {
-	inv := NewArtifactInventory(1)
-	if !CanAddArtifact(inv) {
-		t.Error("Should be able to add to empty inventory")
-	}
-	AddArtifactToInventory(inv, "artifact_a")
 	if CanAddArtifact(inv) {
-		t.Error("Should not be able to add to full inventory")
+		t.Error("CanAddArtifact is true for a full inventory")
+	}
+	if err := AddArtifactToInventory(inv, "one_too_many"); err == nil {
+		t.Error("added an artifact to a full inventory")
 	}
 }
-
-// ========================================
-// ECS INTEGRATION TEST
-// ========================================
 
 func TestGetPlayerArtifactInventory(t *testing.T) {
-	manager := testfx.NewTestEntityManager()
-	common.InitializeSubsystems(manager)
+	manager := setupTestManager()
+	playerID := createTestPlayer(manager)
+	if GetPlayerArtifactInventory(playerID, manager) == nil {
+		t.Error("player has no inventory")
+	}
+	bare := manager.World.NewEntity().AddComponent(common.PlayerComponent, &common.Player{})
+	if GetPlayerArtifactInventory(bare.GetID(), manager) != nil {
+		t.Error("an entity without the component has an inventory")
+	}
+}
 
-	playerEntity := manager.World.NewEntity().
-		AddComponent(common.PlayerComponent, &common.Player{}).
-		AddComponent(ArtifactInventoryComponent, NewArtifactInventory(10))
-	playerID := playerEntity.GetID()
-
+func TestAvailability_IsCountedFromWhatSquadsCarry(t *testing.T) {
+	manager := setupTestManager()
+	setupTestArtifacts()
+	playerID := createTestPlayer(manager)
 	inv := GetPlayerArtifactInventory(playerID, manager)
-	if inv == nil {
-		t.Fatal("Expected non-nil inventory from player entity")
+	squad1 := createTestSquadWithUnits(manager, "Squad A", 2)
+	squad2 := createTestSquadWithUnits(manager, "Squad B", 2)
+	squad3 := createTestSquadWithUnits(manager, "Squad C", 2)
+
+	addArtifactToInventory(playerID, "iron_bulwark", manager)
+	addArtifactToInventory(playerID, "iron_bulwark", manager)
+	if !IsArtifactAvailable(inv, "iron_bulwark", manager) {
+		t.Fatal("an owned, unequipped artifact is not available")
 	}
-	_, max := GetArtifactCount(inv)
-	if max != 10 {
-		t.Errorf("Expected max 10, got %d", max)
-	}
-}
 
-func TestGetPlayerArtifactInventory_NoComponent(t *testing.T) {
-	manager := testfx.NewTestEntityManager()
-	common.InitializeSubsystems(manager)
-
-	entity := manager.World.NewEntity().
-		AddComponent(common.PlayerComponent, &common.Player{})
-
-	inv := GetPlayerArtifactInventory(entity.GetID(), manager)
-	if inv != nil {
-		t.Error("Expected nil inventory when component not present")
-	}
-}
-
-// ========================================
-// MULTI-INSTANCE TESTS
-// ========================================
-
-func TestAddMultipleCopies(t *testing.T) {
-	inv := NewArtifactInventory(10)
-	for i := 0; i < 3; i++ {
-		if err := AddArtifactToInventory(inv, "iron_bulwark"); err != nil {
-			t.Fatalf("Failed to add copy %d: %v", i+1, err)
+	for _, squadID := range []ecs.EntityID{squad1, squad2} {
+		if err := EquipArtifact(playerID, squadID, "iron_bulwark", manager); err != nil {
+			t.Fatalf("equip: %v", err)
 		}
 	}
-	current, _ := GetArtifactCount(inv)
-	if current != 3 {
-		t.Errorf("Expected 3 instances, got %d", current)
+	if IsArtifactAvailable(inv, "iron_bulwark", manager) {
+		t.Error("artifact available with both copies carried")
 	}
-	if GetInstanceCount(inv, "iron_bulwark") != 3 {
-		t.Errorf("Expected 3 instances of iron_bulwark, got %d", GetInstanceCount(inv, "iron_bulwark"))
+	if err := EquipArtifact(playerID, squad3, "iron_bulwark", manager); err == nil {
+		t.Error("equipped a third squad with only two copies owned")
+	}
+	if err := RemoveArtifactFromInventory(inv, "iron_bulwark", manager); err == nil {
+		t.Error("removed a copy while every copy is carried")
+	}
+
+	instances := GetAllInstances(inv, manager)
+	if len(instances) != 2 || instances[0].EquippedOn != squad1 || instances[1].EquippedOn != squad2 {
+		t.Errorf("instances = %+v, want one per copy on squad A and squad B", instances)
+	}
+
+	if err := UnequipArtifact(squad1, "iron_bulwark", manager); err != nil {
+		t.Fatalf("unequip: %v", err)
+	}
+	if !IsArtifactAvailable(inv, "iron_bulwark", manager) {
+		t.Error("artifact not available after one copy was unequipped")
+	}
+	instances = GetAllInstances(inv, manager)
+	if len(instances) != 2 || instances[0].EquippedOn != squad2 || instances[1].EquippedOn != 0 {
+		t.Errorf("instances after unequip = %+v, want one carried by squad B and one available", instances)
+	}
+
+	if err := RemoveArtifactFromInventory(inv, "iron_bulwark", manager); err != nil {
+		t.Errorf("remove an available copy: %v", err)
+	}
+	if GetInstanceCount(inv, "iron_bulwark") != 1 {
+		t.Errorf("owned after removal = %d, want 1", GetInstanceCount(inv, "iron_bulwark"))
+	}
+	if err := RemoveArtifactFromInventory(inv, "nothing", manager); err == nil {
+		t.Error("removed an artifact that is not owned")
 	}
 }
 
-func TestEquipMultipleInstances(t *testing.T) {
-	inv := NewArtifactInventory(10)
-	AddArtifactToInventory(inv, "iron_bulwark")
-	AddArtifactToInventory(inv, "iron_bulwark")
+// Bug C19: an artifact on a destroyed squad used to stay marked as equipped on a
+// squad that no longer existed: not available, not removable. Per decision D15
+// it returns to the inventory, which follows from counting only living carriers.
+func TestArtifactOnADestroyedSquad_ReturnsToTheInventory(t *testing.T) {
+	manager := setupTestManager()
+	setupTestArtifacts()
+	playerID := createTestPlayer(manager)
+	inv := GetPlayerArtifactInventory(playerID, manager)
+	doomed := createTestSquadWithUnits(manager, "Doomed", 2)
+	survivor := createTestSquadWithUnits(manager, "Survivor", 2)
 
-	// Equip first copy on squad 10
-	if err := MarkArtifactEquipped(inv, "iron_bulwark", ecs.EntityID(10)); err != nil {
-		t.Fatalf("Failed to equip on squad 10: %v", err)
+	addArtifactToInventory(playerID, "iron_bulwark", manager)
+	if err := EquipArtifact(playerID, doomed, "iron_bulwark", manager); err != nil {
+		t.Fatalf("equip: %v", err)
 	}
-	// Equip second copy on squad 20
-	if err := MarkArtifactEquipped(inv, "iron_bulwark", ecs.EntityID(20)); err != nil {
-		t.Fatalf("Failed to equip on squad 20: %v", err)
-	}
-
-	// No more available
-	if IsArtifactAvailable(inv, "iron_bulwark") {
-		t.Error("All instances should be equipped")
-	}
-
-	// Unequip from squad 10
-	if err := MarkArtifactAvailable(inv, "iron_bulwark", ecs.EntityID(10)); err != nil {
-		t.Fatalf("Failed to unequip from squad 10: %v", err)
+	if IsArtifactAvailable(inv, "iron_bulwark", manager) {
+		t.Fatal("test setup: the only copy should be carried")
 	}
 
-	// Now one available again
-	if !IsArtifactAvailable(inv, "iron_bulwark") {
-		t.Error("Expected one available instance after unequip")
-	}
+	squadcore.DisposeSquadAndUnits(doomed, manager) // what combat does to a destroyed squad
 
-	// Squad 20 still equipped
-	if getFirstSquadWithArtifact(inv, "iron_bulwark") != ecs.EntityID(20) {
-		t.Errorf("Expected squad 20 to still have artifact, got %d", getFirstSquadWithArtifact(inv, "iron_bulwark"))
+	if !IsArtifactAvailable(inv, "iron_bulwark", manager) {
+		t.Fatal("artifact on a destroyed squad did not return to the inventory")
 	}
-}
-
-func TestGetAllInstances(t *testing.T) {
-	inv := NewArtifactInventory(10)
-	AddArtifactToInventory(inv, "iron_bulwark")
-	AddArtifactToInventory(inv, "iron_bulwark")
-	AddArtifactToInventory(inv, "berserkers_torc")
-
-	all := GetAllInstances(inv)
-	if len(all) != 3 {
-		t.Errorf("Expected 3 total instances, got %d", len(all))
+	if got := SquadsCarrying("iron_bulwark", manager); len(got) != 0 {
+		t.Errorf("squads carrying the artifact = %v, want none", got)
 	}
-
-	bulwarkCount := 0
-	torcCount := 0
-	for _, info := range all {
-		switch info.DefinitionID {
-		case "iron_bulwark":
-			bulwarkCount++
-		case "berserkers_torc":
-			torcCount++
-		}
+	if err := EquipArtifact(playerID, survivor, "iron_bulwark", manager); err != nil {
+		t.Errorf("could not equip the returned artifact on another squad: %v", err)
 	}
-	if bulwarkCount != 2 {
-		t.Errorf("Expected 2 iron_bulwark instances, got %d", bulwarkCount)
-	}
-	if torcCount != 1 {
-		t.Errorf("Expected 1 berserkers_torc instance, got %d", torcCount)
+	if GetInstanceCount(inv, "iron_bulwark") != 1 {
+		t.Errorf("owned copies = %d, want still 1", GetInstanceCount(inv, "iron_bulwark"))
 	}
 }

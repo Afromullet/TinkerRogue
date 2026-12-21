@@ -38,8 +38,8 @@ func (pm *ProgressionMode) SetCommanderID(commanderID ecs.EntityID) {
 
 func NewProgressionMode(modeManager *framework.UIModeManager) *ProgressionMode {
 	mode := &ProgressionMode{}
-	mode.SetModeName("progression_manager")
-	mode.SetReturnMode("squad_editor")
+	mode.SetModeName(framework.ModeProgression)
+	mode.SetReturnMode(framework.ModeSquadEditor)
 	mode.ModeManager = modeManager
 	mode.SetSelf(mode)
 	return mode
@@ -70,8 +70,6 @@ func (pm *ProgressionMode) onAddArcanaPoint() {
 
 func (pm *ProgressionMode) Initialize(ctx *framework.UIContext) error {
 	if err := framework.NewModeBuilder(&pm.BaseMode, framework.ModeConfig{
-		ModeName:    "progression_manager",
-		ReturnMode:  "squad_editor",
 		StatusLabel: true,
 	}).Build(ctx); err != nil {
 		return err
@@ -114,9 +112,7 @@ func (pm *ProgressionMode) HandleInput(inputState *framework.InputState) bool {
 func (pm *ProgressionMode) buildNavigationActions() *widget.Container {
 	return builders.CreateRightActionBar(pm.Layout, []builders.ButtonSpec{
 		{Text: "Back (ESC)", OnClick: func() {
-			if returnMode, exists := pm.ModeManager.GetMode(pm.GetReturnMode()); exists {
-				pm.ModeManager.RequestTransition(returnMode, "Back button pressed")
-			}
+			pm.ModeManager.RequestModeTransition(pm.GetReturnMode(), "Back button pressed")
 		}},
 	})
 }

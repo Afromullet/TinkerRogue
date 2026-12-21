@@ -78,35 +78,41 @@ func (gmc *GameModeCoordinator) RegisterTacticalMode(mode UIMode) error {
 	return nil
 }
 
-// EnterTactical switches to the tactical context
-func (gmc *GameModeCoordinator) EnterTactical(initialMode string) error {
+// EnterTactical switches to the tactical context, entering initialMode there
+func (gmc *GameModeCoordinator) EnterTactical(initialMode ModeName) error {
 	return gmc.switchToContext(ContextTactical, gmc.tacticalManager, initialMode)
 }
 
-// ReturnToOverworld switches back to the overworld context
-func (gmc *GameModeCoordinator) ReturnToOverworld(initialMode string) error {
+// ReturnToOverworld switches back to the overworld context, entering initialMode there
+func (gmc *GameModeCoordinator) ReturnToOverworld(initialMode ModeName) error {
 	return gmc.switchToContext(ContextOverworld, gmc.overworldManager, initialMode)
 }
 
 // switchToContext handles the common logic for switching between game contexts.
-func (gmc *GameModeCoordinator) switchToContext(targetContext GameContext, targetManager *UIModeManager, initialMode string) error {
+// The mode being left gets its Exit call here, when it is left. A mode that is
+// not registered in the target context is an error and nothing changes.
+func (gmc *GameModeCoordinator) switchToContext(targetContext GameContext, targetManager *UIModeManager, initialMode ModeName) error {
+	toMode, exists := targetManager.GetMode(initialMode)
+	if !exists {
+		return fmt.Errorf("cannot enter %s context: mode %q is not registered there", targetContext, initialMode)
+	}
+
 	if gmc.currentContext == targetContext {
-		// Already in target context, just switch mode if needed
-		if initialMode != "" {
-			return targetManager.SetMode(initialMode)
-		}
-		return nil
+		// Already in target context, just switch mode
+		return targetManager.SetMode(initialMode)
+	}
+
+	// Leave the mode that is on screen in the context being left
+	if err := gmc.activeManager.leaveCurrentMode(toMode); err != nil {
+		return err
 	}
 
 	// Switch to target manager
 	gmc.activeManager = targetManager
 	gmc.currentContext = targetContext
 
-	// Enter the specified mode (or keep current mode)
-	if initialMode != "" {
-		if err := targetManager.SetMode(initialMode); err != nil {
-			return fmt.Errorf("failed to enter %s mode %s: %w", targetContext, initialMode, err)
-		}
+	if err := targetManager.SetMode(initialMode); err != nil {
+		return fmt.Errorf("failed to enter %s mode %s: %w", targetContext, initialMode, err)
 	}
 
 	return nil
@@ -170,7 +176,7 @@ func (gmc *GameModeCoordinator) ResetTacticalState() {
 }
 
 func (gmc *GameModeCoordinator) EnterCombatMode() error {
-	return gmc.EnterTactical("combat")
+	return gmc.EnterTactical(ModeCombat)
 }
 
 func (gmc *GameModeCoordinator) GetPlayerEntityID() ecs.EntityID {

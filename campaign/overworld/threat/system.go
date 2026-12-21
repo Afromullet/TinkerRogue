@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"game_main/campaign/overworld/core"
+	"game_main/campaign/overworld/garrison"
 	"game_main/campaign/overworld/ids"
 	"game_main/campaign/overworld/node"
 	"game_main/core/common"
@@ -113,21 +114,33 @@ func UpdateThreatNodes(manager *common.EntityManager, currentTick int64) {
 	}
 }
 
+// SetThreatIntensity sets a threat's intensity, clamped to 0..max, and keeps its
+// influence radius in step. Every change to a threat's intensity goes through
+// here (growth, combat victory, combat defeat), so the radius cannot lag behind.
+func SetThreatIntensity(entity *ecs.Entity, nodeData *core.OverworldNodeData, intensity int) {
+	if intensity < 0 {
+		intensity = 0
+	}
+	if maxIntensity := core.GetMaxThreatIntensity(); intensity > maxIntensity {
+		intensity = maxIntensity
+	}
+	nodeData.Intensity = intensity
+
+	influenceData := common.GetComponentType[*core.InfluenceData](entity, core.InfluenceComponent)
+	if influenceData != nil {
+		params := core.GetThreatTypeParamsFromConfig(core.ThreatType(nodeData.NodeTypeID))
+		influenceData.Radius = params.BaseRadius + intensity
+	}
+}
+
 // EvolveThreatNode increases threat intensity.
 // Uses unified OverworldNodeData.
 func EvolveThreatNode(manager *common.EntityManager, entity *ecs.Entity, nodeData *core.OverworldNodeData) {
-	params := core.GetThreatTypeParamsFromConfig(core.ThreatType(nodeData.NodeTypeID))
 
 	// Increase intensity (cap at difficulty-adjusted max)
 	if nodeData.Intensity < core.GetMaxThreatIntensity() {
 		oldIntensity := nodeData.Intensity
-		nodeData.Intensity++
-
-		// Update influence radius
-		influenceData := common.GetComponentType[*core.InfluenceData](entity, core.InfluenceComponent)
-		if influenceData != nil {
-			influenceData.Radius = params.BaseRadius + nodeData.Intensity
-		}
+		SetThreatIntensity(entity, nodeData, nodeData.Intensity+1)
 
 		// Log evolution event
 		core.LogEvent(core.EventThreatEvolved, core.GetCurrentTick(manager), entity.GetID(),
@@ -210,8 +223,11 @@ func SpreadCorruption(manager *common.EntityManager, entity *ecs.Entity) {
 }
 
 // DestroyThreatNode removes a threat from the overworld.
-// Logs the destruction event, then delegates to node.DestroyNode for cleanup.
+// Logs the destruction event, releases the node's garrison (an NPC garrison is
+// disposed with its node), then delegates to node.DestroyNode for cleanup.
 func DestroyThreatNode(manager *common.EntityManager, threatEntity *ecs.Entity) {
+	garrison.ReleaseGarrison(manager, threatEntity.GetID())
+
 	nodeData := common.GetComponentType[*core.OverworldNodeData](threatEntity, core.OverworldNodeComponent)
 
 	// Log destruction event before disposal

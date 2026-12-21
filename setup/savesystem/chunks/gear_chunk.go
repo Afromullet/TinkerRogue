@@ -34,14 +34,17 @@ type savedGearChunkData struct {
 }
 
 type savedArtifactInventory struct {
-	OwnerEntityID  ecs.EntityID                       `json:"ownerEntityID"`
-	MaxArtifacts   int                                `json:"maxArtifacts"`
-	OwnedArtifacts map[string][]savedArtifactInstance `json:"ownedArtifacts"`
+	OwnerEntityID ecs.EntityID   `json:"ownerEntityID"`
+	MaxArtifacts  int            `json:"maxArtifacts"`
+	Owned         map[string]int `json:"owned,omitempty"` // artifact ID -> copies owned
+
+	// Legacy: saves written before 2026-12-13 listed one entry per copy with the
+	// squad carrying it. Only the number of entries is used now; which squad
+	// carries what is in the equipment list. Read only.
+	OwnedArtifacts map[string][]savedArtifactInstance `json:"ownedArtifacts,omitempty"`
 }
 
-type savedArtifactInstance struct {
-	EquippedOn ecs.EntityID `json:"equippedOn"`
-}
+type savedArtifactInstance struct{}
 
 type savedEquipment struct {
 	SquadEntityID     ecs.EntityID `json:"squadEntityID"`
@@ -61,16 +64,12 @@ func (c *GearChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 			entity := results[0].Entity
 			if inv := common.GetComponentType[*artifacts.ArtifactInventoryData](entity, artifacts.ArtifactInventoryComponent); inv != nil {
 				si := &savedArtifactInventory{
-					OwnerEntityID:  entity.GetID(),
-					MaxArtifacts:   inv.MaxArtifacts,
-					OwnedArtifacts: make(map[string][]savedArtifactInstance),
+					OwnerEntityID: entity.GetID(),
+					MaxArtifacts:  inv.MaxArtifacts,
+					Owned:         make(map[string]int, len(inv.Owned)),
 				}
-				for defID, instances := range inv.OwnedArtifacts {
-					savedInstances := make([]savedArtifactInstance, len(instances))
-					for i, inst := range instances {
-						savedInstances[i] = savedArtifactInstance{EquippedOn: inst.EquippedOn}
-					}
-					si.OwnedArtifacts[defID] = savedInstances
+				for defID, copies := range inv.Owned {
+					si.Owned[defID] = copies
 				}
 				chunkData.Inventory = si
 			}
@@ -127,14 +126,11 @@ func (c *GearChunk) RemapIDs(em *common.EntityManager, idMap *savesystem.EntityI
 			ownerEntity := em.FindEntityByID(newOwnerID)
 			if ownerEntity != nil {
 				inv := artifacts.NewArtifactInventory(si.MaxArtifacts)
-				for defID, savedInstances := range si.OwnedArtifacts {
-					instances := make([]*artifacts.ArtifactInstance, len(savedInstances))
-					for i, si := range savedInstances {
-						instances[i] = &artifacts.ArtifactInstance{
-							EquippedOn: idMap.Remap(si.EquippedOn),
-						}
-					}
-					inv.OwnedArtifacts[defID] = instances
+				for defID, copies := range si.Owned {
+					inv.Owned[defID] = copies
+				}
+				for defID, legacyInstances := range si.OwnedArtifacts {
+					inv.Owned[defID] += len(legacyInstances)
 				}
 				ownerEntity.AddComponent(artifacts.ArtifactInventoryComponent, inv)
 			}

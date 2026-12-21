@@ -301,3 +301,62 @@ func TestMultipleEffectsOnSameEntity(t *testing.T) {
 		t.Errorf("armor debuff should have expired: expected %d, got %d", originalArmor, attr.Armor)
 	}
 }
+
+// Bug C15: apply and remove were not inverses when a stat was clamped at 0, so a
+// unit's base stats drifted. A -2 debuff on 1 armor took 1 and later gave back 2.
+func TestEffects_RemoveUndoesExactlyWhatWasApplied(t *testing.T) {
+	manager := setupTestManager()
+	unit := manager.World.NewEntity()
+	unit.AddComponent(common.AttributeComponent, &common.Attributes{Armor: 1, Strength: 5, CurrentHealth: 10})
+	unitID := unit.GetID()
+	attr := common.GetComponentType[*common.Attributes](unit, common.AttributeComponent)
+
+	ApplyEffect(unitID, ActiveEffect{Name: "Sunder", Stat: StatArmor, Modifier: -2, RemainingTurns: 1}, manager)
+	if attr.Armor != 0 {
+		t.Fatalf("armor after -2 on 1 = %d, want 0", attr.Armor)
+	}
+	TickEffects(unitID, manager) // expires
+	if attr.Armor != 1 {
+		t.Errorf("armor after the debuff expired = %d, want the original 1", attr.Armor)
+	}
+
+	// Overlapping effects on one stat, removed in a different order than applied.
+	ApplyEffect(unitID, ActiveEffect{Name: "Sunder", Stat: StatArmor, Modifier: -3, RemainingTurns: 1}, manager) // 1 -> 0
+	ApplyEffect(unitID, ActiveEffect{Name: "Ward", Stat: StatArmor, Modifier: 4, RemainingTurns: 5}, manager)    // 0 -> 4
+	TickEffects(unitID, manager)                                                                                 // Sunder expires
+	if attr.Armor != 5 {
+		t.Errorf("armor with only Ward left = %d, want 1 + 4 = 5", attr.Armor)
+	}
+	RemoveAllEffects(unitID, manager)
+	if attr.Armor != 1 || attr.Strength != 5 {
+		t.Errorf("stats after all effects removed = armor %d, strength %d; want 1, 5", attr.Armor, attr.Strength)
+	}
+}
+
+// Cleanup at the end of a battle reaches every unit with effects, whatever
+// squad or faction it is in.
+func TestRemoveAllEffectsInWorld_RestoresEveryUnit(t *testing.T) {
+	manager := setupTestManager()
+	var attrs []*common.Attributes
+	for i := 0; i < 3; i++ {
+		unit := manager.World.NewEntity()
+		unit.AddComponent(common.AttributeComponent, &common.Attributes{Strength: 10, Weapon: 2, CurrentHealth: 10})
+		attrs = append(attrs, common.GetComponentType[*common.Attributes](unit, common.AttributeComponent))
+		if i < 2 {
+			ApplyEffect(unit.GetID(), ActiveEffect{Name: "Might", Stat: StatStrength, Modifier: 3, RemainingTurns: -1}, manager)
+			ApplyEffect(unit.GetID(), ActiveEffect{Name: "Dull", Stat: StatWeapon, Modifier: -5, RemainingTurns: 4}, manager)
+		}
+	}
+
+	if got := RemoveAllEffectsInWorld(manager); got != 2 {
+		t.Errorf("cleaned %d entities, want 2", got)
+	}
+	for i, attr := range attrs {
+		if attr.Strength != 10 || attr.Weapon != 2 {
+			t.Errorf("unit %d after cleanup: strength %d, weapon %d; want 10, 2", i, attr.Strength, attr.Weapon)
+		}
+	}
+	if RemoveAllEffectsInWorld(manager) != 0 {
+		t.Error("a second cleanup found effects")
+	}
+}

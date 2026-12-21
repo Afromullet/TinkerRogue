@@ -161,7 +161,7 @@ func (pc *perkPanelController) onEquipClicked() {
 	}
 
 	squadID := pc.mode.squadNav.CurrentID()
-	err := perks.EquipPerk(squadID, pc.selectedAvailable.ID, perks.MaxPerkSlots, pc.mode.Context.ECSManager)
+	err := progression.EquipPerk(squadID, pc.selectedAvailable.ID, pc.mode.Context.ECSManager)
 	if err != nil {
 		pc.mode.SetStatus(fmt.Sprintf("Cannot equip: %v", err))
 		return

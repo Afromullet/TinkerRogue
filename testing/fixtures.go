@@ -1,7 +1,11 @@
 package testing
 
 import (
+	"path/filepath"
+	"runtime"
+
 	"game_main/core/common"
+	"game_main/core/config"
 )
 
 // ========================================
@@ -39,4 +43,19 @@ func NewTestEntityManager() *common.EntityManager {
 	common.InitializeSubsystems(manager)
 
 	return manager
+}
+
+// ========================================
+// Game data
+// ========================================
+
+// UseRealAssets points config.AssetPath at the repository's resources/assets
+// directory, wherever the test binary runs from (go test sets the working
+// directory to the package under test). Call it from TestMain before loading any
+// gamedata file.
+func UseRealAssets() {
+	_, thisFile, _, _ := runtime.Caller(0)
+	// thisFile = <repo>/testing/fixtures.go
+	repoRoot := filepath.Dir(filepath.Dir(thisFile))
+	config.SetAssetRoot(filepath.Join(repoRoot, "resources", "assets"))
 }

@@ -1,7 +1,7 @@
 package gamesetup
 
 import (
-	"log"
+	"fmt"
 
 	"game_main/core/common"
 	"game_main/gui/framework"
@@ -21,7 +21,7 @@ import (
 )
 
 // RegisterTacticalModes registers all tactical UI modes with the coordinator.
-func RegisterTacticalModes(coordinator *framework.GameModeCoordinator, manager *framework.UIModeManager, encounterService *encounter.EncounterService) {
+func RegisterTacticalModes(coordinator *framework.GameModeCoordinator, manager *framework.UIModeManager, encounterService *encounter.EncounterService) error {
 	combatServiceFactory := newCombatServiceFactory()
 
 	modes := []framework.UIMode{
@@ -32,14 +32,15 @@ func RegisterTacticalModes(coordinator *framework.GameModeCoordinator, manager *
 
 	for _, mode := range modes {
 		if err := coordinator.RegisterTacticalMode(mode); err != nil {
-			log.Fatalf("Failed to register tactical mode '%s': %v", mode.GetModeName(), err)
+			return fmt.Errorf("register tactical mode %q: %w", mode.GetModeName(), err)
 		}
 	}
+	return nil
 }
 
 // RegisterOverworldModes registers all overworld UI modes with the coordinator.
 // This reduces boilerplate by iterating over a slice of mode constructors.
-func RegisterOverworldModes(coordinator *framework.GameModeCoordinator, manager *framework.UIModeManager, encounterService *encounter.EncounterService, ecsManager *common.EntityManager) {
+func RegisterOverworldModes(coordinator *framework.GameModeCoordinator, manager *framework.UIModeManager, encounterService *encounter.EncounterService, ecsManager *common.EntityManager) error {
 	startCombat := func(starter combatlifecycle.CombatStarter) error {
 		return combatlifecycle.ExecuteCombatStart(encounterService, ecsManager, starter)
 	}
@@ -56,16 +57,17 @@ func RegisterOverworldModes(coordinator *framework.GameModeCoordinator, manager 
 
 	for _, mode := range modes {
 		if err := coordinator.RegisterOverworldMode(mode); err != nil {
-			log.Fatalf("Failed to register overworld mode '%s': %v", mode.GetModeName(), err)
+			return fmt.Errorf("register overworld mode %q: %w", mode.GetModeName(), err)
 		}
 	}
+	return nil
 }
 
 // RegisterRoguelikeTacticalModes registers squad + core tactical modes for roguelike.
 // Squad modes are registered first so ExplorationMode.Initialize() detects squad_editor
 // in the tactical manager and shows only the "Squad" button (no overworld button).
 // Returns the RaidMode reference for RaidRunner injection.
-func RegisterRoguelikeTacticalModes(coordinator *framework.GameModeCoordinator, manager *framework.UIModeManager, encounterService *encounter.EncounterService) *guiraid.RaidMode {
+func RegisterRoguelikeTacticalModes(coordinator *framework.GameModeCoordinator, manager *framework.UIModeManager, encounterService *encounter.EncounterService) (*guiraid.RaidMode, error) {
 	raidMode := guiraid.NewRaidMode(manager)
 
 	modes := []framework.UIMode{
@@ -82,11 +84,11 @@ func RegisterRoguelikeTacticalModes(coordinator *framework.GameModeCoordinator, 
 
 	for _, mode := range modes {
 		if err := coordinator.RegisterTacticalMode(mode); err != nil {
-			log.Fatalf("Failed to register tactical mode '%s': %v", mode.GetModeName(), err)
+			return nil, fmt.Errorf("register tactical mode %q: %w", mode.GetModeName(), err)
 		}
 	}
 
-	return raidMode
+	return raidMode, nil
 }
 
 // newCombatServiceFactory returns a factory that creates a CombatService with AI fully wired.
@@ -96,7 +98,7 @@ func newCombatServiceFactory() func(*common.EntityManager) *combatservices.Comba
 		service := combatservices.NewCombatService(manager)
 		aiSetup := ai.SetupCombatAI(
 			manager, service.TurnManager, service.MovementSystem,
-			service.CombatActSystem, service.CombatCache,
+			service.CombatActSystem,
 		)
 		service.AI.Install(aiSetup.Controller, aiSetup.ThreatProvider, aiSetup.EvalFactory)
 		return service

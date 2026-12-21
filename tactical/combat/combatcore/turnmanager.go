@@ -12,9 +12,7 @@ import (
 
 type TurnManager struct {
 	manager           *common.EntityManager
-	combatCache       *combatstate.CombatQueryCache
 	turnStateEntityID ecs.EntityID
-	movementSystem    *CombatMovementSystem
 
 	// Post-turn hook (fired after successful turn end)
 	onTurnEnd func(round int)
@@ -23,12 +21,8 @@ type TurnManager struct {
 	postResetHook func(factionID ecs.EntityID, squadIDs []ecs.EntityID)
 }
 
-func NewTurnManager(manager *common.EntityManager, cache *combatstate.CombatQueryCache) *TurnManager {
-	return &TurnManager{
-		manager:        manager,
-		combatCache:    cache,
-		movementSystem: NewMovementSystem(manager, common.GlobalPositionSystem, cache),
-	}
+func NewTurnManager(manager *common.EntityManager) *TurnManager {
+	return &TurnManager{manager: manager}
 }
 
 // SetOnTurnEnd sets the callback fired after a successful turn end.
@@ -57,11 +51,11 @@ func (tm *TurnManager) InitializeCombat(factionIDs []ecs.EntityID) error {
 	// Cache the turn state entity ID to avoid O(n) queries
 	tm.turnStateEntityID = turnEntity.GetID()
 
-	// Create action states for all squads
+	// Every squad in combat has one action state (a component on the squad, added
+	// when it joined its faction). This only covers squads enrolled some other way.
 	for _, factionID := range factionIDs {
-		factionSquads := combatstate.GetSquadsForFaction(factionID, tm.manager)
-		for _, squadID := range factionSquads {
-			combatstate.CreateActionStateForSquad(tm.manager, squadID)
+		for _, squadID := range combatstate.GetSquadsForFaction(factionID, tm.manager) {
+			combatstate.EnsureActionState(squadID, tm.manager)
 		}
 	}
 
@@ -76,19 +70,12 @@ func (tm *TurnManager) ResetSquadActions(factionID ecs.EntityID) error {
 	factionSquads := combatstate.GetSquadsForFaction(factionID, tm.manager)
 
 	for _, squadID := range factionSquads {
-		actionEntity := tm.combatCache.FindActionStateEntity(squadID)
-		if actionEntity == nil {
+		if combatstate.GetActionState(squadID, tm.manager) == nil {
 			continue
 		}
 
-		actionState := common.GetComponentType[*combatstate.ActionStateData](actionEntity, combatstate.ActionStateComponent)
-
-		actionState.HasMoved = false
-		actionState.HasActed = false
-
-		// Initialize MovementRemaining from squad speed
-		squadSpeed := tm.movementSystem.GetSquadMovementSpeed(squadID)
-		actionState.MovementRemaining = squadSpeed
+		// Fresh action and a movement allowance from the squad's current speed
+		combatstate.StartSquadTurn(squadID, squadcore.GetSquadMovementSpeedOrDefault(squadID, tm.manager), tm.manager)
 
 		// Tick effects at start of turn (decrements duration, removes expired)
 		unitIDs := squadcore.GetUnitIDsInSquad(squadID, tm.manager)

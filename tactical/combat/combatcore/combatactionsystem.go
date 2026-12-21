@@ -15,7 +15,6 @@ import (
 
 type CombatActionSystem struct {
 	manager        *common.EntityManager
-	combatCache    *combatstate.CombatQueryCache
 	battleRecorder *battlelog.BattleRecorder
 
 	// Post-action hook (fired after successful attack)
@@ -25,10 +24,9 @@ type CombatActionSystem struct {
 	perkDispatcher combattypes.PerkDispatcher
 }
 
-func NewCombatActionSystem(manager *common.EntityManager, cache *combatstate.CombatQueryCache) *CombatActionSystem {
+func NewCombatActionSystem(manager *common.EntityManager) *CombatActionSystem {
 	return &CombatActionSystem{
 		manager:        manager,
-		combatCache:    cache,
 		perkDispatcher: combattypes.NoopPerkDispatcher{},
 	}
 }
@@ -173,7 +171,7 @@ func (cas *CombatActionSystem) applyPostCombatEffects(attackerID, defenderID ecs
 	combatmath.ApplyRecordedHealing(result, cas.manager)
 
 	// Mark attacker squad as acted
-	combatstate.MarkSquadAsActed(cas.combatCache, attackerID, cas.manager)
+	combatstate.MarkSquadAsActed(attackerID, cas.manager)
 
 	// Record combat log for export (if enabled)
 	if cas.battleRecorder != nil && cas.battleRecorder.IsEnabled() {
@@ -247,7 +245,7 @@ func (cas *CombatActionSystem) getCounterattackingUnits(defenderID, attackerID e
 // canSquadAttackWithReason returns detailed info about why an attack can/cannot happen
 func (cas *CombatActionSystem) canSquadAttackWithReason(squadID, targetID ecs.EntityID) (string, bool) {
 	// Check if squad has action available
-	if !combatstate.CanSquadAct(cas.combatCache, squadID, cas.manager) {
+	if !combatstate.CanSquadAct(squadID, cas.manager) {
 		return "Squad has already acted this turn", false
 	}
 

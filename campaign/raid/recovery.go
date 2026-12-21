@@ -10,7 +10,7 @@ import (
 // ApplyPostEncounterRecovery applies differentiated HP recovery after an encounter:
 // deployed squads get DeployedHPPercent, reserve squads get ReserveHPPercent.
 func ApplyPostEncounterRecovery(manager *common.EntityManager, raidState *RaidStateData) {
-	if RaidConfig == nil || raidState == nil {
+	if raidState == nil {
 		return
 	}
 
@@ -32,7 +32,7 @@ func ApplyPostEncounterRecovery(manager *common.EntityManager, raidState *RaidSt
 // ApplyBetweenFloorRecovery applies HP recovery when advancing floors.
 // All squads get DeployedHPPercent HP.
 func ApplyBetweenFloorRecovery(manager *common.EntityManager, raidState *RaidStateData) {
-	if RaidConfig == nil || raidState == nil {
+	if raidState == nil {
 		return
 	}
 

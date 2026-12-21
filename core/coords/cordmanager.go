@@ -18,7 +18,7 @@ func MouseToLogicalPosition(mouseX, mouseY int, centerPos LogicalPosition) Logic
 }
 
 // MAP_SCROLLING_ENABLED controls whether the game uses viewport scrolling (true) or full map view (false).
-// When true: Uses config.DefaultScaleFactor scaling and centers viewport on player position
+// When true: Uses config.Display.ScaleFactor scaling and centers viewport on player position
 // When false: Uses 1x scaling and shows entire map
 var MAP_SCROLLING_ENABLED = true
 
@@ -50,21 +50,25 @@ func (s ScreenData) GetCanvasHeight() int {
 	return int(float64(s.TileSize * s.DungeonHeight))
 }
 
-// NewScreenData creates default screen configuration.
+// NewScreenData creates the screen configuration from config.Display (the
+// "display" section of gameconfig.json).
 func NewScreenData() ScreenData {
-	g := ScreenData{
-		DungeonWidth:  100,
-		DungeonHeight: 80,
+	return ScreenData{
+		DungeonWidth:  config.Display.MapWidth,
+		DungeonHeight: config.Display.MapHeight,
+		TileSize:      config.Display.TilePixels,
+		ScaleFactor:   config.Display.ScaleFactor,
+		PaddingRight:  config.Display.RightPadding,
 	}
-	tilePixels := config.DefaultTilePixels
+}
 
-	// Use a single scale value for both X and Y
-	g.TileSize = tilePixels
-	g.ScaleFactor = config.DefaultScaleFactor
-
-	g.PaddingRight = config.DefaultRightPadding
-
-	return g
+// ApplyDisplayConfig rebuilds ScreenInfo and CoordManager from config.Display.
+// Both are first built at package init, before gameconfig.json is read, so the
+// boot-time data load calls this once the file is in; without it the map size
+// and tile size in the file would never reach tile indexing.
+func ApplyDisplayConfig() {
+	ScreenInfo = NewScreenData()
+	CoordManager = NewCoordinateManager(ScreenInfo)
 }
 
 // CoordinateManager provides a unified interface for all coordinate operations.

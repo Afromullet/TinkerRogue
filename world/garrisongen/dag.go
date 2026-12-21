@@ -35,47 +35,12 @@ type FloorDAG struct {
 	StairsNodeID int
 }
 
-// FloorScalingEntry defines per-floor generation parameters
-type FloorScalingEntry struct {
-	MinCriticalPath int
-	MaxCriticalPath int
-	MinTotalRooms   int
-	MaxTotalRooms   int
-	AllowedTypes    []string
-}
-
-var garrisonFloorScaling = map[int]FloorScalingEntry{
-	1: {3, 4, 6, 8, []string{
-		GarrisonRoomGuardPost, GarrisonRoomBarracks, GarrisonRoomPatrolRoute, GarrisonRoomRestRoom,
-		GarrisonRoomArmory,
-	}},
-	2: {3, 4, 7, 9, []string{
-		GarrisonRoomGuardPost, GarrisonRoomBarracks, GarrisonRoomPatrolRoute, GarrisonRoomRestRoom,
-		GarrisonRoomArmory,
-	}},
-	3: {4, 5, 8, 10, []string{
-		GarrisonRoomGuardPost, GarrisonRoomBarracks, GarrisonRoomPatrolRoute, GarrisonRoomRestRoom,
-		GarrisonRoomArmory, GarrisonRoomCommandPost, GarrisonRoomMageTower,
-	}},
-	4: {3, 4, 7, 9, []string{
-		GarrisonRoomGuardPost, GarrisonRoomBarracks, GarrisonRoomPatrolRoute, GarrisonRoomRestRoom,
-		GarrisonRoomArmory, GarrisonRoomCommandPost, GarrisonRoomMageTower,
-	}},
-	5: {3, 4, 6, 8, []string{
-		GarrisonRoomGuardPost, GarrisonRoomBarracks, GarrisonRoomPatrolRoute, GarrisonRoomRestRoom,
-		GarrisonRoomArmory, GarrisonRoomCommandPost, GarrisonRoomMageTower,
-	}},
-}
-
-// SetGarrisonFloorScaling replaces the floor scaling table with values from external config.
-func SetGarrisonFloorScaling(scaling map[int]FloorScalingEntry) {
-	garrisonFloorScaling = scaling
-}
-
 // BuildGarrisonDAG constructs the abstract DAG for a garrison floor.
 // The DAG has a critical path of combat rooms from entry to stairs,
 // with optional branch chains off critical-path nodes.
 func BuildGarrisonDAG(floorNumber int) *FloorDAG {
+	// A floor deeper than the data defines is generated like floor 1 (which
+	// always exists; see validateGarrisonFile).
 	scaling, ok := garrisonFloorScaling[floorNumber]
 	if !ok {
 		scaling = garrisonFloorScaling[1]
@@ -221,9 +186,6 @@ func filterCombatTypes(allowed []string) []string {
 		if combatSet[a] {
 			result = append(result, a)
 		}
-	}
-	if len(result) == 0 {
-		return []string{GarrisonRoomGuardPost}
 	}
 	return result
 }

@@ -2,18 +2,16 @@ package main
 
 import (
 	"fmt"
-	"log"
 
 	"game_main/campaign/raid"
-	"game_main/core/config"
 	"game_main/core/coords"
 	"game_main/gui/framework"
 	"game_main/input"
 	"game_main/mind/encounter"
+	"game_main/setup/gamedata"
 	"game_main/setup/gamesetup"
 	"game_main/setup/savesystem"
 	"game_main/tactical/commander"
-	"game_main/tactical/squads/unitdefs"
 	"game_main/visual/maprender"
 	"game_main/visual/rendering"
 	"game_main/visual/vfx"
@@ -25,19 +23,13 @@ import (
 
 // SetupSharedSystems initializes only the systems shared by all game modes
 // (data loading + ECS core). World creation is deferred until mode selection.
-func SetupSharedSystems(g *Game) {
-	bootstrap := gamesetup.NewGameBootstrap()
-	bootstrap.LoadGameData()
-
-	if err := raid.LoadRaidConfig(config.AssetPath("gamedata/raidconfig.json")); err != nil {
-		fmt.Printf("WARNING: Failed to load raid config: %v (using defaults)\n", err)
-	}
-	if err := raid.LoadArchetypeData(config.AssetPath("gamedata/raidarchetypes.json")); err != nil {
-		fmt.Printf("WARNING: Failed to load archetype data: %v (using defaults)\n", err)
+func SetupSharedSystems(g *Game) error {
+	if err := gamedata.LoadGameData(); err != nil {
+		return err
 	}
 
-	gamesetup.InitMapGenConfigOverride()
-	bootstrap.InitializeCoreECS(&g.em)
+	gamesetup.NewGameBootstrap().InitializeCoreECS(&g.em)
+	return nil
 }
 
 // setupUICore initializes the shared UI infrastructure (coordinator, encounter service)
@@ -81,25 +73,34 @@ func SetupInputCoordinator(g *Game) {
 
 // SetupOverworldMode performs a complete overworld initialization:
 // overworld map, full tactical + overworld UI, factions, nodes.
-func SetupOverworldMode(g *Game) {
+func SetupOverworldMode(g *Game) error {
 	boot := gamesetup.NewGameBootstrap()
 	boot.CreateWorld(&g.gameMap, "overworld")
 	g.renderingCache = rendering.NewRenderingCache(&g.em)
-	boot.CreatePlayer(&g.em, &g.playerData, &g.gameMap)
+	if err := boot.CreatePlayer(&g.em, &g.playerData, &g.gameMap); err != nil {
+		return err
+	}
 	boot.SetupDebugContent(&g.em, &g.playerData)
-	boot.InitializeGameplay(&g.em, &g.playerData, &g.gameMap)
+	if err := boot.InitializeGameplay(&g.em, &g.playerData, &g.gameMap); err != nil {
+		return err
+	}
 
 	coordinator, encounterService := setupUICore(g)
 	tacticalManager := coordinator.GetTacticalManager()
 	overworldManager := coordinator.GetOverworldManager()
-	gamesetup.RegisterTacticalModes(coordinator, tacticalManager, encounterService)
-	gamesetup.RegisterOverworldModes(coordinator, overworldManager, encounterService, &g.em)
+	if err := gamesetup.RegisterTacticalModes(coordinator, tacticalManager, encounterService); err != nil {
+		return err
+	}
+	if err := gamesetup.RegisterOverworldModes(coordinator, overworldManager, encounterService, &g.em); err != nil {
+		return err
+	}
 
 	SetupInputCoordinator(g)
 
-	if err := coordinator.EnterTactical("exploration"); err != nil {
-		log.Fatalf("Failed to enter exploration mode: %v", err)
+	if err := coordinator.EnterTactical(framework.ModeExploration); err != nil {
+		return fmt.Errorf("enter exploration mode: %w", err)
 	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -108,11 +109,13 @@ func SetupOverworldMode(g *Game) {
 
 // SetupRoguelikeMode performs a complete roguelike initialization from scratch:
 // cavern map, squad modes in tactical context, no overworld systems.
-func SetupRoguelikeMode(g *Game) {
+func SetupRoguelikeMode(g *Game) error {
 	boot := gamesetup.NewGameBootstrap()
 	boot.CreateWorld(&g.gameMap, "cavern")
 	g.renderingCache = rendering.NewRenderingCache(&g.em)
-	boot.CreatePlayer(&g.em, &g.playerData, &g.gameMap)
+	if err := boot.CreatePlayer(&g.em, &g.playerData, &g.gameMap); err != nil {
+		return err
+	}
 	boot.SetupDebugContent(&g.em, &g.playerData)
 
 	// Walkable grid only — no overworld systems (ticks, factions, nodes)
@@ -127,7 +130,10 @@ func SetupRoguelikeMode(g *Game) {
 	}
 
 	tacticalManager := coordinator.GetTacticalManager()
-	raidMode := gamesetup.RegisterRoguelikeTacticalModes(coordinator, tacticalManager, encounterService)
+	raidMode, err := gamesetup.RegisterRoguelikeTacticalModes(coordinator, tacticalManager, encounterService)
+	if err != nil {
+		return err
+	}
 
 	// Create raid runner and inject into raid mode
 	raidRunner := raid.NewRaidRunner(&g.em, encounterService)
@@ -135,9 +141,10 @@ func SetupRoguelikeMode(g *Game) {
 
 	SetupInputCoordinator(g)
 
-	if err := coordinator.EnterTactical("exploration"); err != nil {
-		log.Fatalf("Failed to enter exploration mode: %v", err)
+	if err := coordinator.EnterTactical(framework.ModeExploration); err != nil {
+		return fmt.Errorf("enter exploration mode: %w", err)
 	}
+	return nil
 }
 
 // ResetWorld tears the ECS world back down to a clean, entity-free state so a save
@@ -183,12 +190,6 @@ func SetupRoguelikeFromSave(g *Game) error {
 	// Restore PlayerData from the loaded player entity
 	gamesetup.RestorePlayerData(&g.em, &g.playerData)
 
-	// Load unit templates — CreatePlayer does this for fresh games,
-	// but the load path skips CreatePlayer so we must do it here.
-	if err := unitdefs.InitUnitTemplatesFromJSON(); err != nil {
-		return fmt.Errorf("failed to load unit templates: %w", err)
-	}
-
 	// Reconstruct renderables from saved metadata (images can't be serialized)
 	if err := gamesetup.RestoreRenderables(&g.em); err != nil {
 		return fmt.Errorf("failed to restore renderables: %w", err)
@@ -206,14 +207,17 @@ func SetupRoguelikeFromSave(g *Game) error {
 	}
 
 	tacticalManager := coordinator.GetTacticalManager()
-	raidMode := gamesetup.RegisterRoguelikeTacticalModes(coordinator, tacticalManager, encounterService)
+	raidMode, err := gamesetup.RegisterRoguelikeTacticalModes(coordinator, tacticalManager, encounterService)
+	if err != nil {
+		return err
+	}
 
 	raidRunner := raid.NewRaidRunner(&g.em, encounterService)
 	raidMode.SetRaidRunner(raidRunner)
 
 	SetupInputCoordinator(g)
 
-	if err := coordinator.EnterTactical("exploration"); err != nil {
+	if err := coordinator.EnterTactical(framework.ModeExploration); err != nil {
 		return fmt.Errorf("failed to enter exploration mode: %w", err)
 	}
 

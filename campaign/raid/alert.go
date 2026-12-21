@@ -76,13 +76,11 @@ func IncrementAlert(manager *common.EntityManager, floorNumber int) {
 
 	// Determine new alert level from encounter count using config thresholds.
 	// Iterate levels in descending order so the highest qualifying level wins.
-	if RaidConfig != nil {
-		for i := len(RaidConfig.Alert.Levels) - 1; i >= 0; i-- {
-			lvl := RaidConfig.Alert.Levels[i]
-			if lvl.EncounterThreshold > 0 && alertData.EncounterCount >= lvl.EncounterThreshold && alertData.CurrentLevel < lvl.Level {
-				alertData.CurrentLevel = lvl.Level
-				break
-			}
+	for i := len(RaidConfig.Alert.Levels) - 1; i >= 0; i-- {
+		lvl := RaidConfig.Alert.Levels[i]
+		if lvl.EncounterThreshold > 0 && alertData.EncounterCount >= lvl.EncounterThreshold && alertData.CurrentLevel < lvl.Level {
+			alertData.CurrentLevel = lvl.Level
+			break
 		}
 	}
 

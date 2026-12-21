@@ -2,9 +2,9 @@ package evaluation
 
 import (
 	"game_main/core/common"
+	gameconfig "game_main/core/config"
 	"game_main/tactical/squads/squadcore"
 	"game_main/tactical/squads/unitdefs"
-	"game_main/templates"
 	"math"
 
 	"github.com/bytearena/ecs"
@@ -63,7 +63,7 @@ func CalculateOffensivePower(attr *common.Attributes, config *PowerConfig) float
 	// Calculate expected damage (damage * hit rate * crit multiplier)
 	hitRate := float64(attr.GetHitRate()) / 100.0
 	critChance := float64(attr.GetCritChance()) / 100.0
-	critMultiplier := 1.0 + (critChance * templates.GameConfig.Combat.CritDamageBonus)
+	critMultiplier := 1.0 + (critChance * gameconfig.Combat.CritDamageBonus)
 
 	return avgDamage * hitRate * critMultiplier
 }

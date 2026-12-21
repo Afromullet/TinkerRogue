@@ -88,7 +88,7 @@ func (cs *CombatService) PlayAITurn() (AIFactionTurn, bool) {
 	if factionID == 0 {
 		return AIFactionTurn{}, false
 	}
-	factionData := cs.CombatCache.FindFactionDataByID(factionID)
+	factionData := combatstate.GetFactionData(factionID, cs.EntityManager)
 	if factionData == nil || factionData.IsPlayerControlled {
 		return AIFactionTurn{}, false
 	}

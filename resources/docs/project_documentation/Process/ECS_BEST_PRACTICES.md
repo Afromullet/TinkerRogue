@@ -1,5 +1,8 @@
 # TinkerRogue ECS Architecture Guide
 
+> **Updated 2026-12-13 (combat state).** `CombatQueryCache` and `CombatFactionManager` no longer exist. A squad's action state is a component on the squad entity for as long as it is in combat: `combatstate.AddSquadToFaction` adds it with the faction membership and `RemoveCombatMembership` removes both. Read it with `combatstate.GetActionState(squadID, manager)` and change it only through the functions in `combatstate/actionstate.go` (`StartSquadTurn`, `MarkSquadAsActed`, `SpendMovement`, `RefundMovement`, `RefreshMovement`, `ReduceMovement`, `RestoreAction`, `EndSquadTurn`). Movement is stored as allowance and spent; `MovementRemaining(state)` and `HasMoved(state)` are computed. Factions are created and looked up with package functions (`CreateCombatFaction`, `CreateStandardFactions`, `GetFactionData`). No constructor takes a cache any more. Passages below that pass or read a cache describe the old code.
+
+
 **Version:** 3.0
 **Last Updated:** 2026-02-10
 **Status:** Comprehensive Technical Documentation

@@ -14,7 +14,7 @@ import (
 // does not depend on tick (commander becomes reusable outside the overworld
 // context, e.g. tutorials and tests).
 func EndOverworldTurn(manager *common.EntityManager, playerData *common.PlayerData) (TickResult, error) {
-	tickResult, err := AdvanceTick(manager, playerData)
+	tickResult, err := AdvanceTick(manager)
 	if err != nil {
 		return tickResult, fmt.Errorf("failed to advance tick: %w", err)
 	}

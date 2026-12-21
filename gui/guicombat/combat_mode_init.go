@@ -22,10 +22,7 @@ func (cm *CombatMode) Initialize(ctx *framework.UIContext) error {
 	cm.combatService = cm.serviceFactory(ctx.ECSManager)
 
 	// Build UI using ModeBuilder (minimal config - panels handled by registry)
-	err := framework.NewModeBuilder(&cm.BaseMode, framework.ModeConfig{
-		ModeName:   "combat",
-		ReturnMode: "exploration",
-	}).Build(ctx)
+	err := framework.NewModeBuilder(&cm.BaseMode, framework.ModeConfig{}).Build(ctx)
 	if err != nil {
 		return err
 	}
@@ -173,7 +170,7 @@ func (cm *CombatMode) initializeUpdateComponents() {
 			}
 
 			round := cm.combatService.TurnManager.GetCurrentRound()
-			factionData := cm.Queries.CombatCache.FindFactionDataByID(currentFactionID)
+			factionData := cm.Queries.GetFactionData(currentFactionID)
 			factionName := "Unknown"
 			turnIndicator := ""
 
@@ -197,7 +194,7 @@ func (cm *CombatMode) initializeUpdateComponents() {
 		cm.Queries,
 		func(data interface{}) string {
 			factionInfo := data.(*framework.FactionInfo)
-			factionData := cm.Queries.CombatCache.FindFactionDataByID(factionInfo.ID)
+			factionData := cm.Queries.GetFactionData(factionInfo.ID)
 
 			infoText := fmt.Sprintf("%s\n", factionInfo.Name)
 

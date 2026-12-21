@@ -31,6 +31,11 @@ func NewOverworldActionHandler(deps *OverworldModeDeps) *OverworldActionHandler 
 
 // EndTurn ends the overworld turn: advances tick simulation and resets all commanders.
 func (ah *OverworldActionHandler) EndTurn() {
+	if tickState := core.GetTickState(ah.deps.Manager); tickState != nil && tickState.IsGameOver {
+		ah.deps.LogEvent("The game is over")
+		return
+	}
+
 	tickResult, err := tick.EndOverworldTurn(ah.deps.Manager, ah.deps.PlayerData)
 	if err != nil {
 		ah.deps.LogEvent(fmt.Sprintf("ERROR: %v", err))
@@ -48,6 +53,10 @@ func (ah *OverworldActionHandler) EndTurn() {
 
 	// Clear move mode on turn end
 	ah.deps.State.ExitMoveMode()
+
+	if tickResult.GameOver != core.VictoryNone {
+		ah.deps.LogEvent("=== " + tickResult.GameOverReason + " ===")
+	}
 
 	ah.deps.RefreshPanels()
 

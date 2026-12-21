@@ -11,10 +11,14 @@ import (
 // MaxPerkSlots is the maximum number of perks a squad can equip.
 const MaxPerkSlots = 3
 
-// EquipPerk adds a perk to a squad's perk slot.
-// Returns an error if the perk is already equipped, the slot is full,
+// EquipPerk adds a perk to a squad's perk slots.
+// Returns an error if the perk is already equipped, the slots are full,
 // or the perk is exclusive with an already-equipped perk.
-func EquipPerk(squadID ecs.EntityID, perkID PerkID, maxSlots int, manager *common.EntityManager) error {
+//
+// This enforces the slot rules only. Whether the squad's owner has unlocked the
+// perk is checked by progression.EquipPerk, which is what game code calls for a
+// squad that belongs to someone.
+func EquipPerk(squadID ecs.EntityID, perkID PerkID, manager *common.EntityManager) error {
 	def := GetPerkDefinition(perkID)
 	if def == nil {
 		return fmt.Errorf("perk %q not found in registry", perkID)
@@ -40,8 +44,8 @@ func EquipPerk(squadID ecs.EntityID, perkID PerkID, maxSlots int, manager *commo
 	}
 
 	// Check slot capacity
-	if len(slotData.PerkIDs) >= maxSlots {
-		return fmt.Errorf("all %d perk slots are full", maxSlots)
+	if len(slotData.PerkIDs) >= MaxPerkSlots {
+		return fmt.Errorf("all %d perk slots are full", MaxPerkSlots)
 	}
 
 	// Check mutual exclusivity

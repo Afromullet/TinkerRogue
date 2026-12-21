@@ -43,7 +43,7 @@ func (cam *CombatAnimationMode) SetCombatants(attackerID, defenderID ecs.EntityI
 	cam.defenderColorList = make(map[ecs.EntityID][]ebiten.ColorScale)
 	cam.flashTimer = 0
 
-	combatSys := combatcore.NewCombatActionSystem(cam.Queries.ECSManager, cam.Queries.CombatCache)
+	combatSys := combatcore.NewCombatActionSystem(cam.Queries.ECSManager)
 	attackingUnits := combatSys.GetAttackingUnits(attackerID, defenderID)
 
 	var nonHealAttackers []ecs.EntityID

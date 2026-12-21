@@ -65,9 +65,7 @@ func init() {
 			buttonContainer := builders.CreateButtonGroup(builders.ButtonGroupConfig{
 				Buttons: []builders.ButtonSpec{
 					{Text: "Cancel (ESC)", OnClick: func() {
-						if returnMode, exists := npm.ModeManager.GetMode("overworld"); exists {
-							npm.ModeManager.RequestTransition(returnMode, "Cancel placement")
-						}
+						npm.ModeManager.RequestModeTransition(framework.ModeOverworld, "Cancel placement")
 					}},
 				},
 				Direction:  widget.DirectionHorizontal,

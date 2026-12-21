@@ -80,15 +80,15 @@ func newTurnFixture(t *testing.T) *turnFixture {
 	cs.AI.Install(f.ai, &fakeThreatProvider{}, func(ecs.EntityID) ThreatLayerEvaluator { return fakeEvaluator{} })
 	cs.SetOnTurnEndGUI(func(round int) { f.turnEndRounds = append(f.turnEndRounds, round) })
 
-	f.playerFaction = cs.FactionManager.CreateCombatFaction("Player", true)
-	f.enemyFaction = cs.FactionManager.CreateCombatFaction("Enemy", false)
+	f.playerFaction = combatstate.CreateCombatFaction(manager, "Player", true)
+	f.enemyFaction = combatstate.CreateCombatFaction(manager, "Enemy", false)
 	f.playerSquad = newTestSquad(manager, "Player Squad", 3)
 	f.enemySquad = newTestSquad(manager, "Enemy Squad", 3)
 
-	if err := cs.FactionManager.AddSquadToFaction(f.playerFaction, f.playerSquad, coords.LogicalPosition{X: 5, Y: 5}); err != nil {
+	if err := combatstate.AddSquadToFaction(manager, f.playerFaction, f.playerSquad, coords.LogicalPosition{X: 5, Y: 5}); err != nil {
 		t.Fatalf("add player squad: %v", err)
 	}
-	if err := cs.FactionManager.AddSquadToFaction(f.enemyFaction, f.enemySquad, coords.LogicalPosition{X: 15, Y: 15}); err != nil {
+	if err := combatstate.AddSquadToFaction(manager, f.enemyFaction, f.enemySquad, coords.LogicalPosition{X: 15, Y: 15}); err != nil {
 		t.Fatalf("add enemy squad: %v", err)
 	}
 	if err := cs.InitializeCombat([]ecs.EntityID{f.playerFaction, f.enemyFaction}); err != nil {
@@ -102,7 +102,7 @@ func (f *turnFixture) isPlayerTurn() bool {
 }
 
 func (f *turnFixture) actionState(squadID ecs.EntityID) *combatstate.ActionStateData {
-	return f.cs.CombatCache.FindActionStateBySquadID(squadID)
+	return combatstate.GetActionState(squadID, f.manager)
 }
 
 func (f *turnFixture) killSquad(squadID ecs.EntityID) {
@@ -151,7 +151,7 @@ func TestTurnSequence_InitialState(t *testing.T) {
 		if as == nil {
 			t.Fatalf("squad %d has no action state", squadID)
 		}
-		if as.HasActed || as.HasMoved || as.MovementRemaining != testUnitSpeed {
+		if as.HasActed || combatstate.HasMoved(as) || combatstate.MovementRemaining(as) != testUnitSpeed {
 			t.Errorf("squad %d initial action state = %+v", squadID, *as)
 		}
 	}
@@ -201,18 +201,16 @@ func TestTurnSequence_EndTurnAlternatesAndCountsRounds(t *testing.T) {
 func TestTurnSequence_ActionStateResetsOnlyAtOwnTurnStart(t *testing.T) {
 	f := newTurnFixture(t)
 	f.advanceToPlayerTurn(t)
-	cache := f.cs.CombatCache
 
-	combatstate.MarkSquadAsActed(cache, f.playerSquad, f.manager)
-	combatstate.MarkSquadAsMoved(cache, f.playerSquad, f.manager)
-	combatstate.DecrementMovementRemaining(cache, f.playerSquad, 3, f.manager)
+	combatstate.MarkSquadAsActed(f.playerSquad, f.manager)
+	combatstate.SpendMovement(f.playerSquad, 3, f.manager)
 
 	// Enemy turn starts: the player's spent state is untouched.
 	if err := f.cs.TurnManager.EndTurn(); err != nil {
 		t.Fatalf("EndTurn: %v", err)
 	}
 	as := f.actionState(f.playerSquad)
-	if !as.HasActed || !as.HasMoved || as.MovementRemaining != testUnitSpeed-3 {
+	if !as.HasActed || !combatstate.HasMoved(as) || combatstate.MovementRemaining(as) != testUnitSpeed-3 {
 		t.Errorf("player state changed at enemy turn start: %+v", *as)
 	}
 
@@ -221,7 +219,7 @@ func TestTurnSequence_ActionStateResetsOnlyAtOwnTurnStart(t *testing.T) {
 		t.Fatalf("EndTurn: %v", err)
 	}
 	as = f.actionState(f.playerSquad)
-	if as.HasActed || as.HasMoved || as.MovementRemaining != testUnitSpeed {
+	if as.HasActed || combatstate.HasMoved(as) || combatstate.MovementRemaining(as) != testUnitSpeed {
 		t.Errorf("player state not reset at own turn start: %+v", *as)
 	}
 }
@@ -236,7 +234,7 @@ func TestTurnSequence_MovementAllowanceFollowsCurrentSpeed(t *testing.T) {
 	}, f.manager)
 
 	f.endTurn(t) // enemy plays, back to the player
-	if got := f.actionState(f.playerSquad).MovementRemaining; got != testUnitSpeed-2 {
+	if got := combatstate.MovementRemaining(f.actionState(f.playerSquad)); got != testUnitSpeed-2 {
 		t.Errorf("movement allowance with a slowed unit = %d, want %d", got, testUnitSpeed-2)
 	}
 }
@@ -417,14 +415,14 @@ func TestTurnSequence_AllAIBattleReturnsEachRound(t *testing.T) {
 	ai := &scriptedAI{}
 	cs.AI.Install(ai, &fakeThreatProvider{}, func(ecs.EntityID) ThreatLayerEvaluator { return fakeEvaluator{} })
 
-	a := cs.FactionManager.CreateCombatFaction("A", false)
-	b := cs.FactionManager.CreateCombatFaction("B", false)
+	a := combatstate.CreateCombatFaction(manager, "A", false)
+	b := combatstate.CreateCombatFaction(manager, "B", false)
 	squadA := newTestSquad(manager, "A", 1)
 	squadB := newTestSquad(manager, "B", 1)
-	if err := cs.FactionManager.AddSquadToFaction(a, squadA, coords.LogicalPosition{X: 1, Y: 1}); err != nil {
+	if err := combatstate.AddSquadToFaction(manager, a, squadA, coords.LogicalPosition{X: 1, Y: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := cs.FactionManager.AddSquadToFaction(b, squadB, coords.LogicalPosition{X: 9, Y: 9}); err != nil {
+	if err := combatstate.AddSquadToFaction(manager, b, squadB, coords.LogicalPosition{X: 9, Y: 9}); err != nil {
 		t.Fatal(err)
 	}
 	if err := cs.InitializeCombat([]ecs.EntityID{a, b}); err != nil {
@@ -480,18 +478,18 @@ func TestInitializeCombat_PreparesPerksForEveryFaction(t *testing.T) {
 	manager := testfx.NewTestEntityManager()
 	cs := NewCombatService(manager)
 
-	player := cs.FactionManager.CreateCombatFaction("Player", true)
-	enemy := cs.FactionManager.CreateCombatFaction("Enemy", false)
+	player := combatstate.CreateCombatFaction(manager, "Player", true)
+	enemy := combatstate.CreateCombatFaction(manager, "Enemy", false)
 	playerSquad := newTestSquad(manager, "Player Squad", 2)
 	enemySquad := newTestSquad(manager, "Enemy Squad", 2)
 	for _, squadID := range []ecs.EntityID{playerSquad, enemySquad} {
 		manager.FindEntityByID(squadID).AddComponent(perks.PerkSlotComponent,
 			&perks.PerkSlotData{PerkIDs: []perks.PerkID{perks.PerkResolute}})
 	}
-	if err := cs.FactionManager.AddSquadToFaction(player, playerSquad, coords.LogicalPosition{X: 5, Y: 5}); err != nil {
+	if err := combatstate.AddSquadToFaction(manager, player, playerSquad, coords.LogicalPosition{X: 5, Y: 5}); err != nil {
 		t.Fatal(err)
 	}
-	if err := cs.FactionManager.AddSquadToFaction(enemy, enemySquad, coords.LogicalPosition{X: 15, Y: 15}); err != nil {
+	if err := combatstate.AddSquadToFaction(manager, enemy, enemySquad, coords.LogicalPosition{X: 15, Y: 15}); err != nil {
 		t.Fatal(err)
 	}
 	if err := cs.InitializeCombat([]ecs.EntityID{player, enemy}); err != nil {

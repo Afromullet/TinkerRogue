@@ -12,13 +12,11 @@ import (
 // dead entry per disposed faction for the whole session.
 func TestFactionThreatLevelManager_Reset(t *testing.T) {
 	manager := createTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	mgr := NewFactionThreatLevelManager(manager, cache)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
+	mgr := NewFactionThreatLevelManager(manager)
 
-	fm.CreateCombatFaction("Player", true)
+	combatstate.CreateCombatFaction(manager, "Player", true)
 	mgr.UpdateAllFactions()
-	fm.CreateCombatFaction("Enemy", false)
+	combatstate.CreateCombatFaction(manager, "Enemy", false)
 	mgr.UpdateAllFactions()
 
 	if len(mgr.factions) != 2 {
@@ -32,7 +30,7 @@ func TestFactionThreatLevelManager_Reset(t *testing.T) {
 	}
 
 	// The next update rediscovers every faction still in combat (map is still usable).
-	enemy2 := fm.CreateCombatFaction("Enemy2", false)
+	enemy2 := combatstate.CreateCombatFaction(manager, "Enemy2", false)
 	mgr.UpdateAllFactions()
 	if len(mgr.factions) != 3 {
 		t.Errorf("expected 3 tracked factions after post-reset update, got %d", len(mgr.factions))

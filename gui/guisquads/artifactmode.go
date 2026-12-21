@@ -50,8 +50,8 @@ func NewArtifactMode(modeManager *framework.UIModeManager) *ArtifactMode {
 	mode := &ArtifactMode{
 		activeTab: "inventory",
 	}
-	mode.SetModeName("artifact_manager")
-	mode.SetReturnMode("squad_editor")
+	mode.SetModeName(framework.ModeArtifactManager)
+	mode.SetReturnMode(framework.ModeSquadEditor)
 	mode.ModeManager = modeManager
 	mode.SetSelf(mode)
 	return mode
@@ -64,8 +64,6 @@ func (am *ArtifactMode) GetActionMap() *framework.ActionMap {
 
 func (am *ArtifactMode) Initialize(ctx *framework.UIContext) error {
 	err := framework.NewModeBuilder(&am.BaseMode, framework.ModeConfig{
-		ModeName:    "artifact_manager",
-		ReturnMode:  "squad_editor",
 		StatusLabel: true,
 	}).Build(ctx)
 
@@ -201,9 +199,7 @@ func (am *ArtifactMode) switchTab(tabName string) {
 func (am *ArtifactMode) buildNavigationActions() *widget.Container {
 	return builders.CreateRightActionBar(am.Layout, []builders.ButtonSpec{
 		{Text: "Back (ESC)", OnClick: func() {
-			if returnMode, exists := am.ModeManager.GetMode(am.GetReturnMode()); exists {
-				am.ModeManager.RequestTransition(returnMode, "Back button pressed")
-			}
+			am.ModeManager.RequestModeTransition(am.GetReturnMode(), "Back button pressed")
 		}},
 	})
 }

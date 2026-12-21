@@ -16,21 +16,17 @@ import (
 // Squad queries are served by the package-level views in squadcore (initialized
 // during subsystem registration), so no per-instance squad cache is required.
 type GUIQueries struct {
-	ECSManager     *common.EntityManager
-	factionManager *combatstate.CombatFactionManager
-
-	CombatCache *combatstate.CombatQueryCache
+	ECSManager *common.EntityManager
 }
 
 // NewGUIQueries creates a new query service
 func NewGUIQueries(ecsManager *common.EntityManager) *GUIQueries {
-	combatCache := combatstate.NewCombatQueryCache(ecsManager)
+	return &GUIQueries{ECSManager: ecsManager}
+}
 
-	return &GUIQueries{
-		ECSManager:     ecsManager,
-		factionManager: combatstate.NewCombatFactionManager(ecsManager, combatCache),
-		CombatCache:    combatCache,
-	}
+// GetFactionData returns the combat faction's data, or nil if it does not exist.
+func (gq *GUIQueries) GetFactionData(factionID ecs.EntityID) *combatstate.FactionData {
+	return combatstate.GetFactionData(factionID, gq.ECSManager)
 }
 
 // ===== FACTION QUERIES =====
@@ -48,14 +44,12 @@ type FactionInfo struct {
 
 // GetFactionInfo returns complete faction information for UI display
 func (gq *GUIQueries) GetFactionInfo(factionID ecs.EntityID) *FactionInfo {
-	// Use cached query (100-500x faster than full World.Query)
-	factionData := gq.CombatCache.FindFactionDataByID(factionID)
+	factionData := gq.GetFactionData(factionID)
 	if factionData == nil {
 		return nil
 	}
 
-	// Use stored faction manager for additional data
-	currentMana, maxMana := gq.factionManager.GetFactionMana(factionID)
+	currentMana, maxMana := factionData.Mana, factionData.MaxMana
 	squadIDs := combatstate.GetSquadsForFaction(factionID, gq.ECSManager)
 	aliveCount := len(combatstate.GetActiveSquadsForFaction(factionID, gq.ECSManager))
 
@@ -135,10 +129,10 @@ func (gq *GUIQueries) GetSquadInfo(squadID ecs.EntityID) *SquadInfo {
 	hasActed := false
 	hasMoved := false
 	movementRemaining := 0
-	if actionState := gq.CombatCache.FindActionStateBySquadID(squadID); actionState != nil {
+	if actionState := combatstate.GetActionState(squadID, manager); actionState != nil {
 		hasActed = actionState.HasActed
-		hasMoved = actionState.HasMoved
-		movementRemaining = actionState.MovementRemaining
+		hasMoved = combatstate.HasMoved(actionState)
+		movementRemaining = combatstate.MovementRemaining(actionState)
 	}
 
 	return &SquadInfo{
@@ -192,7 +186,7 @@ func (gq *GUIQueries) GetAllFactions() []ecs.EntityID {
 func (gq *GUIQueries) GetPlayerFactionForEncounter(encounterID ecs.EntityID) ecs.EntityID {
 	factions := gq.GetFactionsForEncounter(encounterID)
 	for _, factionID := range factions {
-		factionData := gq.CombatCache.FindFactionDataByID(factionID)
+		factionData := gq.GetFactionData(factionID)
 		if factionData != nil && factionData.IsPlayerControlled {
 			return factionID
 		}

@@ -124,9 +124,6 @@ func calculateBaseDamageAndCrit(attackerID ecs.EntityID, attackerAttr, defenderA
 
 		if wasCrit {
 			critMult := CombatBalance.Critical.DamageMultiplier
-			if critMult < 1.0 {
-				critMult = 1.5
-			}
 			baseDamage = int(float64(baseDamage) * critMult)
 			event.CritMultiplier = critMult
 			event.HitResult.Type = combattypes.HitTypeCritical

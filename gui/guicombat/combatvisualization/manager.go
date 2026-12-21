@@ -79,8 +79,8 @@ func (cvm *CombatVisualizationManager) RenderAll(
 ) {
 	cvm.highlightRenderer.Render(screen, playerPos, battleState.SelectedSquadID)
 
-	if battleState.InMoveMode {
-		validTiles := cvm.GetValidMoveTiles(combatService, battleState.SelectedSquadID, battleState.InMoveMode)
+	if battleState.InInputMode(framework.CombatInputMove) {
+		validTiles := cvm.GetValidMoveTiles(combatService, battleState.SelectedSquadID, battleState.InInputMode(framework.CombatInputMove))
 		if len(validTiles) > 0 {
 			cvm.movementRenderer.Render(screen, playerPos, validTiles)
 		}

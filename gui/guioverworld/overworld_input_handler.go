@@ -11,7 +11,7 @@ import (
 	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
-	ebitenui "github.com/ebitenui/ebitenui"
+	"github.com/ebitenui/ebitenui/widget"
 )
 
 // OverworldInputHandler dispatches keyboard and mouse input for the overworld.
@@ -19,14 +19,14 @@ import (
 type OverworldInputHandler struct {
 	actionHandler *OverworldActionHandler
 	deps          *OverworldModeDeps
-	ui            *ebitenui.UI
+	openDialog    func(*widget.Window) // the mode's OpenDialog, so input is gated while a dialog is up
 }
 
-func NewOverworldInputHandler(actionHandler *OverworldActionHandler, deps *OverworldModeDeps, ui *ebitenui.UI) *OverworldInputHandler {
+func NewOverworldInputHandler(actionHandler *OverworldActionHandler, deps *OverworldModeDeps, openDialog func(*widget.Window)) *OverworldInputHandler {
 	return &OverworldInputHandler{
 		actionHandler: actionHandler,
 		deps:          deps,
-		ui:            ui,
+		openDialog:    openDialog,
 	}
 }
 
@@ -40,7 +40,7 @@ func (ih *OverworldInputHandler) HandleInput(inputState *framework.InputState) b
 			return true
 		}
 		if ih.deps.ModeCoordinator != nil {
-			if err := ih.deps.ModeCoordinator.EnterTactical("exploration"); err != nil {
+			if err := ih.deps.ModeCoordinator.EnterTactical(framework.ModeExploration); err != nil {
 				fmt.Printf("ERROR: Failed to return to tactical context: %v\n", err)
 			}
 			return true
@@ -49,7 +49,7 @@ func (ih *OverworldInputHandler) HandleInput(inputState *framework.InputState) b
 
 	// N - enter node placement mode
 	if inputState.ActionActive(framework.ActionNodePlacement) {
-		ih.deps.ModeManager.SetMode("node_placement")
+		ih.deps.ModeManager.SetMode(framework.ModeNodePlacement)
 		return true
 	}
 
@@ -92,7 +92,7 @@ func (ih *OverworldInputHandler) HandleInput(inputState *framework.InputState) b
 	// S - open squad management for selected commander
 	if inputState.ActionActive(framework.ActionSquadManagement) {
 		if ih.deps.State.SelectedCommanderID != 0 {
-			ih.deps.ModeManager.SetMode("squad_editor")
+			ih.deps.ModeManager.SetMode(framework.ModeSquadEditor)
 			return true
 		}
 		ih.deps.LogEvent("No commander selected - click a commander first")
@@ -286,7 +286,7 @@ func (ih *OverworldInputHandler) handleGarrison() {
 func (ih *OverworldInputHandler) showGarrisonDialog(nodeID ecs.EntityID, rosterOwnerID ecs.EntityID) {
 	manager := ih.deps.Manager
 
-	garrisonData := garrison.GetGarrisonAtNode(manager, nodeID)
+	garrisonSquads := garrison.SquadsAtNode(manager, nodeID)
 	availableSquads := garrison.GetAvailableSquadsForGarrison(manager, rosterOwnerID)
 
 	type garrisonEntry struct {
@@ -296,13 +296,11 @@ func (ih *OverworldInputHandler) showGarrisonDialog(nodeID ecs.EntityID, rosterO
 	var entries []garrisonEntry
 	var entryLabels []string
 
-	if garrisonData != nil {
-		for _, squadID := range garrisonData.SquadIDs {
-			squadName := squadcore.GetSquadName(squadID, manager)
-			unitCount := len(squadcore.GetUnitIDsInSquad(squadID, manager))
-			entries = append(entries, garrisonEntry{SquadID: squadID, IsGarrisoned: true})
-			entryLabels = append(entryLabels, fmt.Sprintf("[Garrisoned] %s (%d units) - Click to REMOVE", squadName, unitCount))
-		}
+	for _, squadID := range garrisonSquads {
+		squadName := squadcore.GetSquadName(squadID, manager)
+		unitCount := len(squadcore.GetUnitIDsInSquad(squadID, manager))
+		entries = append(entries, garrisonEntry{SquadID: squadID, IsGarrisoned: true})
+		entryLabels = append(entryLabels, fmt.Sprintf("[Garrisoned] %s (%d units) - Click to REMOVE", squadName, unitCount))
 	}
 
 	for _, squadID := range availableSquads {
@@ -345,5 +343,5 @@ func (ih *OverworldInputHandler) showGarrisonDialog(nodeID ecs.EntityID, rosterO
 		},
 	})
 
-	ih.ui.AddWindow(dialog)
+	ih.openDialog(dialog)
 }

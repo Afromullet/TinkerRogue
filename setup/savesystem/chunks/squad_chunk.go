@@ -10,7 +10,6 @@ import (
 	"game_main/tactical/squads/squadcore"
 	"game_main/tactical/squads/unitdefs"
 	"game_main/tactical/squads/unitprogression"
-	"game_main/templates"
 
 	"github.com/bytearena/ecs"
 )
@@ -39,32 +38,11 @@ type savedSquad struct {
 	Position           savedPosition      `json:"position"`
 	Members            []savedSquadMember `json:"members"`
 	Mana               *savedSquadMana    `json:"mana,omitempty"`
-	SpellBook          *savedSpellBook    `json:"spellBook,omitempty"`
 }
 
 type savedSquadMana struct {
 	CurrentMana int `json:"currentMana"`
 	MaxMana     int `json:"maxMana"`
-}
-
-type savedSpellBook struct {
-	SpellIDs []string `json:"spellIDs"`
-}
-
-func spellIDsToStrings(ids []templates.SpellID) []string {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = string(id)
-	}
-	return out
-}
-
-func stringsToSpellIDs(ids []string) []templates.SpellID {
-	out := make([]templates.SpellID, len(ids))
-	for i, id := range ids {
-		out[i] = templates.SpellID(id)
-	}
-	return out
 }
 
 type savedSquadMember struct {
@@ -149,9 +127,6 @@ func (c *SquadChunk) Save(em *common.EntityManager) (json.RawMessage, error) {
 		// Save mana and spellbook if present
 		if mana := common.GetComponentType[*spells.ManaData](entity, spells.ManaComponent); mana != nil {
 			ss.Mana = &savedSquadMana{CurrentMana: mana.CurrentMana, MaxMana: mana.MaxMana}
-		}
-		if sb := common.GetComponentType[*spells.SpellBookData](entity, spells.SpellBookComponent); sb != nil {
-			ss.SpellBook = &savedSpellBook{SpellIDs: spellIDsToStrings(sb.SpellIDs)}
 		}
 
 		// Save all member units
@@ -267,11 +242,6 @@ func (c *SquadChunk) Load(em *common.EntityManager, data json.RawMessage, idMap 
 			squadEntity.AddComponent(spells.ManaComponent, &spells.ManaData{
 				CurrentMana: ss.Mana.CurrentMana,
 				MaxMana:     ss.Mana.MaxMana,
-			})
-		}
-		if ss.SpellBook != nil {
-			squadEntity.AddComponent(spells.SpellBookComponent, &spells.SpellBookData{
-				SpellIDs: stringsToSpellIDs(ss.SpellBook.SpellIDs),
 			})
 		}
 

@@ -45,6 +45,21 @@ func (am *ActionMap) BindMouse(button ebiten.MouseButton, action InputAction) *A
 	return am
 }
 
+// BindMapMouse adds a just-pressed mouse button binding for clicks on the game
+// map. Unlike BindMouse it is ignored while the pointer is over a UI widget.
+// Use it for map handlers (select a squad, move, target a tile); use BindMouse
+// when the mode itself draws what is being clicked on top of a panel.
+func (am *ActionMap) BindMapMouse(button ebiten.MouseButton, action InputAction) *ActionMap {
+	am.bindings = append(am.bindings, InputBinding{
+		Action:  action,
+		Mouse:   button,
+		IsMouse: true,
+		Trigger: TriggerJustPressed,
+		MapOnly: true,
+	})
+	return am
+}
+
 // BindMouseMod adds a just-pressed mouse button binding with modifier requirements.
 func (am *ActionMap) BindMouseMod(button ebiten.MouseButton, mod ModifierMask, action InputAction) *ActionMap {
 	am.bindings = append(am.bindings, InputBinding{
@@ -81,8 +96,17 @@ func (am *ActionMap) BindHeld(key ebiten.Key, action InputAction) *ActionMap {
 // The caller must provide a pre-allocated map; it will be cleared before use.
 // Modifier exclusivity: plain key bindings (ModNone) are rejected when any modifier is held,
 // so Ctrl+Z won't also trigger a plain Z action.
+//
+// Input gating happens here, once, for every mode:
+//   - while a modal dialog is open, no action fires (the dialog has the input);
+//   - while a text field has focus, no key action fires (the keys are text);
+//   - while the pointer is over a UI widget, map-only mouse actions do not fire.
 func (am *ActionMap) ResolveInto(dst map[InputAction]bool, state *InputState) {
 	clear(dst)
+
+	if state.DialogOpen {
+		return
+	}
 
 	anyModHeld := state.KeysPressed[ebiten.KeyControl] ||
 		state.KeysPressed[ebiten.KeyMeta] ||
@@ -93,9 +117,16 @@ func (am *ActionMap) ResolveInto(dst map[InputAction]bool, state *InputState) {
 
 	for _, b := range am.bindings {
 		if b.IsMouse {
+			if b.MapOnly && state.PointerOverUI {
+				continue
+			}
 			if am.resolveMouseBinding(b, state, anyModHeld) {
 				dst[b.Action] = true
 			}
+			continue
+		}
+
+		if state.TextEntryActive {
 			continue
 		}
 

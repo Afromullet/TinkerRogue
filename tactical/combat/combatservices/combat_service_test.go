@@ -25,10 +25,6 @@ func TestCombatServiceCreation(t *testing.T) {
 		t.Error("TurnManager should be initialized")
 	}
 
-	if service.FactionManager == nil {
-		t.Error("FactionManager should be initialized")
-	}
-
 	if service.MovementSystem == nil {
 		t.Error("MovementSystem should be initialized")
 	}

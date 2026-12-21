@@ -1,6 +1,10 @@
 package core
 
-import "game_main/campaign/overworld/ids"
+import (
+	"strings"
+
+	"game_main/campaign/overworld/ids"
+)
 
 // NodeCategory represents the type of overworld node
 type NodeCategory string
@@ -53,6 +57,23 @@ const (
 
 )
 
+// AllFactionTypes lists every faction type.
+var AllFactionTypes = []FactionType{
+	FactionNecromancers, FactionBandits, FactionBeasts, FactionOrcs, FactionCultists,
+}
+
+// ParseFactionType converts a faction type name from game data ("orcs", "Orcs")
+// to a FactionType. The names are the String() names, compared without case, so
+// the list of faction types exists once.
+func ParseFactionType(name string) (FactionType, bool) {
+	for _, f := range AllFactionTypes {
+		if strings.EqualFold(f.String(), name) {
+			return f, true
+		}
+	}
+	return 0, false
+}
+
 // FactionIntent represents current strategic objective
 type FactionIntent int
 
@@ -98,20 +119,17 @@ func FactionIDFor(f FactionType) ids.FactionID {
 type VictoryCondition int
 
 const (
-	VictoryNone          VictoryCondition = iota // Game in progress
-	VictoryPlayerWins                            // Player eliminated all threats/factions
-	VictoryPlayerLoses                           // Player overwhelmed
-	VictoryTimeLimit                             // Survived N ticks
-	VictoryFactionDefeat                         // Defeated specific faction
+	VictoryNone        VictoryCondition = iota // Game in progress
+	VictoryPlayerWins                          // Player eliminated all threats
+	VictoryPlayerLoses                         // Player overwhelmed
 )
 
-// VictoryStateData tracks victory condition progress
+// VictoryStateData records the outcome of the overworld game. Written only by
+// victory.CheckVictoryCondition.
 type VictoryStateData struct {
-	Condition         VictoryCondition
-	TicksToSurvive    int64 // For survival victory
-	TargetFactionType FactionType
-	VictoryAchieved   bool
-	DefeatReason      string
+	Condition   VictoryCondition // VictoryNone while the game is in progress
+	Reason      string           // Message for the player once the game is decided
+	ThreatsSeen bool             // A threat has existed; the game cannot be won before one has
 }
 
 // EventType categorizes overworld events

@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"errors"
 	"fmt"
 	"game_main/templates"
 	"sort"
@@ -43,9 +44,10 @@ func AllBehaviors() []ArtifactBehavior {
 	return result
 }
 
-// ActivateArtifact dispatches activation to the registered behavior for the given key.
-// Only player-activated behaviors can be triggered this way.
-func ActivateArtifact(behavior string, targetSquadID ecs.EntityID, ctx *BehaviorContext) error {
+// activateBehavior runs the registered behavior's Activate with a ready context.
+// It checks nothing about who is activating or what the target is; the validated
+// entry point is ArtifactDispatcher.Activate.
+func activateBehavior(behavior string, targetSquadID ecs.EntityID, ctx *BehaviorContext) error {
 	b := GetBehavior(behavior)
 	if b == nil {
 		return fmt.Errorf("unknown behavior %q", behavior)
@@ -56,18 +58,10 @@ func ActivateArtifact(behavior string, targetSquadID ecs.EntityID, ctx *Behavior
 	return b.Activate(ctx, targetSquadID)
 }
 
-// CanActivateArtifact returns true if the given artifact behavior's charge is available.
-func CanActivateArtifact(behavior string, charges *ArtifactChargeTracker) bool {
-	if charges == nil {
-		return false
-	}
-	return charges.IsAvailable(behavior)
-}
-
 // ValidateBehaviorCoverage checks that JSON definitions and behavior registrations
-// are in sync. Returns the slice of problems found; empty means everything matches.
-// Callers decide whether mismatches are fatal (e.g. fail startup in debug builds).
-func ValidateBehaviorCoverage() []error {
+// are in sync: every behavior an artifact names has code behind it and the
+// reverse. Returns nil when they match.
+func ValidateBehaviorCoverage() error {
 	var errs []error
 	for id, def := range templates.ArtifactRegistry {
 		if def.Behavior == "" {
@@ -89,5 +83,5 @@ func ValidateBehaviorCoverage() []error {
 			errs = append(errs, fmt.Errorf("behavior %q is registered but no artifact definition references it", key))
 		}
 	}
-	return errs
+	return errors.Join(errs...)
 }

@@ -1,8 +1,15 @@
 # Game Data Overview
 
+> **Updated 2026-12-13 (powers state is derived).** Three stored copies are gone; text below that describes them is out of date:
+>
+> - **Spell list.** `SpellBookData`/`SpellBookComponent` are deleted. `spells.GetSquadSpellIDs(squadID, manager)` computes the list each time: the leader's unit-type spells that the owning commander has unlocked. Mana is given by `spells.EnsureSquadMana` when a squad is created or enters combat. Saves no longer contain a spellbook.
+> - **Artifacts.** The squad's `EquipmentData.EquippedArtifacts` is the only record of who carries what. `ArtifactInventoryData.Owned` is copies owned per artifact ID; a copy is available when fewer squads carry it than are owned (`SquadsCarrying`, `IsArtifactAvailable(inv, id, manager)`), so an artifact on a destroyed squad returns to the inventory. `ArtifactInstance` and `MarkArtifactEquipped/Available` are deleted; `UnequipArtifact(squadID, artifactID, manager)` no longer takes a player ID. The gear save chunk writes `owned` and still reads the old `ownedArtifacts` list.
+> - **Artifact battle state.** `ArtifactChargeTracker` and `PendingEffectQueue` are deleted. Charges are `ArtifactChargeData` on the squad carrying the copy (so each copy has its own charge) and a deferred effect is `PendingArtifactEffectsData` on the squad it will hit, applied at that squad's turn start (`artifacts/combatstate.go`). `BehaviorContext` carries `SourceSquadID` instead of a tracker; `artifacts.ClearCombatState` runs at combat start and teardown; the GUI asks `CombatService.CanActivateArtifact(factionID, behaviorKey)`.
+> - **Effects.** `ActiveEffect.Applied` records the change actually made and removal reverses exactly that. `effects.RemoveAllEffectsInWorld` cleans every unit at combat teardown.
+
 **Last Updated:** 2026-05-16
 
-The `assets/gamedata/` folder contains all JSON files that define game templates, tuning parameters, and configuration. Most files are loaded at startup by `templates.ReadGameData()` (called from the bootstrap layer). A handful of subsystem-specific files (raid, perks, artifacts, combat, spells, artifacts-inventory) are loaded by their owning packages through dedicated loaders.
+The `assets/gamedata/` folder contains all JSON files that define game templates, tuning parameters, and configuration. Everything is loaded once at startup by `setup/gamedata.LoadGameData()`. `templates.ReadGameData()` loads the files `templates/` owns; files owned by a domain package (raid, perks, artifact and combat balance, map generation) are loaded by that package through the same `templates.Loader[T]`. See "Loading Order".
 
 ---
 
@@ -126,7 +133,7 @@ Tunes the influence propagation system on the overworld map. Controls base magni
 
 ### mapgenconfig.json
 
-Optional — if missing, generators fall back to code defaults. Provides parameters for the `rooms_corridors`, `cavern`, `overworld`, and `garrison_raid` generators (room sizes, density thresholds, noise scales, POI counts, garrison room-size bounds, etc.).
+Required. This file is the only source of generator parameters; there are no code defaults. Provides parameters for the `rooms_corridors`, `cavern`, `overworld`, and `garrison_raid` generators (room sizes, density thresholds, noise scales, POI counts, garrison room-size bounds, etc.).
 
 ### raidconfig.json
 
@@ -178,47 +185,51 @@ Several files reference shared identifiers that must stay in sync:
 
 ## Adding a New Gamedata File
 
-The `templates/` package follows a fixed recipe for every gamedata JSON file.
-When adding a new file:
+Rewritten 2026-12-13. Every gamedata file follows one recipe, whether `templates/` or a domain package owns it.
 
-1. **Path constant** — add a `*Path = "gamedata/yourfile.json"` constant in `templates/paths.go`.
-2. **Schema struct** — add the JSON DTO struct to the matching `templates/schema_*.go` (`monster`, `combat`, `overworld`, `mapgen`, or `game`). If none fits, the file is a schema for a new subsystem and warrants a new `schema_<subsystem>.go`.
-3. **Validator** — add a `validate*` function returning `error` (never `panic`) in `templates/validation.go`. Shared helpers like `requiredRoles`, `markFound`, and `checkRequired` live in `validate_shared.go`.
-4. **Loader declaration** — declare a `Loader[T]` value in `templates/readdata.go` (or alongside the registry for self-contained loaders like spells/artifacts). Set `Optional: true` only when missing files should silently fall back to defaults.
-5. **Read function** — add a `Read*`/`Load*` function that calls the loader, assigns the result to its registry global, and logs `[templates] <name> loaded`.
-6. **Phase registration** — register the new `Read*` function in `ReadGameData()` in `templates/registry.go` in the correct phase (see the phase comments).
+**Who owns the file.** If the types are plain data read by several packages, the file belongs in `templates/`. If one package owns the concept (perks, raid, a map generator), that package keeps the types and loads the file itself. Either way the mechanics are the same.
 
-**Do not add bespoke loaders.** `Loader[T]` is the contract that unifies error semantics and logging across the package.
+1. **Path constant**: add a `*Path = "gamedata/yourfile.json"` constant in `templates/paths.go`. All paths live there, including those loaded by other packages.
+2. **Type**: the struct the JSON is parsed into, with JSON tags. In `templates/` it goes in the matching `schema_*.go`; in a domain package it is that package's own type. Do not write a DTO plus a second runtime struct and copy between them.
+3. **Validator**: a function returning `error` (never `panic`). It must reject anything the code would otherwise need a default for; a section left out of the file parses as zeros, and zeros must not pass.
+4. **Loader**: a `templates.Loader[T]{Name, Path, Validate}` value and a `Read*`/`Load*() error` function that calls it and stores the result. Do not set `Optional`; every file is required.
+5. **Load step**: for a `templates/` file, add the function to `ReadGameData()` in `templates/registry.go` in the right phase. For a domain package's file, add a row to `loadSteps` in `setup/gamedata/gamedata.go`.
+6. **Names owned elsewhere**: if the file refers to something another package owns (a unit type, a stat name, a perk ID, a room type), check it against that package: in the owner after load (as `raid.ValidateRaidReferences` does) or in `setup/gamedata/references.go`. Do not copy the list of valid names.
+7. **Tests**: a test that needs the data calls `testfx.UseRealAssets()` and the loader in `TestMain`. There are no code defaults to fall back on.
+
+**Do not add bespoke loaders.** `Loader[T]` is the contract that unifies error semantics and logging.
 
 ---
 
 ## Loading Order
 
-Files loaded by `templates.ReadGameData()` during startup, in this order:
+`setup/gamedata.LoadGameData() error` is the one boot-time load. It runs these steps in order and returns the first error; `main` is the only place that turns it into `log.Fatalf`. The combat simulator calls the same function.
 
-1. `gameconfig.json` — global tuning, loaded first so other systems can reference it
-2. `difficultyconfig.json` — difficulty presets
-3. `monsterdata.json` — unit templates
-4. `namedata.json` — name generator configuration
-5. `nodeDefinitions.json` — overworld node types
-6. `encounterdata.json` — validates links against node definitions
-7. `aiconfig.json` — AI configuration
-8. `powerconfig.json` — power-scoring configuration
-9. `overworldconfig.json` — overworld simulation tuning
-10. `influenceconfig.json` — influence system tuning
-11. `mapgenconfig.json` — map-generator parameters (optional, falls back to code defaults if missing)
-12. `spelldata.json` — spell definitions (via `LoadSpellDefinitions`)
-13. `unitspells.json` — unit-type → spell mappings (via `LoadUnitSpellDefinitions`; loaded after spell data so it can validate spell IDs)
-14. `minor_artifacts.json` and `major_artifacts.json` — artifact definitions (via `LoadArtifactDefinitions`)
-15. `initialsetup.json` — initial commanders/squads/factions/roster, loaded last so squad type IDs from earlier configs are available for validation
+1. `templates.ReadGameData()`, which loads the 15 files `templates/` owns:
+   1. `gameconfig.json`: global tuning, loaded first; its `combat` and `display` sections are assigned to `config.Combat` and `config.Display`
+   2. `difficultyconfig.json`
+   3. `monsterdata.json`
+   4. `namedata.json`
+   5. `nodeDefinitions.json`
+   6. `encounterdata.json`: validated against node definitions
+   7. `aiconfig.json`
+   8. `powerconfig.json`
+   9. `overworldconfig.json`
+   10. `influenceconfig.json`
+   11. `spelldata.json`
+   12. `unitspells.json`: after spells and monsters, so spell IDs and unit types can be checked
+   13. `minor_artifacts.json` and `major_artifacts.json`
+   14. `initialsetup.json`: last
+   15. cross-file checks inside `templates` (starting spells exist, fallback positions are on the map)
+2. `coords.ApplyDisplayConfig()`: rebuilds the coordinate manager from the loaded display section
+3. `unitdefs.InitUnitTemplatesFromJSON`: unit templates from the monster data (growth grades checked here)
+4. `perkdata.json`: `perks.LoadPerkDefinitions`
+5. `perkbalanceconfig.json`: `perks.LoadPerkBalanceConfig`
+6. `artifactbalanceconfig.json`: `artifacts.LoadArtifactBalanceConfig`
+7. `combatbalanceconfig.json`: `combatmath.LoadCombatBalanceConfig`
+8. `raidarchetypes.json`: `raid.LoadArchetypeData`
+9. `raidconfig.json`: `raid.LoadRaidConfig`
+10. `mapgenconfig.json`: `worldgen.LoadConfig` (sections `rooms_corridors`, `cavern`, `overworld`) and `garrisongen.LoadConfig` (section `garrison_raid`)
+11. Checks across files: every perk and artifact has a behavior, names owned by other packages resolve (`setup/gamedata/references.go`), raid references resolve (`raid.ValidateRaidReferences`), the node registry is consistent
 
-Files loaded by subsystem-specific loaders, outside `ReadGameData`:
-
-- `raidconfig.json` — `raid.LoadRaidConfig`, called from `game_main/setup.go`
-- `raidarchetypes.json` — `raid.LoadArchetypeData`, called from `game_main/setup.go`
-- `perkdata.json` — `perks.LoadPerks`, called from the perks init path
-- `perkbalanceconfig.json` — `perks.LoadPerkBalance`
-- `artifactbalanceconfig.json` — `artifacts.LoadArtifactBalanceConfig`
-- `combatbalanceconfig.json` — `combatcore.LoadCombatBalanceConfig`
-
-Loading failures surface as wrapped errors that propagate through `ReadGameData()`. `setup/gamesetup.LoadGameData` then calls `log.Fatalf` once with the wrapped chain (e.g., `LoadGameData: ReadGameData: ai: templates: validate ai: …`), so the failing loader is always identified. `mapgenconfig.json` is the only optional file; absence logs a warning and is non-fatal.
+Every file is required. A failure names the step and the file, for example `load game data: combat balance: templates: validate combat balance: …`.

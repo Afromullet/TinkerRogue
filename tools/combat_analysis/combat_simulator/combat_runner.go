@@ -7,6 +7,7 @@ import (
 	"game_main/mind/ai"
 	"game_main/tactical/combat/battlelog"
 	"game_main/tactical/combat/combatservices"
+	"game_main/tactical/combat/combatstate"
 
 	"github.com/bytearena/ecs"
 )
@@ -27,25 +28,25 @@ func RunBattle(manager *common.EntityManager, sideASquadIDs, sideBSquadIDs []ecs
 	combatService := combatservices.NewCombatService(manager)
 	aiSetup := ai.SetupCombatAI(
 		manager, combatService.TurnManager, combatService.MovementSystem,
-		combatService.CombatActSystem, combatService.CombatCache,
+		combatService.CombatActSystem,
 	)
 	combatService.AI.Install(aiSetup.Controller, aiSetup.ThreatProvider, aiSetup.EvalFactory)
 
 	// 2. Create factions (both AI-controlled)
-	factionA := combatService.FactionManager.CreateCombatFaction("Side A", false)
-	factionB := combatService.FactionManager.CreateCombatFaction("Side B", false)
+	factionA := combatstate.CreateCombatFaction(manager, "Side A", false)
+	factionB := combatstate.CreateCombatFaction(manager, "Side B", false)
 
 	// 3. Assign squads to factions
 	posA := coords.LogicalPosition{X: 10, Y: 10}
 	posB := coords.LogicalPosition{X: 11, Y: 10}
 
 	for _, id := range sideASquadIDs {
-		if err := combatService.FactionManager.AddSquadToFaction(factionA, id, posA); err != nil {
+		if err := combatstate.AddSquadToFaction(manager, factionA, id, posA); err != nil {
 			fmt.Printf("  WARNING: Failed to add squad %d to Side A: %v\n", id, err)
 		}
 	}
 	for _, id := range sideBSquadIDs {
-		if err := combatService.FactionManager.AddSquadToFaction(factionB, id, posB); err != nil {
+		if err := combatstate.AddSquadToFaction(manager, factionB, id, posB); err != nil {
 			fmt.Printf("  WARNING: Failed to add squad %d to Side B: %v\n", id, err)
 		}
 	}

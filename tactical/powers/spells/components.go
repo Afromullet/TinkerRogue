@@ -1,15 +1,14 @@
 package spells
 
 import (
-	"game_main/templates"
+	"game_main/core/coords"
 
 	"github.com/bytearena/ecs"
 )
 
 // Component and tag variables
 var (
-	ManaComponent      *ecs.Component
-	SpellBookComponent *ecs.Component
+	ManaComponent *ecs.Component
 )
 
 // ManaData tracks a squad's mana pool.
@@ -20,10 +19,13 @@ type ManaData struct {
 	MaxMana     int
 }
 
-// SpellBookData holds references to spells a squad can cast via its leader.
-// SpellIDs are keys into the global SpellRegistry.
-type SpellBookData struct {
-	SpellIDs []templates.SpellID
+// SpellTarget says where a spell is aimed. A single-target spell uses SquadID; an
+// area spell uses Position (where the area is placed) and Direction (its facing,
+// for lines and cones).
+type SpellTarget struct {
+	SquadID   ecs.EntityID
+	Position  coords.LogicalPosition
+	Direction ShapeDirection
 }
 
 // SpellCastResult contains the outcome of casting a spell.
@@ -33,4 +35,8 @@ type SpellCastResult struct {
 	TotalDamageDealt int
 	AffectedSquadIDs []ecs.EntityID
 	SquadsDestroyed  []ecs.EntityID
+
+	// AffectedTiles is the area an area spell covered, as placed and rotated.
+	// Empty for single-target spells.
+	AffectedTiles []coords.LogicalPosition
 }

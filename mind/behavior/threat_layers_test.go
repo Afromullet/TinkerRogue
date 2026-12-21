@@ -49,19 +49,17 @@ func createTestCombatManager() *common.EntityManager {
 func TestCombatThreatLayer_Compute(t *testing.T) {
 	// Setup test environment
 	manager := createTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	baseThreatMgr := NewFactionThreatLevelManager(manager, cache)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
+	baseThreatMgr := NewFactionThreatLevelManager(manager)
 
 	// Create two factions
-	faction1 := fm.CreateCombatFaction("Player", true)
-	fm.CreateCombatFaction("Enemy", false)
+	faction1 := combatstate.CreateCombatFaction(manager, "Player", true)
+	combatstate.CreateCombatFaction(manager, "Enemy", false)
 
 	// Compute base threat for the factions in combat
 	baseThreatMgr.UpdateAllFactions()
 
 	// Create unified combat threat layer for faction1 (viewing threats FROM faction2)
-	combatLayer := NewCombatThreatLayer(faction1, manager, cache, baseThreatMgr)
+	combatLayer := NewCombatThreatLayer(faction1, manager, baseThreatMgr)
 
 	// Verify initial state
 	if combatLayer.factionID != faction1 {
@@ -84,15 +82,13 @@ func TestCombatThreatLayer_Compute(t *testing.T) {
 func TestCompositeThreatEvaluator_Update(t *testing.T) {
 	// Setup test environment
 	manager := createTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	baseThreatMgr := NewFactionThreatLevelManager(manager, cache)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
+	baseThreatMgr := NewFactionThreatLevelManager(manager)
 
-	faction1 := fm.CreateCombatFaction("Player", true)
+	faction1 := combatstate.CreateCombatFaction(manager, "Player", true)
 	baseThreatMgr.UpdateAllFactions()
 
 	// Create composite evaluator
-	evaluator := NewCompositeThreatEvaluator(faction1, manager, cache, baseThreatMgr)
+	evaluator := NewCompositeThreatEvaluator(faction1, manager, baseThreatMgr)
 
 	// Should run cleanly multiple times in succession
 	evaluator.Update()
@@ -131,14 +127,12 @@ func TestCompositeThreatEvaluator_RoleWeights(t *testing.T) {
 func TestGetOptimalPositionForRole(t *testing.T) {
 	// Setup test environment
 	manager := createTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	baseThreatMgr := NewFactionThreatLevelManager(manager, cache)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
+	baseThreatMgr := NewFactionThreatLevelManager(manager)
 
-	faction1 := fm.CreateCombatFaction("Player", true)
+	faction1 := combatstate.CreateCombatFaction(manager, "Player", true)
 	baseThreatMgr.UpdateAllFactions()
 
-	evaluator := NewCompositeThreatEvaluator(faction1, manager, cache, baseThreatMgr)
+	evaluator := NewCompositeThreatEvaluator(faction1, manager, baseThreatMgr)
 	evaluator.Update()
 
 	// Test with empty candidates
@@ -169,15 +163,13 @@ func TestGetSquadPrimaryRole(t *testing.T) {
 // TestThreatLayerBase_GetEnemyFactions tests enemy faction detection
 func TestThreatLayerBase_GetEnemyFactions(t *testing.T) {
 	manager := createTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
 
 	// Create multiple factions
-	faction1 := fm.CreateCombatFaction("Player", true)
-	faction2 := fm.CreateCombatFaction("Enemy1", false)
-	faction3 := fm.CreateCombatFaction("Enemy2", false)
+	faction1 := combatstate.CreateCombatFaction(manager, "Player", true)
+	faction2 := combatstate.CreateCombatFaction(manager, "Enemy1", false)
+	faction3 := combatstate.CreateCombatFaction(manager, "Enemy2", false)
 
-	base := NewThreatLayerBase(faction1, manager, cache)
+	base := NewThreatLayerBase(faction1, manager)
 	enemies := base.getEnemyFactions()
 
 	// Should return all factions except faction1
@@ -221,13 +213,11 @@ func TestThreatLayerBase_GetEnemyFactions(t *testing.T) {
 // units, whose helpers live in other packages' _test.go files.)
 func BenchmarkPositionalRiskLayer_Compute(b *testing.B) {
 	manager := createTestCombatManager()
-	cache := combatstate.NewCombatQueryCache(manager)
-	baseThreatMgr := NewFactionThreatLevelManager(manager, cache)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Bench", true)
+	baseThreatMgr := NewFactionThreatLevelManager(manager)
+	factionID := combatstate.CreateCombatFaction(manager, "Bench", true)
 	baseThreatMgr.UpdateAllFactions()
 
-	combatLayer := NewCombatThreatLayer(factionID, manager, cache, baseThreatMgr)
+	combatLayer := NewCombatThreatLayer(factionID, manager, baseThreatMgr)
 	clusters := []coords.LogicalPosition{
 		{X: 10, Y: 10}, {X: 30, Y: 15}, {X: 50, Y: 20}, {X: 70, Y: 25},
 		{X: 90, Y: 30}, {X: 20, Y: 45}, {X: 60, Y: 50}, {X: 80, Y: 55},
@@ -237,7 +227,7 @@ func BenchmarkPositionalRiskLayer_Compute(b *testing.B) {
 		PaintThreatToMap(combatLayer.rangedPressureByPos, c, 5, 80.0, NoFalloff)
 	}
 
-	prl := NewPositionalRiskLayer(factionID, manager, cache, baseThreatMgr, combatLayer)
+	prl := NewPositionalRiskLayer(factionID, manager, baseThreatMgr, combatLayer)
 
 	b.ReportAllocs()
 	b.ResetTimer()

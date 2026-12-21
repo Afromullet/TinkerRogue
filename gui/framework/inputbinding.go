@@ -29,4 +29,9 @@ type InputBinding struct {
 	IsMouse   bool
 	Modifiers ModifierMask
 	Trigger   InputTrigger
+
+	// MapOnly marks a mouse binding that targets the game map under the UI. It
+	// does not fire while the pointer is over a UI widget, so a click on a panel
+	// or button is not also a click on the tile behind it.
+	MapOnly bool
 }

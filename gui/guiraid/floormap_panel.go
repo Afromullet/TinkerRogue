@@ -50,7 +50,7 @@ func (fp *FloorMapPanel) wireButtons() {
 						fp.mode.SetStatus(fmt.Sprintf("Retreat failed: %v", err))
 						return
 					}
-					fp.mode.ModeManager.SetMode("exploration")
+					fp.mode.ModeManager.SetMode(framework.ModeExploration)
 				}
 			}),
 		)

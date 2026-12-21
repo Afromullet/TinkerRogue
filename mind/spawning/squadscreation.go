@@ -158,8 +158,8 @@ func GenerateAttackerSquads(
 		return nil, nil, fmt.Errorf("no source squads to derive power budget")
 	}
 
-	config := evaluation.GetPowerConfigByProfile(DefaultPowerProfile)
-	level := 3
+	config := evaluation.GetPowerConfig()
+	level := templates.DefaultEncounterLevel
 	if encounterData != nil {
 		level = encounterData.Level
 	}

@@ -1,5 +1,12 @@
 # TinkerRogue — Architectural Layers
 
+> **Updated 2026-12-13 (powers state is derived).** Three stored copies are gone; text below that describes them is out of date:
+>
+> - **Spell list.** `SpellBookData`/`SpellBookComponent` are deleted. `spells.GetSquadSpellIDs(squadID, manager)` computes the list each time: the leader's unit-type spells that the owning commander has unlocked. Mana is given by `spells.EnsureSquadMana` when a squad is created or enters combat. Saves no longer contain a spellbook.
+> - **Artifacts.** The squad's `EquipmentData.EquippedArtifacts` is the only record of who carries what. `ArtifactInventoryData.Owned` is copies owned per artifact ID; a copy is available when fewer squads carry it than are owned (`SquadsCarrying`, `IsArtifactAvailable(inv, id, manager)`), so an artifact on a destroyed squad returns to the inventory. `ArtifactInstance` and `MarkArtifactEquipped/Available` are deleted; `UnequipArtifact(squadID, artifactID, manager)` no longer takes a player ID. The gear save chunk writes `owned` and still reads the old `ownedArtifacts` list.
+> - **Artifact battle state.** `ArtifactChargeTracker` and `PendingEffectQueue` are deleted. Charges are `ArtifactChargeData` on the squad carrying the copy (so each copy has its own charge) and a deferred effect is `PendingArtifactEffectsData` on the squad it will hit, applied at that squad's turn start (`artifacts/combatstate.go`). `BehaviorContext` carries `SourceSquadID` instead of a tracker; `artifacts.ClearCombatState` runs at combat start and teardown; the GUI asks `CombatService.CanActivateArtifact(factionID, behaviorKey)`.
+> - **Effects.** `ActiveEffect.Applied` records the change actually made and removal reverses exactly that. `effects.RemoveAllEffectsInWorld` cleans every unit at combat teardown.
+
 **Last Updated:** 2026-04-21
 
 A high-level guide to the layered architecture of TinkerRogue. Each layer depends only on layers below it. There are no upward imports and no import cycles across the entire codebase.

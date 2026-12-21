@@ -1,5 +1,16 @@
 # Behavior & Threat Layers
 
+> **Updated 2026-12-13 (one boot-time data load).** Text below that names any of the following is out of date:
+>
+> - **Loading.** `setup/gamedata.LoadGameData() error` loads and cross-checks every gamedata file; `main` is the only fatal point. `gamesetup.LoadGameData`, `reportCoverage` and the raid loads in `game_main/setup.go` are gone. Every file is required and goes through `templates.Loader[T]`; a broken combat balance, raid or map-generation file now stops the game at boot.
+> - **No code defaults.** The AI threat accessors, role multipliers, composition bonuses, raid accessors and encounter difficulty lookup read loaded data only. `evaluation.GetPowerConfigByProfile(name)` is `evaluation.GetPowerConfig()`.
+> - **Map generation.** `mapgenconfig.json` is the only source. `worldgen.LoadConfig` and `garrisongen.LoadConfig` read their sections; `worldgen.ConfigOverride`, `gamesetup.InitMapGenConfigOverride`, the `Default*Config()` functions, `garrisongen.SetGarrisonFloorScaling` and the `templates` map-generation DTOs are deleted.
+> - **`core/config`.** `config.Default*` and `config.SetConfigFromJSON` are replaced by `config.Combat` and `config.Display` (for example `config.Combat.BaseCapacity`, `config.Display.TilePixels`). `coords.ApplyDisplayConfig()` rebuilds the coordinate manager after load.
+> - **Factions and squad types.** `core.ParseFactionType` replaces `factionTypeFromString`; starting squad types are `squadcore.StartingSquadRecipes`.
+
+> **Updated 2026-12-13 (combat state).** `CombatQueryCache` and `CombatFactionManager` no longer exist. A squad's action state is a component on the squad entity for as long as it is in combat: `combatstate.AddSquadToFaction` adds it with the faction membership and `RemoveCombatMembership` removes both. Read it with `combatstate.GetActionState(squadID, manager)` and change it only through the functions in `combatstate/actionstate.go` (`StartSquadTurn`, `MarkSquadAsActed`, `SpendMovement`, `RefundMovement`, `RefreshMovement`, `ReduceMovement`, `RestoreAction`, `EndSquadTurn`). Movement is stored as allowance and spent; `MovementRemaining(state)` and `HasMoved(state)` are computed. Factions are created and looked up with package functions (`CreateCombatFaction`, `CreateStandardFactions`, `GetFactionData`). No constructor takes a cache any more. Passages below that pass or read a cache describe the old code.
+
+
 **Last Updated:** 2026-02-17
 
 Technical reference for TinkerRogue's threat layer subsystems, spatial analysis, and visualization tools used by the AI decision-making system.

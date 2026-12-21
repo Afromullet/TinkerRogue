@@ -11,7 +11,6 @@ import (
 // Uses composition pattern - embed this in concrete layers
 type ThreatLayerBase struct {
 	manager   *common.EntityManager
-	cache     *combatstate.CombatQueryCache
 	factionID ecs.EntityID // The faction viewing this threat layer
 }
 
@@ -19,11 +18,9 @@ type ThreatLayerBase struct {
 func NewThreatLayerBase(
 	factionID ecs.EntityID,
 	manager *common.EntityManager,
-	cache *combatstate.CombatQueryCache,
 ) *ThreatLayerBase {
 	return &ThreatLayerBase{
 		manager:   manager,
-		cache:     cache,
 		factionID: factionID,
 	}
 }

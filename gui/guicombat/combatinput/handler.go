@@ -127,7 +127,7 @@ func (cih *CombatInputHandler) HandleInput(inputState *framework.InputState) boo
 		return false
 	}
 
-	if cih.deps.BattleState.InInspectMode {
+	if cih.deps.BattleState.InInputMode(framework.CombatInputInspect) {
 		if inputState.ActionActive(framework.ActionCancel) {
 			cih.exitInspectMode()
 			return true
@@ -141,7 +141,7 @@ func (cih *CombatInputHandler) HandleInput(inputState *framework.InputState) boo
 		return false
 	}
 
-	if cih.deps.BattleState.InMoveMode && inputState.ActionActive(framework.ActionRightClick) {
+	if cih.deps.BattleState.InInputMode(framework.CombatInputMove) && inputState.ActionActive(framework.ActionRightClick) {
 		cih.actionHandler.ToggleMoveMode()
 		return true
 	}
@@ -153,7 +153,7 @@ func (cih *CombatInputHandler) HandleInput(inputState *framework.InputState) boo
 			return true
 		}
 
-		if cih.deps.BattleState.InMoveMode {
+		if cih.deps.BattleState.InInputMode(framework.CombatInputMove) {
 			cih.handleMovementClick(inputState.MouseX, inputState.MouseY)
 		} else {
 			cih.handleSquadClick(inputState.MouseX, inputState.MouseY)
@@ -268,7 +268,7 @@ func (cih *CombatInputHandler) handleSquadClick(mouseX, mouseY int) {
 		return
 	}
 
-	factionData := cih.deps.Queries.CombatCache.FindFactionDataByID(cih.currentFactionID)
+	factionData := cih.deps.Queries.GetFactionData(cih.currentFactionID)
 	if factionData != nil && factionData.IsPlayerControlled {
 		if clickedFactionID == cih.currentFactionID {
 			now := time.Now()
@@ -278,7 +278,7 @@ func (cih *CombatInputHandler) handleSquadClick(mouseX, mouseY int) {
 			cih.actionHandler.SelectSquad(clickedSquadID)
 
 			if isDoubleClick {
-				if !cih.deps.BattleState.InMoveMode {
+				if !cih.deps.BattleState.InInputMode(framework.CombatInputMove) {
 					cih.actionHandler.ToggleMoveMode()
 				}
 				cih.lastClickTime = time.Time{}

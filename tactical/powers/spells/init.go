@@ -8,6 +8,5 @@ import (
 func init() {
 	common.RegisterSubsystem(func(em *common.EntityManager) {
 		ManaComponent = em.World.NewComponent()
-		SpellBookComponent = em.World.NewComponent()
 	})
 }

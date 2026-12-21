@@ -6,7 +6,8 @@
   },
   "factionAI": {
     "defaultIntentTickDuration": 10,
-    "maxTerritorySize": 30
+    "maxTerritorySize": 30,
+    "fortificationStrengthGain": 1
   },
   "strengthThresholds": {
     "weak": 3,

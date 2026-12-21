@@ -4,6 +4,10 @@ package templates
 //   - AI behavior weights (threat layers, role behaviors) from aiconfig.json
 //   - Power evaluation profiles, role multipliers, composition bonuses from powerconfig.json
 
+// DefaultPowerProfile is the power profile every caller that does not need a
+// special weighting uses. powerconfig.json must define it (validatePowerConfig).
+const DefaultPowerProfile = "Balanced"
+
 // --- AI config (aiconfig.json) ---
 
 // JSONAIConfig is the root container for AI behavior configuration.

@@ -26,48 +26,63 @@ const (
 	OVERWORLD_LOG_EXPORT_DIR    = "./overworld_logs"
 )
 
-// Default values in case JSON loading fails
-var (
-	DefaultMovementSpeed  = 3
-	DefaultAttackRange    = 1
-	DefaultBaseHitChance  = 80
-	DefaultMaxHitRate     = 100
-	DefaultMaxCritChance  = 50
-	DefaultMaxDodgeChance = 30
-	DefaultBaseCapacity   = 60
-	DefaultMaxCapacity    = 150
-	BaseMagicResist       = 5
-
-	// Display defaults (used by coords package which can't import templates)
-	DefaultTilePixels         = 32
-	DefaultScaleFactor        = 3
-	DefaultRightPadding       = 500
-	DefaultZoomNumberOfSquare = 30
-	DefaultStaticUIOffset     = 1000
-)
-
-// SetConfigFromJSON updates all config variables from loaded JSON.
-// Called by templates.ReadGameConfig() after parsing gameconfig.json.
-func SetConfigFromJSON(
-	movementSpeed, attackRange, baseHitChance, maxHitRate, maxCritChance, maxDodgeChance, baseCapacity, maxCapacity, baseMagicResist int,
-	tilePixels, scaleFactor, rightPadding, zoomSquares, staticUIOffset int,
-) {
-	DefaultMovementSpeed = movementSpeed
-	DefaultAttackRange = attackRange
-	DefaultBaseHitChance = baseHitChance
-	DefaultMaxHitRate = maxHitRate
-	DefaultMaxCritChance = maxCritChance
-	DefaultMaxDodgeChance = maxDodgeChance
-	DefaultBaseCapacity = baseCapacity
-	DefaultMaxCapacity = maxCapacity
-	BaseMagicResist = baseMagicResist
-
-	DefaultTilePixels = tilePixels
-	DefaultScaleFactor = scaleFactor
-	DefaultRightPadding = rightPadding
-	DefaultZoomNumberOfSquare = zoomSquares
-	DefaultStaticUIOffset = staticUIOffset
+// CombatConfig is the "combat" section of gameconfig.json.
+type CombatConfig struct {
+	DefaultMovementSpeed int     `json:"defaultMovementSpeed"`
+	DefaultAttackRange   int     `json:"defaultAttackRange"`
+	BaseHitChance        int     `json:"baseHitChance"`
+	MaxHitRate           int     `json:"maxHitRate"`
+	MaxCritChance        int     `json:"maxCritChance"`
+	MaxDodgeChance       int     `json:"maxDodgeChance"`
+	BaseCapacity         int     `json:"baseCapacity"`
+	MaxCapacity          int     `json:"maxCapacity"`
+	BaseMagicResist      int     `json:"baseMagicResist"`
+	CritDamageBonus      float64 `json:"critDamageBonus"`
 }
+
+// DisplayConfig is the "display" section of gameconfig.json.
+type DisplayConfig struct {
+	MapWidth       int `json:"mapWidth"`
+	MapHeight      int `json:"mapHeight"`
+	TilePixels     int `json:"tilePixels"`
+	ScaleFactor    int `json:"scaleFactor"`
+	RightPadding   int `json:"rightPadding"`
+	ZoomSquares    int `json:"zoomSquares"`
+	StaticUIOffset int `json:"staticUIOffset"`
+}
+
+// Combat and Display are the two sections of gameconfig.json that packages
+// below templates (core/common, core/coords) need. They live here, with their
+// types, because those packages cannot import templates; templates.ReadGameConfig
+// assigns each one whole after validating the file, and nothing else writes them.
+//
+// The initial values are what a package sees before the file is loaded: the
+// coordinate manager built at package init, and unit tests that do not load game
+// data. The game always replaces them at boot (setup/gamedata.LoadGameData).
+var (
+	Combat = CombatConfig{
+		DefaultMovementSpeed: 3,
+		DefaultAttackRange:   1,
+		BaseHitChance:        80,
+		MaxHitRate:           100,
+		MaxCritChance:        50,
+		MaxDodgeChance:       30,
+		BaseCapacity:         60,
+		MaxCapacity:          150,
+		BaseMagicResist:      5,
+		CritDamageBonus:      0.5,
+	}
+
+	Display = DisplayConfig{
+		MapWidth:       100,
+		MapHeight:      80,
+		TilePixels:     32,
+		ScaleFactor:    3,
+		RightPadding:   500,
+		ZoomSquares:    30,
+		StaticUIOffset: 1000,
+	}
+)
 
 // AssetRootRelative is the path to the assets directory, relative to the
 // project root. If the folder is ever moved or renamed, change this one constant.

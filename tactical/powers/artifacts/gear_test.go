@@ -201,13 +201,13 @@ func TestUnequipReturnsToInventory(t *testing.T) {
 	EquipArtifact(playerID, squadID, "iron_bulwark", manager)
 
 	inv := GetPlayerArtifactInventory(playerID, manager)
-	if IsArtifactAvailable(inv, "iron_bulwark") {
+	if IsArtifactAvailable(inv, "iron_bulwark", manager) {
 		t.Error("Artifact should be marked equipped, not available")
 	}
 
-	UnequipArtifact(playerID, squadID, "iron_bulwark", manager)
+	UnequipArtifact(squadID, "iron_bulwark", manager)
 
-	if !IsArtifactAvailable(inv, "iron_bulwark") {
+	if !IsArtifactAvailable(inv, "iron_bulwark", manager) {
 		t.Error("Artifact should be available after unequip")
 	}
 }
@@ -367,7 +367,7 @@ func TestEquipSameArtifactOnTwoSquads(t *testing.T) {
 
 	// No more available copies
 	inv := GetPlayerArtifactInventory(playerID, manager)
-	if IsArtifactAvailable(inv, "iron_bulwark") {
+	if IsArtifactAvailable(inv, "iron_bulwark", manager) {
 		t.Error("All copies should be equipped")
 	}
 }
@@ -401,27 +401,24 @@ func TestActivateTwinStrike(t *testing.T) {
 	manager := setupTestManager()
 	setupTestArtifacts()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Player", true)
+	factionID := combatstate.CreateCombatFaction(manager, "Player", true)
 
 	squadID := createTestSquadWithUnits(manager, "Test Squad", 3)
-	fm.AddSquadToFaction(factionID, squadID, coords.LogicalPosition{X: 5, Y: 5})
+	combatstate.AddSquadToFaction(manager, factionID, squadID, coords.LogicalPosition{X: 5, Y: 5})
 
-	turnMgr := combatcore.NewTurnManager(manager, cache)
+	turnMgr := combatcore.NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{factionID})
 
 	// Squad must have already attacked for twin_strike to work
-	actionState := cache.FindActionStateBySquadID(squadID)
+	actionState := combatstate.GetActionState(squadID, manager)
 	if actionState == nil {
 		t.Fatal("Expected action state")
 	}
 	actionState.HasActed = true
 
-	charges := NewArtifactChargeTracker()
-	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, cache, 0, nil), charges)
+	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, 0, nil), squadID)
 
-	err := ActivateArtifact(BehaviorTwinStrike, squadID, ctx)
+	err := activateBehavior(BehaviorTwinStrike, squadID, ctx)
 	if err != nil {
 		t.Fatalf("Failed to activate Twin Strike: %v", err)
 	}
@@ -429,13 +426,13 @@ func TestActivateTwinStrike(t *testing.T) {
 	if actionState.HasActed {
 		t.Error("Expected HasActed to be false after Twin Strike activation")
 	}
-	if charges.IsAvailable(BehaviorTwinStrike) {
+	if IsChargeAvailable(squadID, BehaviorTwinStrike, manager) {
 		t.Error("Expected twin_strike charge to be consumed")
 	}
 
 	// Second activation should fail (charge consumed)
 	actionState.HasActed = true
-	err = ActivateArtifact(BehaviorTwinStrike, squadID, ctx)
+	err = activateBehavior(BehaviorTwinStrike, squadID, ctx)
 	if err == nil {
 		t.Error("Expected error on second activation")
 	}
@@ -445,48 +442,59 @@ func TestActivateTwinStrike_NotYetAttacked(t *testing.T) {
 	manager := setupTestManager()
 	setupTestArtifacts()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Player", true)
+	factionID := combatstate.CreateCombatFaction(manager, "Player", true)
 
 	squadID := createTestSquadWithUnits(manager, "Test Squad", 3)
-	fm.AddSquadToFaction(factionID, squadID, coords.LogicalPosition{X: 5, Y: 5})
+	combatstate.AddSquadToFaction(manager, factionID, squadID, coords.LogicalPosition{X: 5, Y: 5})
 
-	turnMgr := combatcore.NewTurnManager(manager, cache)
+	turnMgr := combatcore.NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{factionID})
 
 	// Squad has NOT attacked yet — twin_strike should fail
-	charges := NewArtifactChargeTracker()
-	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, cache, 0, nil), charges)
+	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, 0, nil), squadID)
 
-	err := ActivateArtifact(BehaviorTwinStrike, squadID, ctx)
+	err := activateBehavior(BehaviorTwinStrike, squadID, ctx)
 	if err == nil {
 		t.Error("Expected error when activating Twin Strike on squad that hasn't attacked")
 	}
-	if !charges.IsAvailable(BehaviorTwinStrike) {
+	if !IsChargeAvailable(squadID, BehaviorTwinStrike, manager) {
 		t.Error("Expected twin_strike charge to still be available after failed activation")
 	}
 }
 
 func TestActivateSaboteursHourglass(t *testing.T) {
-	charges := NewArtifactChargeTracker()
-	ctx := NewBehaviorContext(powercore.NewPowerContext(nil, nil, 0, nil), charges)
+	manager := setupTestManager()
+	setupTestArtifacts()
 
-	err := ActivateArtifact(BehaviorSaboteursHourglass, 0, ctx)
-	if err != nil {
+	playerFaction := combatstate.CreateCombatFaction(manager, "Player", true)
+	enemyFaction := combatstate.CreateCombatFaction(manager, "Enemy", false)
+	playerSquad := createTestSquadWithUnits(manager, "Player Squad", 2)
+	ally := createTestSquadWithUnits(manager, "Ally", 2)
+	enemy1 := createTestSquadWithUnits(manager, "Enemy 1", 2)
+	enemy2 := createTestSquadWithUnits(manager, "Enemy 2", 2)
+	combatstate.AddSquadToFaction(manager, playerFaction, playerSquad, coords.LogicalPosition{X: 1, Y: 1})
+	combatstate.AddSquadToFaction(manager, playerFaction, ally, coords.LogicalPosition{X: 2, Y: 1})
+	combatstate.AddSquadToFaction(manager, enemyFaction, enemy1, coords.LogicalPosition{X: 7, Y: 7})
+	combatstate.AddSquadToFaction(manager, enemyFaction, enemy2, coords.LogicalPosition{X: 8, Y: 7})
+
+	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, 0, nil), playerSquad)
+
+	if err := activateBehavior(BehaviorSaboteursHourglass, 0, ctx); err != nil {
 		t.Fatalf("Failed to activate Saboteur's Hourglass: %v", err)
 	}
 
-	consumed := charges.Pending.Consume(BehaviorSaboteursHourglass)
-	if len(consumed) != 1 {
-		t.Errorf("Expected 1 pending effect, got %d", len(consumed))
+	// The effect waits on every enemy squad and on nobody else.
+	if !HasPendingEffects(enemy1, manager) || !HasPendingEffects(enemy2, manager) {
+		t.Error("Expected a pending effect on every enemy squad")
 	}
-	if charges.IsAvailable(BehaviorSaboteursHourglass) {
+	if HasPendingEffects(playerSquad, manager) || HasPendingEffects(ally, manager) {
+		t.Error("The activating side has a pending effect")
+	}
+	if IsChargeAvailable(playerSquad, BehaviorSaboteursHourglass, manager) {
 		t.Error("Expected saboteurs_hourglass charge to be consumed")
 	}
 
-	err = ActivateArtifact(BehaviorSaboteursHourglass, 0, ctx)
-	if err == nil {
+	if err := activateBehavior(BehaviorSaboteursHourglass, 0, ctx); err == nil {
 		t.Error("Expected error on second activation")
 	}
 }
@@ -499,26 +507,22 @@ func TestDeadlockShackles_SkipsActivation(t *testing.T) {
 	manager := setupTestManager()
 	setupTestArtifacts()
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-
-	playerFaction := fm.CreateCombatFaction("Player", true)
-	enemyFaction := fm.CreateCombatFaction("Enemy", false)
+	playerFaction := combatstate.CreateCombatFaction(manager, "Player", true)
+	enemyFaction := combatstate.CreateCombatFaction(manager, "Enemy", false)
 
 	playerSquad := createTestSquadWithUnits(manager, "Player Squad", 3)
 	enemySquad := createTestSquadWithUnits(manager, "Enemy Squad", 3)
 
-	fm.AddSquadToFaction(playerFaction, playerSquad, coords.LogicalPosition{X: 1, Y: 1})
-	fm.AddSquadToFaction(enemyFaction, enemySquad, coords.LogicalPosition{X: 5, Y: 5})
+	combatstate.AddSquadToFaction(manager, playerFaction, playerSquad, coords.LogicalPosition{X: 1, Y: 1})
+	combatstate.AddSquadToFaction(manager, enemyFaction, enemySquad, coords.LogicalPosition{X: 5, Y: 5})
 
-	turnMgr := combatcore.NewTurnManager(manager, cache)
+	turnMgr := combatcore.NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{playerFaction, enemyFaction})
 
-	charges := NewArtifactChargeTracker()
-	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, cache, 0, nil), charges)
+	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, 0, nil), playerSquad)
 
 	// Activate Deadlock Shackles targeting enemy squad
-	err := ActivateArtifact(BehaviorDeadlockShackles, enemySquad, ctx)
+	err := activateBehavior(BehaviorDeadlockShackles, enemySquad, ctx)
 	if err != nil {
 		t.Fatalf("Failed to activate Deadlock Shackles: %v", err)
 	}
@@ -527,18 +531,18 @@ func TestDeadlockShackles_SkipsActivation(t *testing.T) {
 	b := GetBehavior(BehaviorDeadlockShackles)
 	b.OnPostReset(ctx, enemyFaction, []ecs.EntityID{enemySquad})
 
-	actionState := cache.FindActionStateBySquadID(enemySquad)
+	actionState := combatstate.GetActionState(enemySquad, manager)
 	if actionState == nil {
 		t.Fatal("Expected action state for enemy squad")
 	}
 	if !actionState.HasActed {
 		t.Error("Expected HasActed = true")
 	}
-	if !actionState.HasMoved {
+	if !combatstate.HasMoved(actionState) {
 		t.Error("Expected HasMoved = true")
 	}
-	if actionState.MovementRemaining != 0 {
-		t.Errorf("Expected MovementRemaining = 0, got %d", actionState.MovementRemaining)
+	if combatstate.MovementRemaining(actionState) != 0 {
+		t.Errorf("Expected MovementRemaining = 0, got %d", combatstate.MovementRemaining(actionState))
 	}
 }
 
@@ -555,68 +559,63 @@ func TestChainOfCommand_PassFullAction(t *testing.T) {
 		Behavior: BehaviorChainOfCommand,
 	}
 
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	factionID := fm.CreateCombatFaction("Player", true)
+	factionID := combatstate.CreateCombatFaction(manager, "Player", true)
 
 	sourceSquad := createTestSquadWithUnits(manager, "Source Squad", 3)
 	targetSquad := createTestSquadWithUnits(manager, "Target Squad", 3)
 
 	// Place squads far apart to prove no adjacency restriction
-	fm.AddSquadToFaction(factionID, sourceSquad, coords.LogicalPosition{X: 1, Y: 1})
-	fm.AddSquadToFaction(factionID, targetSquad, coords.LogicalPosition{X: 9, Y: 9})
+	combatstate.AddSquadToFaction(manager, factionID, sourceSquad, coords.LogicalPosition{X: 1, Y: 1})
+	combatstate.AddSquadToFaction(manager, factionID, targetSquad, coords.LogicalPosition{X: 9, Y: 9})
 
 	// Equip chain of command on source squad
 	addArtifactToInventory(playerID, "chain_of_command", manager)
 	EquipArtifact(playerID, sourceSquad, "chain_of_command", manager)
 
-	turnMgr := combatcore.NewTurnManager(manager, cache)
+	turnMgr := combatcore.NewTurnManager(manager)
 	turnMgr.InitializeCombat([]ecs.EntityID{factionID})
 
 	// Mark target as fully spent (acted + moved + no movement)
-	targetState := cache.FindActionStateBySquadID(targetSquad)
+	targetState := combatstate.GetActionState(targetSquad, manager)
 	if targetState == nil {
 		t.Fatal("Expected action state for target squad")
 	}
-	targetState.HasActed = true
-	targetState.HasMoved = true
-	targetState.MovementRemaining = 0
+	combatstate.EndSquadTurn(targetSquad, manager)
 
-	charges := NewArtifactChargeTracker()
-	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, cache, 0, nil), charges)
+	ctx := NewBehaviorContext(powercore.NewPowerContext(manager, 0, nil), sourceSquad)
 
-	err := ActivateArtifact(BehaviorChainOfCommand, targetSquad, ctx)
+	err := activateBehavior(BehaviorChainOfCommand, targetSquad, ctx)
 	if err != nil {
 		t.Fatalf("Failed to activate Chain of Command: %v", err)
 	}
 
 	// Verify source squad is fully spent
-	sourceState := cache.FindActionStateBySquadID(sourceSquad)
+	sourceState := combatstate.GetActionState(sourceSquad, manager)
 	if sourceState == nil {
 		t.Fatal("Expected action state for source squad")
 	}
 	if !sourceState.HasActed {
 		t.Error("Expected source squad HasActed = true")
 	}
-	if !sourceState.HasMoved {
+	if !combatstate.HasMoved(sourceState) {
 		t.Error("Expected source squad HasMoved = true")
 	}
-	if sourceState.MovementRemaining != 0 {
-		t.Errorf("Expected source squad MovementRemaining = 0, got %d", sourceState.MovementRemaining)
+	if combatstate.MovementRemaining(sourceState) != 0 {
+		t.Errorf("Expected source squad MovementRemaining = 0, got %d", combatstate.MovementRemaining(sourceState))
 	}
 
 	// Verify target squad is fully reset
 	if targetState.HasActed {
 		t.Error("Expected target squad HasActed = false")
 	}
-	if targetState.HasMoved {
+	if combatstate.HasMoved(targetState) {
 		t.Error("Expected target squad HasMoved = false")
 	}
-	if targetState.MovementRemaining <= 0 {
-		t.Errorf("Expected target squad MovementRemaining > 0, got %d", targetState.MovementRemaining)
+	if combatstate.MovementRemaining(targetState) <= 0 {
+		t.Errorf("Expected target squad MovementRemaining > 0, got %d", combatstate.MovementRemaining(targetState))
 	}
 
-	if charges.IsAvailable(BehaviorChainOfCommand) {
+	if IsChargeAvailable(sourceSquad, BehaviorChainOfCommand, manager) {
 		t.Error("Expected chain_of_command charge to be consumed")
 	}
 }

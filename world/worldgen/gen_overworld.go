@@ -10,71 +10,40 @@ import (
 	opensimplex "github.com/ojrac/opensimplex-go"
 )
 
-// StrategicOverworldConfig holds parameters for the strategic overworld generator
+// StrategicOverworldConfig holds parameters for the strategic overworld generator.
+// Loaded from the overworld section of mapgenconfig.json (see config.go).
 type StrategicOverworldConfig struct {
 	// Noise
-	ElevationOctaves int
-	ElevationScale   float64
-	MoistureOctaves  int
-	MoistureScale    float64
-	Persistence      float64 // Amplitude decay per octave
-	Lacunarity       float64 // Frequency multiplier per octave
+	ElevationOctaves int     `json:"elevationOctaves"`
+	ElevationScale   float64 `json:"elevationScale"`
+	MoistureOctaves  int     `json:"moistureOctaves"`
+	MoistureScale    float64 `json:"moistureScale"`
+	Persistence      float64 `json:"persistence"` // Amplitude decay per octave
+	Lacunarity       float64 `json:"lacunarity"`  // Frequency multiplier per octave
 
 	// Biome thresholds
-	WaterThresh    float64
-	MountainThresh float64
-	ForestMoisture float64
-	SwampMoisture  float64
+	WaterThresh    float64 `json:"waterThresh"`
+	MountainThresh float64 `json:"mountainThresh"`
+	ForestMoisture float64 `json:"forestMoisture"`
+	SwampMoisture  float64 `json:"swampMoisture"`
 
 	// POI counts (from nodeDefinitions.json categories)
-	TownCount       int
-	TempleCount     int
-	GuildHallCount  int
-	WatchtowerCount int
-	POIMinDistance  int
+	TownCount       int `json:"townCount"`
+	TempleCount     int `json:"templeCount"`
+	GuildHallCount  int `json:"guildHallCount"`
+	WatchtowerCount int `json:"watchtowerCount"`
+	POIMinDistance  int `json:"poiMinDistance"`
 
 	// Faction
-	FactionCount int
+	FactionCount int `json:"factionCount"`
 
-	Seed int64
-}
-
-// DefaultStrategicOverworldConfig returns sensible defaults
-func DefaultStrategicOverworldConfig() StrategicOverworldConfig {
-	return StrategicOverworldConfig{
-		ElevationOctaves: 4,
-		ElevationScale:   0.035,
-		MoistureOctaves:  3,
-		MoistureScale:    0.045,
-		Persistence:      0.5,
-		Lacunarity:       2.0,
-
-		WaterThresh:    0.28,
-		MountainThresh: 0.72,
-		ForestMoisture: 0.55,
-		SwampMoisture:  0.70,
-
-		TownCount:       3,
-		TempleCount:     2,
-		GuildHallCount:  2,
-		WatchtowerCount: 3,
-		POIMinDistance:  12,
-
-		FactionCount: 4,
-
-		Seed: 0,
-	}
+	Seed int64 `json:"-"`
 }
 
 // StrategicOverworldGenerator generates large-scale world maps with multi-octave noise,
 // biome classification, terrain-aware POI placement, and faction starting positions.
 type StrategicOverworldGenerator struct {
 	config StrategicOverworldConfig
-}
-
-// NewStrategicOverworldGenerator creates a new strategic overworld generator
-func NewStrategicOverworldGenerator(config StrategicOverworldConfig) *StrategicOverworldGenerator {
-	return &StrategicOverworldGenerator{config: config}
 }
 
 func (g *StrategicOverworldGenerator) Name() string {
@@ -513,5 +482,5 @@ func euclideanDistance(a, b coords.LogicalPosition) float64 {
 
 // Register this generator on package initialization
 func init() {
-	RegisterGenerator(NewStrategicOverworldGenerator(DefaultStrategicOverworldConfig()))
+	RegisterGenerator(overworldGenerator)
 }

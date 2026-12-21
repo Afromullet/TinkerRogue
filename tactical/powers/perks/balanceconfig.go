@@ -1,13 +1,11 @@
 package perks
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
-	"game_main/core/config"
-	"game_main/tactical/powers/powercore"
 	"log"
-	"os"
+
+	"game_main/tactical/powers/powercore"
+	"game_main/templates"
 )
 
 // PerkBalanceConfig holds all perk balance tuning values, loaded from JSON.
@@ -116,26 +114,24 @@ type GrudgeBearerBalance struct {
 // PerkBalance is the global perk balance config, loaded at startup.
 var PerkBalance PerkBalanceConfig
 
-const perkBalancePath = "gamedata/perkbalanceconfig.json"
+var perkBalanceLoader = templates.Loader[PerkBalanceConfig]{
+	Name: "perkbalance",
+	Path: templates.PerkBalanceConfigPath,
+	Validate: func(cfg *PerkBalanceConfig) error {
+		return errors.Join(powercore.ValidateBalanceRanges(cfg)...)
+	},
+}
 
 // LoadPerkBalanceConfig reads perk balance tuning values from JSON.
 // Returns an error if the file is missing, unparseable, or fails validation —
 // any of these would leave PerkBalance zero-valued, silently no-oping every
 // perk (and dividing by zero in FieldMedic).
 func LoadPerkBalanceConfig() error {
-	data, err := os.ReadFile(config.AssetPath(perkBalancePath))
+	cfg, err := perkBalanceLoader.Load()
 	if err != nil {
-		return fmt.Errorf("read %s: %w", perkBalancePath, err)
+		return err
 	}
-
-	if err := json.Unmarshal(data, &PerkBalance); err != nil {
-		return fmt.Errorf("parse %s: %w", perkBalancePath, err)
-	}
-
-	if errs := powercore.ValidateBalanceRanges(&PerkBalance); len(errs) > 0 {
-		return fmt.Errorf("validate %s: %w", perkBalancePath, errors.Join(errs...))
-	}
-
-	log.Println("Perk balance config loaded")
+	PerkBalance = cfg
+	log.Printf("[perks] perk balance loaded")
 	return nil
 }

@@ -4,7 +4,6 @@ import (
 	"game_main/core/common"
 	"game_main/core/coords"
 	"game_main/tactical/combat/combatservices"
-	"game_main/tactical/combat/combatstate"
 	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
@@ -14,7 +13,6 @@ import (
 // Provides role-aware threat queries for AI decision-making
 type CompositeThreatEvaluator struct {
 	manager   *common.EntityManager
-	cache     *combatstate.CombatQueryCache
 	factionID ecs.EntityID
 
 	// Individual layers
@@ -27,19 +25,17 @@ type CompositeThreatEvaluator struct {
 func NewCompositeThreatEvaluator(
 	factionID ecs.EntityID,
 	manager *common.EntityManager,
-	cache *combatstate.CombatQueryCache,
 	baseThreatMgr *FactionThreatLevelManager,
 ) *CompositeThreatEvaluator {
 	// Create unified combat threat layer (provides both melee and ranged)
-	combatLayer := NewCombatThreatLayer(factionID, manager, cache, baseThreatMgr)
+	combatLayer := NewCombatThreatLayer(factionID, manager, baseThreatMgr)
 
 	return &CompositeThreatEvaluator{
 		manager:        manager,
-		cache:          cache,
 		factionID:      factionID,
 		combatThreat:   combatLayer,
-		supportValue:   NewSupportValueLayer(factionID, manager, cache),
-		positionalRisk: NewPositionalRiskLayer(factionID, manager, cache, baseThreatMgr, combatLayer),
+		supportValue:   NewSupportValueLayer(factionID, manager),
+		positionalRisk: NewPositionalRiskLayer(factionID, manager, baseThreatMgr, combatLayer),
 	}
 }
 

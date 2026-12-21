@@ -2,12 +2,13 @@ package combatinput
 
 import (
 	"game_main/core/coords"
+	"game_main/gui/framework"
 	"game_main/tactical/combat/combatstate"
 )
 
 func (cih *CombatInputHandler) ToggleInspectMode() {
 	cih.actionHandler.ToggleInspectMode()
-	if !cih.deps.BattleState.InInspectMode && cih.inspectPanel != nil {
+	if !cih.deps.BattleState.InInputMode(framework.CombatInputInspect) && cih.inspectPanel != nil {
 		cih.inspectPanel.Hide()
 	}
 }

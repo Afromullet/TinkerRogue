@@ -28,8 +28,8 @@ func NewUnitViewMode(modeManager *framework.UIModeManager) *UnitViewMode {
 	mode := &UnitViewMode{
 		rng: rand.New(rand.NewSource(time.Now().UnixNano())),
 	}
-	mode.SetModeName("unit_view")
-	mode.SetReturnMode("squad_editor")
+	mode.SetModeName(framework.ModeUnitView)
+	mode.SetReturnMode(framework.ModeSquadEditor)
 	mode.ModeManager = modeManager
 	mode.SetSelf(mode)
 	return mode
@@ -42,10 +42,7 @@ func (uvm *UnitViewMode) SetUnitID(unitID ecs.EntityID) {
 
 // Initialize builds the mode UI using ModeBuilder and panel registry.
 func (uvm *UnitViewMode) Initialize(ctx *framework.UIContext) error {
-	err := framework.NewModeBuilder(&uvm.BaseMode, framework.ModeConfig{
-		ModeName:   "unit_view",
-		ReturnMode: "squad_editor",
-	}).Build(ctx)
+	err := framework.NewModeBuilder(&uvm.BaseMode, framework.ModeConfig{}).Build(ctx)
 	if err != nil {
 		return err
 	}

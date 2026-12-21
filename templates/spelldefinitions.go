@@ -97,20 +97,21 @@ type spellDataFile struct {
 var spellDataLoader = Loader[spellDataFile]{
 	Name:     "spells",
 	Path:     SpellDataPath,
-	Optional: true,
+	Validate: validateSpells,
 }
 
-// LoadSpellDefinitions reads spell definitions from JSON and populates SpellRegistry.
-// Missing or unparseable spell data is non-fatal — the registry stays empty.
+// LoadSpellDefinitions reads spell definitions from JSON and replaces SpellRegistry.
 func LoadSpellDefinitions() error {
 	spellFile, err := spellDataLoader.Load()
 	if err != nil {
 		return err
 	}
+	registry := make(map[SpellID]*SpellDefinition, len(spellFile.Spells))
 	for i := range spellFile.Spells {
 		spell := &spellFile.Spells[i]
-		SpellRegistry[spell.ID] = spell
+		registry[spell.ID] = spell
 	}
+	SpellRegistry = registry
 	log.Printf("[templates] spells loaded: %d definitions", len(spellFile.Spells))
 	return nil
 }

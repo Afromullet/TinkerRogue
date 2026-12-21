@@ -3,8 +3,6 @@ package templates
 import (
 	"fmt"
 	"log"
-
-	"game_main/world/garrisongen/roomtypes"
 )
 
 // validation.go holds all per-subsystem validator functions. Each validator
@@ -225,13 +223,20 @@ func validateAIConfig(config *JSONAIConfig) error {
 	if prw.Flanking < 0 || prw.Isolation < 0 || prw.EngagementPressure < 0 || prw.Retreat < 0 {
 		return fmt.Errorf("positionalRiskWeights must not be negative")
 	}
+	if prw.Flanking+prw.Isolation+prw.EngagementPressure+prw.Retreat <= 0 {
+		return fmt.Errorf("positionalRiskWeights needs at least one positive weight")
+	}
+
+	if config.SharedRangedWeight <= 0 || config.SharedPositionalWeight <= 0 {
+		return fmt.Errorf("sharedRangedWeight and sharedPositionalWeight must be positive")
+	}
 	return nil
 }
 
 // --- Power validator ---
 
 func validatePowerConfig(config *JSONPowerConfig) error {
-	requiredProfiles := map[string]bool{"Balanced": false}
+	requiredProfiles := map[string]bool{DefaultPowerProfile: false}
 	for _, profile := range config.Profiles {
 		markFound(requiredProfiles, profile.Name)
 
@@ -303,99 +308,6 @@ func validateInfluenceConfig(config *JSONInfluenceConfig) error {
 	return nil
 }
 
-// --- MapGen validators ---
-
-func validateMapGenConfig(config *JSONMapGenConfig) error {
-	g := config.Generators
-
-	if err := validateRoomsCorridorsConfig(g.RoomsCorridors); err != nil {
-		return err
-	}
-	if err := validateCavernConfig(g.Cavern); err != nil {
-		return err
-	}
-	if err := validateOverworldGenConfig(g.Overworld); err != nil {
-		return err
-	}
-	if err := validateGarrisonRaidConfig(g.GarrisonRaid); err != nil {
-		return err
-	}
-	return nil
-}
-
-func validateRoomsCorridorsConfig(rc *JSONRoomsCorridorsConfig) error {
-	if rc == nil {
-		return nil
-	}
-	if rc.MinRoomSize <= 0 || rc.MaxRoomSize <= 0 || rc.MaxRooms <= 0 {
-		return fmt.Errorf("rooms_corridors values must be positive")
-	}
-	if rc.MinRoomSize > rc.MaxRoomSize {
-		return fmt.Errorf("rooms_corridors minRoomSize must be <= maxRoomSize")
-	}
-	return nil
-}
-
-func validateCavernConfig(c *JSONCavernConfig) error {
-	if c == nil {
-		return nil
-	}
-	if c.MinChamberRadius <= 0 || c.MaxChamberRadius <= 0 {
-		return fmt.Errorf("cavern chamber radius must be positive")
-	}
-	if c.MinChamberRadius > c.MaxChamberRadius {
-		return fmt.Errorf("cavern minChamberRadius must be <= maxChamberRadius")
-	}
-	if c.TargetWalkableMin > c.TargetWalkableMax {
-		return fmt.Errorf("cavern targetWalkableMin must be <= targetWalkableMax")
-	}
-	if c.BorderThickness < 0 {
-		return fmt.Errorf("cavern borderThickness must be non-negative")
-	}
-	return nil
-}
-
-func validateOverworldGenConfig(ow *JSONOverworldGenConfig) error {
-	if ow == nil {
-		return nil
-	}
-	if ow.ElevationOctaves <= 0 || ow.MoistureOctaves <= 0 {
-		return fmt.Errorf("overworld octaves must be positive")
-	}
-	if ow.WaterThresh >= ow.MountainThresh {
-		return fmt.Errorf("overworld waterThresh must be < mountainThresh")
-	}
-	if ow.FactionCount < 0 {
-		return fmt.Errorf("overworld factionCount must be non-negative")
-	}
-	return nil
-}
-
-func validateGarrisonRaidConfig(gr *JSONGarrisonRaidConfig) error {
-	if gr == nil {
-		return nil
-	}
-
-	for _, fs := range gr.FloorScaling {
-		if fs.Floor <= 0 {
-			return fmt.Errorf("garrison_raid floorScaling floor must be positive")
-		}
-		if fs.MinCritPath > fs.MaxCritPath {
-			return fmt.Errorf("garrison_raid floorScaling minCritPath must be <= maxCritPath")
-		}
-		if fs.MinTotal > fs.MaxTotal {
-			return fmt.Errorf("garrison_raid floorScaling minTotal must be <= maxTotal")
-		}
-		for _, t := range fs.AllowedTypes {
-			if !roomtypes.Valid[t] {
-				return fmt.Errorf("garrison_raid floorScaling invalid room type: %q", t)
-			}
-		}
-	}
-
-	return nil
-}
-
 // --- Overworld validator ---
 
 func validateOverworldConfig(config *JSONOverworldConfig) error {
@@ -407,7 +319,7 @@ func validateOverworldConfig(config *JSONOverworldConfig) error {
 
 	fa := config.FactionAI
 	if fa.DefaultIntentTickDuration <= 0 ||
-		fa.MaxTerritorySize <= 0 {
+		fa.MaxTerritorySize <= 0 || fa.FortificationStrengthGain <= 0 {
 		return fmt.Errorf("all factionAI parameters must be positive")
 	}
 

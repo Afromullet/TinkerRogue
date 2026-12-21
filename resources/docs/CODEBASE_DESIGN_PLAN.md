@@ -6,7 +6,7 @@ This document is the plan and its evidence in one file. Sections 1 to 7 are the 
 
 It replaces two earlier documents, both deleted on 2026-11-28: the full design review (4,368 lines; its synthesis sections 1 to 9 are superseded by Sections 1 to 7 here, and its evidence sections 10 to 20 are Appendix C unchanged), and an action plan (2026-11-08) that transcribed the review into about 170 equal-weight checkboxes with the instruction "work top to bottom"; its items are all here, re-ordered into tiers.
 
-**State of the tree (rechecked 2026-12-13).** Tier 1 items 1, 2 and 4 to 8 are committed (`b35957e`, `47e2b88`); item 9 is finished and uncommitted (see Section 0). On that tree `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass, `staticcheck ./...` reports nothing, `gofmt -l` prints nothing, and `deadcode -test ./...` reports only `campaign/overworld/victory` and `threat.CountHighIntensityThreats` (kept for Tier 1 item 14). Gone since the review: `SquadDeploymentMode`, `HandleFlee` and the flee path, `CommandHistory`, the GUI render caches and `SquadInfoCache`, `WorldTags`, the garrison tile generator, the fog-of-war and stairs leftovers. Still true, so the findings behind Tier 1 items 3 to 17 still describe the code: `campaign/overworld/victory` is imported by nothing; `Queries.ECSManager` reach-throughs remain in `gui/`; `CombatQueryCache` is still threaded through combat; six gamedata files are still loaded by hand outside `templates`. Appendix C was written against `d99ffdd`: its line numbers, line counts and dead-code lists predate the item 2 deletions.
+**State of the tree (rechecked 2026-12-21).** Tier 1 items 1, 2 and 4 to 9 are committed (latest `cba7dda`); items 10 to 15 are finished and uncommitted (see Section 0): 220 tracked files changed against `cba7dda` (+4,175 / −4,599 lines, 9 files deleted) plus 22 new files and the new package `setup/gamedata`. On that tree `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass, `staticcheck ./...` reports nothing, `gofmt -l` prints nothing, and `deadcode -test ./...` reports nothing. Gone since the review: the hand-written gamedata loaders, the map-generation copy step, `SquadDeploymentMode`, `HandleFlee` and the flee path, `CommandHistory`, the GUI render caches and `SquadInfoCache`, `WorldTags`, the garrison tile generator, the fog-of-war and stairs leftovers. Still true, so the findings behind Tier 1 items 3, 16 and 17 still describe the code: `Queries.ECSManager` reach-throughs remain in `gui/`; the overworld has no save chunk. Appendix C was written against `d99ffdd`: its line numbers, line counts and dead-code lists predate the item 2 deletions.
 
 ---
 
@@ -26,14 +26,22 @@ All five questions from session 1 were answered in the interview of 2026-11-28 (
 4. **Commits:** one commit for everything. The repo-wide gofmt pass has therefore been run in the same working tree; `CLAUDE.md` no longer carries the warning.
 5. **Deprecations:** stay Tier 2; `staticcheck.conf` keeps the SA1019 exclusion.
 
-No questions are open.
+Open as of 2026-12-13 (session 3):
+
+- **D7** (already applied at its default in item 7; confirm or reverse): healing never saves a unit that took lethal damage in the same exchange.
+- **D15** (applied at its default in item 12; confirm or reverse): an artifact on a destroyed squad returns to the inventory, and each copy of an artifact has its own charge. Two side effects are listed in item 12: Saboteur's Hourglass marks the enemy squads alive when it is used, and two copies used on one squad stack.
+- **Item 15 needs a play check** (it is input handling, and none of it has been run in the game): typing a squad name with the letters p, n, u, r in it; clicking buttons and lists in combat, spell targeting and the overworld without the map reacting; entering one combat input mode from another; leaving and returning to the overworld around a battle.
+- **Item 14's rule choices** (confirm or reverse): the overworld can now end (defeat thresholds from `overworldconfig.json`, victory by eliminating every threat), which the todo note said was switched off for testing; the survive-N-ticks and defeat-a-faction victory conditions were deleted because nothing could reach them; a threat's intensity is capped at the maximum after a player defeat; an NPC garrison is used up by one fight; easy and hard difficulty now change faction fortification gain.
+- **Item 13's data fixes** (look and adjust): the `shield_wall` and `orc_vanguard` layouts in `raidarchetypes.json` had overlapping units and were rearranged; `initialsetup.json` fallback position 4 moved from x=120 to x=85. Also from item 13: six kinds of data problem that used to warn now stop the game at boot (listed in the item).
+- **Item 7's perk rule changes** (confirm or reverse): Counterpunch and Deadshot's Patience do not apply to counterattacks; Reckless Assault's vulnerability lasts until the owner's next turn; factions that do not act first have their perks prepared at combat start.
 
 Defaults acted on without asking, because the review and the plan agreed: D5 (deployment mode deleted), D6 (attack mode removed), D10 (squad `Formation`/`Morale`/`SquadLevel`/`TurnCount`/`MaxUnits`, leader `Leadership`/`Experience`, `FormationType` and the formation parameter deleted; old saves still load because the extra JSON keys are ignored), D13 (fog-of-war and stairs leftovers deleted). Revert with `git checkout` if any of those was wrong.
 
 ### Session log
 
 - **2026-11-28, session 1.** Tier 1 item 1 done except the gofmt pass (question 4). Tier 1 item 2 done except the three decision-gated deletions (questions 1 to 3). Net change in the working tree: 251 files, +1,184 / −5,723 lines, 14 files deleted, 2 added (`staticcheck.conf`, `setup/gamesetup/debug_artifacts.go`). Verification on the final tree: `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass; `staticcheck ./...` reports zero findings; `deadcode -test ./...` reports only `campaign/overworld/victory` (D1, rewired in item 14) and `world/garrisongen.NewGarrisonRaidGenerator` (D2). Documentation updated: `CLAUDE.md`, `.claude/agents/gui-architect.md`, `DOCUMENTATION.md`, `PROJECT_LAYOUT.md`, `PACKAGE_DEPENDENCIES.md`, stale-section banners on `GUI_DOCUMENTATION.md` and `CACHING_OVERVIEW.md`, `COMBAT_PIPELINES.md`. Save compatibility: every removed persistent field is simply an ignored JSON key on load; `RaidStatus` numbering and `savedLeader` were kept so old saves still load. Note for test runs on this Mac: `go test ./...` without `-p 1` intermittently crashes in Ebitengine's GLFW init when several test binaries start at once; serial runs are clean. Next: answer questions 1 to 5, commit, run the gofmt pass, then Tier 1 item 3 (confirm the traced bugs in a running game) and item 4.
-- **2026-12-13, session 3.** Tier 1 item 4 done (C4 removed; see the item). Item 5 done, all three changes (L4, L5, C25; see the item): explicit combat exit, the headless turn driver `CombatService.EndTurn`, and the combat simulator running on the real AI and the driver. Item 6 done (L1, L2, L3, G11; see the item): raid progression is owned by `RaidRunner`. Item 7 done (C1, C2, C3, C9, C10, C11, C20, C23; see the item), with D7 applied at its default and three small perk rule changes listed there. Item 8 done (R1, R3, S1, S5; see the item): the roster stores only ownership. Item 9 done (C12, C13, C14; see the item): one unit builder, one squad builder, `templates` no longer creates entities. `PACKAGE_DEPENDENCIES.md` was regenerated from the imports. Item 3 was skipped because it needs a person playing the game; it is still open and nothing after it depends on it. Rechecked the "State of the tree" paragraph at the top. `go build`, `go vet`, `go test -p 1 ./...`, `staticcheck`, `gofmt -l` clean; `deadcode -test` unchanged. Stale but untouched: `ECS_BEST_PRACTICES.md` still uses `AttackRangeComponent` in three illustrative snippets. Items 1 and 2 were committed as `b35957e` and items 4 to 8 as `47e2b88` during this session; item 9 is uncommitted. Next: item 3 (yours, now also covering L4/L5 and the speed effects), then item 10 (action state lives on the squad entity).
+- **2026-12-13, session 3.** Tier 1 item 4 done (C4 removed; see the item). Item 5 done, all three changes (L4, L5, C25; see the item): explicit combat exit, the headless turn driver `CombatService.EndTurn`, and the combat simulator running on the real AI and the driver. Item 6 done (L1, L2, L3, G11; see the item): raid progression is owned by `RaidRunner`. Item 7 done (C1, C2, C3, C9, C10, C11, C20, C23; see the item), with D7 applied at its default and three small perk rule changes listed there. Item 8 done (R1, R3, S1, S5; see the item): the roster stores only ownership. Item 9 done (C12, C13, C14; see the item): one unit builder, one squad builder, `templates` no longer creates entities. `PACKAGE_DEPENDENCIES.md` was regenerated from the imports. Item 10 done (C22; see the item): action state is a component on the squad, `CombatQueryCache` and `CombatFactionManager` are gone. Item 11 done (C5, C6, C7, C17, C24; see the item), with D9 and D12 answered in the session: spell casting, AoE geometry, artifact activation, perk equipping, zone of control and node placement enforce their rules at the entry point. Item 3 was skipped because it needs a person playing the game; it is still open and nothing after it depends on it. Rechecked the "State of the tree" paragraph at the top. `go build`, `go vet`, `go test -p 1 ./...`, `staticcheck`, `gofmt -l` clean; `deadcode -test` unchanged. Stale but untouched: `ECS_BEST_PRACTICES.md` still uses `AttackRangeComponent` in three illustrative snippets. Items 1 and 2 were committed as `b35957e` items 4 to 8 as `47e2b88` and item 9 as `cba7dda` during this session; items 10, 11 and 12 are uncommitted. Item 12 done (C15, C18, C19; see the item), with D15 applied at its default: the spell list is a query, artifact equip state lives only on the squad, artifact charges and pending effects are components on squads, and effects reverse exactly what they applied. After item 12: build, vet, `staticcheck`, `gofmt -l` and `go test -p 1 ./...` clean, `deadcode -test` unchanged, simulator 495/495 (seed 1: 241 / 199 / 55 undecided). Item 13 done (C21, W4, W9; see the item): one `setup/gamedata.LoadGameData`, every file through `Loader[T]`, validators and cross-file checks, no code defaults behind loaded values, `mapgenconfig.json` as the single source, `core/config` sections assigned whole. Two data files were corrected because the new checks rejected them (`raidarchetypes.json`, `initialsetup.json`). After item 13: build, vet, `staticcheck`, `gofmt -l` and `go test -p 1 ./...` clean, `deadcode -test` unchanged, simulator 495/495. Nothing since item 2 has been run in the real game. Next: item 3 (yours, now also covering L4/L5, the speed effects, spell aiming, the artifact screens, and a boot plus one raid floor after item 13), then item 14. Item 14 done (L7, L8, L9 in part, L13, L14, W5, W6; see the item): overworld victories weaken or destroy threats, garrison membership lives only on the squad, intensity and radius change together, and the overworld can be won and lost. After item 14: build, vet, `staticcheck`, `gofmt -l` and `go test -p 1 ./...` clean, `deadcode -test` reports nothing, simulator 495/495. Next: item 3 (yours; add an overworld fight, a garrisoned node fought twice and a game that reaches victory or defeat), then item 15. Item 15 done (G2, G3; see the item): input is gated once in `ActionMap.ResolveInto`, mode names are typed constants with one named-transition helper, context switches call `Exit`, and the combat input flags are one `CombatInputMode`. Checks on that tree: build, vet, staticcheck, gofmt, `deadcode -test` clean; `go test -p 1 ./...` passes; nothing in item 15 has been tried in the running game.
+- **2026-12-21, session 4 (audit, no code changed).** Compared the uncommitted working tree with this document. The tree is items 10 to 15 and nothing else: every changed file dates from 2026-12-13 or the documentation pass of 2026-12-14, and each maps to one of those six items. Sections 0 and 3 and Appendix A already described them; this session filled what was missing. Decision table: D1 and D15 now say they were applied. Sections 4 and 5: marked the Tier 2 and Tier 3 entries those items closed or partly closed (display config, W4, W9, casting on the enemy turn, the squad-owner lookup, `visual/graphics` now ready to dissolve, the `squadcommands` move still open). Item 14: End Turn is the only overworld action refused after game over; item 15 did not add the rest. Appendix C: pruned the evidence items 10, 11 and 12 had closed and that was still listed as open (§12 move undo, §13 `combatstate` and `combatcore`, §14 perks, artifacts, effects and spells, §15 `mind/ai` and `mind/behavior`, §18 `guiartifacts` and `guispells`, §19 node placement, §20 `visual/graphics`), each replaced by a one-line note in the style used for items 13 to 15; dead-code entries that no longer exist were dropped. Not pruned: Appendix C evidence for the committed items 4 to 9, which still lists several findings those items fixed. Checks on this tree: `go build ./...`, `go vet ./...` and `go test -p 1 ./...` pass; `staticcheck ./...` and `deadcode -test ./...` report nothing; `gofmt -l` prints nothing. Next is unchanged: commit items 10 to 15, play through item 3, then item 16.
 - **2026-11-28, session 2 (interview).** Decisions D2, D3, D4 answered and executed; commit policy and deprecation timing settled. Tier 1 items 1 and 2 are now complete. Final tree: 300 files changed against `8ab5495`, +1,360 / −7,355 lines, 17 files deleted. `go build ./...`, `go vet ./...`, `go test -p 1 ./...` pass; `staticcheck ./...` zero findings; `deadcode -test ./...` reports only `campaign/overworld/victory` and `threat.CountHighIntensityThreats` (both D1, rewired in Tier 1 item 14); `gofmt -l` prints nothing. Next: Tier 1 item 3 (confirm the traced bugs in a running game), then item 4.
 
 ---
@@ -66,7 +74,7 @@ Product decisions that determine whether code is deleted or finished. Defaults a
 
 | # | Question | Default used by this plan | Status |
 |---:|---|---|---|
-| D1 | Can the overworld be won or lost? | **Yes.** `resources/docs/notes/todo.md` says "Re-enable victory conditions in tickmanager.go. They are disabled for testing." The package is finished code that was switched off, not an abandoned feature. Wire it back in and fix its four latent bugs (§16). | Settled by evidence; confirm |
+| D1 | Can the overworld be won or lost? | **Yes.** `resources/docs/notes/todo.md` says "Re-enable victory conditions in tickmanager.go. They are disabled for testing." The package is finished code that was switched off, not an abandoned feature. Wire it back in and fix its four latent bugs (§16). | **Applied 2026-12-13** (Tier 1 item 14): two defeat thresholds and one victory condition are live; the two unreachable conditions were deleted. Still yours to confirm or reverse |
 | D2 | Are raids fought on generated floor maps? | **No.** Nothing in the notes or todo plans it; the raid design centers on room archetypes. Delete the tile generator, `terrain.go` and room-size data (about 985 lines). | **Decided: delete (2026-11-28).** Done. |
 | D3 | Is fleeing a feature? | **No.** Combat ends only in victory or defeat. (Leaving a raid from the floor map, `RaidRunner.Retreat`, is a different feature and stays.) | **Decided: delete (2026-11-28).** Done. |
 | D4 | Should the squad editor have undo? | **No.** Editor and unit-purchase undo deleted with `CommandHistory` and the Ctrl+Z text; this also removes bug R2. Combat move undo (`ActionUndoMove`, `MoveSquadCommand.Undo`) is a reachable, bound feature outside this question and stays; `SquadCommand` lost `Undo`, and the one undoable command implements `UndoableCommand`. | **Decided: delete (2026-11-28).** Done. |
@@ -74,13 +82,13 @@ Product decisions that determine whether code is deleted or finished. Defaults a
 | D6 | Is "attack mode" a real combat state? | **Remove** the flag, button and 1/2/3 target hotkeys. | Default (review agrees) |
 | D7 | Can healing save a unit that took lethal damage in the same exchange? | **No.** Resolve all damage of an attack, determine deaths once, then heal survivors only. One rule, easiest to explain in the UI, and it makes "did this unit die" a single computed fact (Tier 1 item 7). Today the code does both. | **Default applied 2026-12-13** (Tier 1 item 7); still yours to confirm or reverse |
 | D8 | What happens when a squad leader dies? | **Promote the surviving unit with the highest Leadership**, inside `SetSquadLeader`, and nowhere else. | Default; confirm |
-| D9 | Do perk role restrictions restrict equipping? | Your call. If yes, enforce in `EquipPerk`; if no, delete the field from data and UI. | Open |
+| D9 | Do perk role restrictions restrict equipping? | Your call. If yes, enforce in `EquipPerk`; if no, delete the field from data and UI. | **Decided: remove roles (2026-12-13).** Done. |
 | D10 | Are `Formation`, `Morale`, `SquadLevel`, `TurnCount` planned mechanics? | **Delete** the fields, the formation parameter at nine call sites, and the save fields; re-add with the feature. | Default (review agrees) |
 | D11 | Are faction resources, containment and faction weakening meant to work? | Decide per mechanic when the overworld is next worked on (Tier 2). If yes, feed them (income, costs, strength loss); if no, delete the inert halves. | Open |
-| D12 | Should Cone spells differ from Line spells? | Either: implement a widening cone, or remove the type from code and data. Decide when the AoE geometry moves (Tier 1 item 11). | Open |
+| D12 | Should Cone spells differ from Line spells? | Either: implement a widening cone, or remove the type from code and data. Decide when the AoE geometry moves (Tier 1 item 11). | **Decided: widening cone (2026-12-13).** Done. |
 | D13 | Keep fog-of-war and stairs leftovers? | **Delete** `IsRevealed`, `revealAll`, `STAIRS_DOWN`, `PlaceStairs`. | Default (review agrees) |
 | D14 | Reproducible runs from a seed? | **Yes.** Seed at boot, log it, store it in the save; no wall-clock seeds; sorted registries. It costs little and it makes simulator runs and bug reports reproducible, which Tier 1 item 5 depends on. | Default; confirm |
-| D15 | Artifact on a destroyed squad: returned or lost? Charges per behavior or per copy? | **Returned to the inventory; charges per copy.** Returned is the forgiving default for a roguelike with a persistent roster; per copy is what the ECS model gives you for free once charges live on the artifact entity. | Default; confirm |
+| D15 | Artifact on a destroyed squad: returned or lost? Charges per behavior or per copy? | **Returned to the inventory; charges per copy.** Returned is the forgiving default for a roguelike with a persistent roster; per copy is what the ECS model gives you for free once charges live on the artifact entity. | **Default applied 2026-12-13** (Tier 1 item 12; charges are per carrying squad, there is no artifact entity); still yours to confirm or reverse |
 | D16 | Is manual raid deployment planned? | Decide when `gui/guiraid` is next touched. If no, collapse the deploy panel to a confirm step. | Open |
 | D17 | Should the AI's positional and support layers affect decisions? | Decide when AI tuning is next done. If yes, normalize all layers to one range before weighting; if no, keep them for the debug overlay only. Today they contribute under one point. | Open |
 | D18 | Who are overworld events for? | Decide when the overworld GUI is next touched. Player: the GUI panel reads `EventLog`. Debug only: delete `EventLog`, keep the recorder. | Open |
@@ -91,6 +99,8 @@ Product decisions that determine whether code is deleted or finished. Defaults a
 - D3 — delete the flee path — 2026-11-28
 - D4 — delete editor and purchase undo; keep combat move undo — 2026-11-28
 - Process — one commit for everything this session; deprecated Ebitengine APIs stay Tier 2 — 2026-11-28
+- D9 — remove perk roles — 2026-12-13
+- D12 — cones widen (quarter-circle wedge) — 2026-12-13
 
 ---
 
@@ -201,7 +211,7 @@ Resume, start, room selection, floor advance, defeat and the final floor's stair
 
 ### 10. Action state lives on the squad entity (M)
 
-- [ ] Done.
+- [x] Done. *Done 2026-12-13: `ActionStateData` is a component on the squad entity, added by `combatstate.AddSquadToFaction` and removed by `RemoveCombatMembership`, so a squad has exactly one (C22) and lookup is a component read. `CombatQueryCache` and `CombatFactionManager` are deleted, with the cache parameter on every constructor and function that carried it (combat systems, turn manager, exit controller, AI, threat layers, artifacts, `PowerContext`, `MoveSquadCommand`, `GUIQueries`); no ECS view is created per combat any more. Movement is one fact, `MovementAllowance` and `MovementSpent`; `MovementRemaining(state)` and `HasMoved(state)` are computed. All writes go through the functions in `combatstate/actionstate.go`; artifacts, the AI, undo and the GUI no longer write the fields. Move undo refunds what the move cost. The AI's evaluator cache split (C25) was fixed with item 5. Tests: `combatstate/actionstate_test.go`; the existing combat, artifact, AI-layer and turn-sequence tests were converted and pass. Not done: the optional package move (`MoveSquadCommand` to combat, `squadservices` into `roster`); `tactical/squads/squadcommands` still imports `tactical/combat`.*
 
 Action state becomes a component on the squad entity instead of a separate entity reached through a threaded cache. Delete `CombatQueryCache` (56 references, one leaked ECS view per combat), `CombatFactionManager`, and the AI's split evaluator cache (`AIController.Reset` uses `clear` instead of replacing the map the factory closure holds; that part was done with item 5). "Has moved" and "movement remaining" become one fact. Add mutators for `ActionStateData` so artifacts, AI, undo and the GUI stop writing its fields directly. Removes C22 (C25 was fixed with item 5). (§13, §15)
 
@@ -209,46 +219,46 @@ If `squadcommands` is opened here, move `MoveSquadCommand` to combat and dissolv
 
 ### 11. Rules move into the system entry points (M)
 
-- [ ] `ExecuteSpellCast` validates the acted state, the target side and the action cost, and marks the action; the GUI's checks become feedback only (§18). Buff spells (War Cry, Arcane Shield) can target friendly squads (C5).
-- [ ] AoE geometry leaves `visual/graphics` for the spells package (§20): shapes are clipped to the map so they cannot wrap across edges, and the negative-index panic path in `ApplyColorMatrix` goes (C6); rectangle sizes match the data and Cone follows D12 (C7); rotation applies to the tiles the effect plays on, and rotation has a key (C24).
-- [ ] `ActivateArtifact` has one validated entry point that builds its own context, logger, target and charge checks (§14).
-- [ ] `EquipPerk` checks unlock, and role per D9 (§14).
-- [ ] `MoveSquad` enforces zone of control, not only `GetValidMovementTiles` (C17, §13).
-- [ ] `CreatePlayerNode` validates placement (§19).
+- [x] *Done 2026-12-13: `ExecuteSpellCast(caster, spell, SpellTarget, manager)` checks turn, acted state, mana, spellbook and target side, resolves area targets itself, and uses the caster's action. Buffs affect friendly squads (C5). A cast with no valid target fails and costs nothing. The spell handler in the GUI only aims and shows the result. This also closes the `todo.md` note about casting on the enemy turn. Tests: `spells/spells_test.go`.* `ExecuteSpellCast` validates the acted state, the target side and the action cost, and marks the action; the GUI's checks become feedback only (§18). Buff spells (War Cry, Arcane Shield) can target friendly squads (C5).
+- [x] *Done 2026-12-13: `spells.AreaTiles` is the one geometry, in logical tiles, clipped to the map (C6); Square and Rectangle sizes are exactly the data's (C7, sizes half); the visual effect plays on the tiles the cast returned, and rotation is bound to Q/E (C24). `visual/graphics/drawableshapes.go` is deleted; `visual/graphics` is now only `colormatrix.go`. Per D12 a Cone is a widening wedge (`addCone`): length × length tiles, 1 then 3 then 5 wide facing an axis, the matching block facing a diagonal. The negative-index path in `ApplyColorMatrix` itself was not touched; nothing passes it off-map indices any more. Note: three AoE spells get smaller (Square 2 is 2×2 not 3×3; Rectangle 5×2 and 3×4 were 5×3 and 3×5).* AoE geometry leaves `visual/graphics` for the spells package (§20): shapes are clipped to the map so they cannot wrap across edges, and the negative-index panic path in `ApplyColorMatrix` goes (C6); rectangle sizes match the data and Cone follows D12 (C7); rotation applies to the tiles the effect plays on, and rotation has a key (C24).
+- [x] *Done 2026-12-13: `CombatService.ActivateArtifact(factionID, behaviorKey, target)` → `ArtifactDispatcher.Activate`, which checks turn, that a living squad of the faction has the artifact, charge and target side, and builds the context with the combat logger and current round (the GUI used to build one with a nil logger). Tests: `TestDispatcherActivate_EnforcesTheRules`.* `ActivateArtifact` has one validated entry point that builds its own context, logger, target and charge checks (§14).
+- [x] *Done 2026-12-13: `progression.EquipPerk` checks the squad owner's unlocks and then the slot rules; `perks.EquipPerk` lost its `maxSlots` parameter; `roster.FindSquadOwner` is the one owner lookup (`FindCommanderForSquad` uses it). Per D9 roles are removed: the field is gone from `perkdata.json`, `PerkDefinition`, its load validation and the perk description text. Test: `TestEquipPerk_RequiresTheOwnerToHaveUnlockedIt`.* `EquipPerk` checks unlock, and role per D9 (§14).
+- [x] *Done 2026-12-13. Test: `TestMoveSquad_EnforcesZoneOfControl`.* `MoveSquad` enforces zone of control, not only `GetValidMovementTiles` (C17, §13).
+- [x] *Done 2026-12-13: it runs `ValidatePlayerPlacementWithCost` itself and takes the commander position; the placement screen's check is feedback only. No test (the node package has none and needs a walkable grid).* `CreatePlayerNode` validates placement (§19).
 
 **What it unblocks:** AI casting and artifact use call the same functions and cannot cheat; `visual/graphics` can then be dissolved (Tier 2).
 
 ### 12. Powers state is derived, not stored (M)
 
-- [ ] The squad spellbook is a query (leader type intersected with commander unlocks), so newly unlocked spells reach existing squads and squads created later get spells (C18, §14).
-- [ ] Artifact equip state has one owner; charges and deferred effects are ECS components on the artifact entity, keyed per copy per D15, so artifacts on a destroyed squad are not stuck (C19, §14).
-- [ ] Effects store the applied delta and reverse it exactly instead of inverse arithmetic with clamping; cleanup runs on every combat exit, which item 5 made explicit, not only on faction membership (C15, §14).
+- [x] The squad spellbook is a query (leader type intersected with commander unlocks), so newly unlocked spells reach existing squads and squads created later get spells (C18, §14). *Done 2026-12-13: `spells.GetSquadSpellIDs` computes the list from the squad's leader and the owning commander's unlocks every time it is asked; `SpellBookData`, its component and its writers are deleted. Mana is given where squads enter play (`EnsureSquadMana` in the starting-squad setup and in combat enrollment). The squad save chunk no longer writes a spellbook; an old save's `spellBook` key is ignored. Test: `TestSquadSpells_FollowLeaderAndUnlocks`.*
+- [x] Artifact equip state has one owner; charges and deferred effects are ECS components on the artifact entity, keyed per copy per D15, so artifacts on a destroyed squad are not stuck (C19, §14). *Done 2026-12-13, with one deviation: there is no artifact entity. The squad's `EquipmentData.EquippedArtifacts` is the one record of who carries what; the inventory is owned counts per artifact ID (`ArtifactInventoryData.Owned`), and "available" is owned minus the squads carrying a copy (`SquadsCarrying`, `IsArtifactAvailable`). `ArtifactInstance`, `MarkArtifactEquipped/Available`, the equip/unequip rollback branches and the `EquippedOn` remap in the gear chunk are deleted. A destroyed squad no longer exists, so its artifacts are available again with no extra code (D15 default). A squad holds at most one copy of an artifact, so "per copy" is "per carrying squad": charges are `ArtifactChargeData` on the carrying squad, and a deferred effect is `PendingArtifactEffectsData` on the squad it will hit, consumed by that squad's own turn start (`artifacts/combatstate.go`). `ArtifactChargeTracker`, `PendingEffectQueue` and the broadcast flag are deleted; `ClearCombatState` runs at combat start and at teardown. The gear chunk writes `owned` and still reads the old per-instance list. Behavior changes to confirm in play: two squads with copies of one artifact each have a charge; Saboteur's Hourglass marks the enemy squads alive when it is used (a broadcast used to hit whichever faction reset next); two copies used against one squad stack. Tests: `TestArtifactOnADestroyedSquad_ReturnsToTheInventory`, `TestAvailability_IsCountedFromWhatSquadsCarry`, `TestCharges_ArePerCopyAndPerBattle`, `TestRoundTrip_GearChunk` (current and legacy format).*
+- [x] Effects store the applied delta and reverse it exactly instead of inverse arithmetic with clamping; cleanup runs on every combat exit, which item 5 made explicit, not only on faction membership (C15, §14). *Done 2026-12-13: `ActiveEffect.Applied` records what each modifier actually changed and removal subtracts exactly that. `effects.RemoveAllEffectsInWorld` clears every unit that has effects, whatever faction it is or was in, and `CombatService.cleanupEffects` calls it. Not done: effects still change base attributes in place (effective-stat computation is the L-sized alternative in Appendix C), and HP is not re-clamped when a strength effect ends. Tests: `TestEffects_RemoveUndoesExactlyWhatWasApplied`, `TestRemoveAllEffectsInWorld_RestoresEveryUnit`.*
 
 ### 13. One boot-time data load with one failure policy (M)
 
-- [ ] One ordered `LoadGameData() error`; boot is the one fatal point, which is what `CLAUDE.md` already claims (§3.4).
-- [ ] All 24 gamedata files go through `templates.Loader[T]`; the six hand-loaded files (perk data, perk balance, artifact balance, combat balance, raid config, raid archetypes) move into the loader table, with domain packages keeping their types (§11).
-- [ ] Validators for monsters, spells, artifacts, unit spells, stat names and raid archetypes, plus one cross-file reference check (§11). The reference check catches the raid deployment profile name `"balanced"` vs `"Balanced"` (W9).
-- [ ] Lists kept in sync by comment (squad types, faction types) are defined once (§11).
-- [ ] No code defaults behind validated values in `mind/behavior`, `mind/evaluation`, `mind/spawning`, `campaign/raid`, `world/worldgen`, `world/garrisongen` (§15, §16).
-- [ ] `mapgenconfig.json` becomes the single source of map generation config, removing `setup/gamesetup/mapgenconfig.go` (§11).
-- [ ] The `core/config` mirror of `templates.GameConfig` and its 17-argument setter become one assignment (§10).
-- [ ] `combatbalanceconfig.json` fails loudly, and the combat simulator loads it, so simulated counterattacks stop dealing 1 damage (C21, §13).
+- [x] One ordered `LoadGameData() error`; boot is the one fatal point, which is what `CLAUDE.md` already claims (§3.4). *Done 2026-12-13: `setup/gamedata.LoadGameData` (a new package with no GUI imports, so the simulator uses it too) runs one ordered list of steps and returns the first error. `main` is the only `log.Fatalf` for data; `NewGame`, `SetupSharedSystems`, the mode setup and registration functions, `CreatePlayer`, `InitializeGameplay` and `InitializePlayerData` return errors. The lazy unit-template loads are gone. **Behavior change:** a broken or missing combat balance file, raid config, raid archetype file or map-generation file, an uncovered perk or artifact behavior, and a node-registry problem now stop the game at boot; each used to warn and continue. Tests: `TestLoadGameData_ShippedDataIsValid`, `TestLoadGameData_IsRepeatable`.*
+- [x] All 24 gamedata files go through `templates.Loader[T]`; the six hand-loaded files (perk data, perk balance, artifact balance, combat balance, raid config, raid archetypes) move into the loader table, with domain packages keeping their types (§11). *Done 2026-12-13: each of the six builds a `templates.Loader[T]` in its own package (paths in `templates/paths.go`) and is a row in `gamedata.loadSteps`. `mapgenconfig.json`, the last file read by hand, is loaded the same way by `world/worldgen` and `world/garrisongen`.*
+- [x] Validators for monsters, spells, artifacts, unit spells, stat names and raid archetypes, plus one cross-file reference check (§11). The reference check catches the raid deployment profile name `"balanced"` vs `"Balanced"` (W9). *Done 2026-12-13: `templates/validate_content.go` (monsters, spells, both artifact files, unit spells, starting spells, fallback positions on the map); `raid.validateArchetypeFile` and `raid.ValidateRaidReferences` (unit types and footprints, room types, archetype names, floor count); `setup/gamedata/references.go` checks names owned by other packages (stat names, spell shapes, starting perks, squad types, faction types). Growth grades are checked when unit templates are built. W9 is fixed by removing the name: see the power-profile bullet below. **Data fixed, because the new checks rejected it:** `raidarchetypes.json` `shield_wall` and `orc_vanguard` had units overlapping in the grid (units were moved to free cells; please look at both layouts), and `initialsetup.json` fallback position 4 was off the map (W4; x=120 became x=85). Not done: VFX type names are not checked at load, because the load is GUI-free. Tests: `templates/validate_content_test.go`, `campaign/raid/config_test.go`, `TestValidateOwnedNames_RejectsUnknownNames`.*
+- [x] Lists kept in sync by comment (squad types, faction types) are defined once (§11). *Done 2026-12-13: starting squad types are `squadcore.StartingSquadRecipes`; faction names parse through `core.ParseFactionType`; `templates.DefaultPowerProfile` is the one spelling of the profile name. The copies in `templates/initialsetup.go` and `gamesetup` are deleted. Not done: `requiredRoles` and `requiredStrategies` in `templates` still repeat enums owned elsewhere.*
+- [x] No code defaults behind validated values in `mind/behavior`, `mind/evaluation`, `mind/spawning`, `campaign/raid`, `world/worldgen`, `world/garrisongen` (§15, §16). *Done 2026-12-13: the AI threat accessors, role multipliers, composition bonuses, power weights (`evaluation.GetPowerConfig()`, no profile name), the encounter difficulty lookup (`templates.DefaultEncounterLevel`), every raid accessor, the generator configs and the garrison floor table read loaded data only. Validators were tightened to cover what the fallbacks used to hide (shared AI weights, positional risk weights, difficulty level values, cavern and overworld ranges, floor table shape). The inline critical-hit fallback of 1.5 in `combatcalculation.go` is deleted. Tests that relied on a fallback now load the real file in `TestMain` (`mind/evaluation`, `tactical/combat/combatcore`, `tactical/combat/combatservices`, `world/worldgen`, `world/garrisongen`, `campaign/raid`); removing the crit fallback showed that the combat tests had been running with an all-zero balance file.*
+- [x] `mapgenconfig.json` becomes the single source of map generation config, removing `setup/gamesetup/mapgenconfig.go` (§11). *Done 2026-12-13: the file is required. `worldgen.LoadConfig` fills the three generator config structs (they carry the JSON tags) and `garrisongen.LoadConfig` the floor table. Deleted: `setup/gamesetup/mapgenconfig.go`, `templates/schema_mapgen.go`, `templates.ReadMapGenConfig` and its validators, `worldgen.ConfigOverride`, the `Default*Config()` literals, `garrisongen.SetGarrisonFloorScaling` and the hardcoded floor table. `templates` no longer imports `world/garrisongen/roomtypes`. Tests: `world/worldgen/config_test.go`, `world/garrisongen/config_test.go`.*
+- [x] The `core/config` mirror of `templates.GameConfig` and its 17-argument setter become one assignment (§10). *Done 2026-12-13: `core/config` owns the `CombatConfig` and `DisplayConfig` types; `templates.ReadGameConfig` does `config.Combat = cfg.Combat; config.Display = cfg.Display`. Readers use `config.Combat.X` and `config.Display.X` (map size and crit bonus included, which used to be read from `templates`). **Also fixed, found on the way:** the coordinate manager was built at package init from code constants and never rebuilt, so `display.mapWidth`, `mapHeight`, `tilePixels`, `scaleFactor` and `rightPadding` in the JSON did nothing for tile indexing. `coords.ApplyDisplayConfig` now rebuilds it as a load step. The shipped values equal the old constants, so nothing changes today. Kept: the initial values in `config.go`, which package-init code and data-free unit tests still read. Test: `TestApplyDisplayConfig_RebuildsTheCoordinateManager`.*
+- [x] `combatbalanceconfig.json` fails loudly, and the combat simulator loads it, so simulated counterattacks stop dealing 1 damage (C21, §13). *Done 2026-12-13: `combatmath.LoadCombatBalanceConfig() error` through the loader; the simulator's bootstrap calls `gamedata.LoadGameData`. Simulator results moved as expected (seed 1 before: 241 / 199 / 55 undecided; after: about 237 / 205 / 53). The simulator is not repeatable for a fixed seed: three runs of seed 1 gave 235/208/52, 236/207/52 and 237/204/54. That is item 16's subject.*
 
 **What it unblocks:** you are actively adding gamedata (raid archetypes per your todo). After this, a new file is a type, a validator and one table row, and a broken file stops the game at boot rather than at the moment it is used.
 
 ### 14. Overworld combat results reach the overworld (M)
 
-- [ ] Casualties are counted by snapshot-and-diff, as raid already does, so victory weakens or destroys the threat; today `CountDeadUnits` is always 0 because dead units are disposed mid-combat (L7, §15).
-- [ ] Garrison membership has one owner, the squad's component; the node-side `GarrisonData.SquadIDs` list goes (§16). A garrisoned node can be fought more than once (L8); player squads are not stranded as "garrisoned" after their node is captured (L13); auto-deploy does not pull garrisoned squads into a field battle (L14).
-- [ ] Influence radius follows intensity when a threat is weakened; the nil dereference in `finalizeNetModifiers` goes; `GetFortificationStrengthGain` respects difficulty (W5, W6, §16).
-- [ ] Per D1: re-enable `victory` in the tick, fix its four latent bugs, and set `IsGameOver` (L9, §16).
+- [x] Casualties are counted by snapshot-and-diff, as raid already does, so victory weakens or destroys the threat; today `CountDeadUnits` is always 0 because dead units are disposed mid-combat (L7, §15). *Done 2026-12-13: `OverworldCombatResolver.EnemyUnitsAtStart` is filled when combat is prepared; the resolver subtracts the enemy units still alive. `combatlifecycle.CountDeadUnits` is deleted. The rule itself is unchanged (five kills per intensity point), so a win now does what the code always said: destroy the threat if that takes it to zero (full reward), otherwise weaken it (half reward). Not changed: the circularity noted in §15 (on a win every enemy is dead, so the damage is a function of how many were generated). Tests: `TestOverworldVictory_WeakensTheThreatByCasualties`, `TestOverworldVictory_DestroysAThreatReducedToZero`.*
+- [x] Garrison membership has one owner, the squad's component; the node-side `GarrisonData.SquadIDs` list goes (§16). A garrisoned node can be fought more than once (L8); player squads are not stranded as "garrisoned" after their node is captured (L13); auto-deploy does not pull garrisoned squads into a field battle (L14). *Done 2026-12-13: `SquadData.GarrisonedAtNodeID` is the only record, set for NPC garrison squads too. `garrison.SquadsAtNode(manager, nodeID)` is the query everything uses (encounter setup, garrison defense, faction AI, the overworld panel and dialog); `core.GarrisonData`, `GarrisonComponent` and `GetGarrisonAtNode` are deleted. `garrison.ReleaseGarrison` runs when a node changes owner and when a threat node is destroyed: squads in a roster are freed, squads nobody owns are disposed. Auto-deploy skips garrisoned squads. **Behavior to know:** an NPC garrison is used up by one fight whatever the outcome (combat teardown disposes enemy squads, as before); the node then counts as ungarrisoned, later fights use generated enemies, and the faction may garrison it again on a Fortify turn. Tests: `campaign/overworld/garrison/garrison_test.go`, `TestGarrisonedThreat_CanBeFoughtTwice`, `TestAutoDeploy_SkipsGarrisonedSquads`.*
+- [x] Influence radius follows intensity when a threat is weakened; the nil dereference in `finalizeNetModifiers` goes; `GetFortificationStrengthGain` respects difficulty (W5, W6, §16). *Done 2026-12-13: `threat.SetThreatIntensity` is the one writer of a threat's intensity and sets the radius with it. **Rule change:** it clamps to the maximum intensity, so losing to a threat no longer pushes it above the cap. The nil write is gone. Fortification gain is a new base value `factionAI.fortificationStrengthGain` (1) in `overworldconfig.json` times the difficulty scale, with the fractional part as the chance of one extra point; normal difficulty is exactly 1 as before, easy now averages 0.6 and hard 1.4. Test: `TestOverworldDefeat_GrowsTheThreatAndItsRadius`.*
+- [x] Per D1: re-enable `victory` in the tick, fix its four latent bugs, and set `IsGameOver` (L9, §16). *Done 2026-12-13: `tick.AdvanceTick` ends each tick with `victory.CheckVictoryCondition`, and `tick.endGame` sets `IsGameOver`, logs the event and exports the session once. `TickResult` carries the outcome; the overworld screen logs it, shows it in the status line and refuses further End Turn. **The conditions now:** lose when total threat intensity exceeds `maxThreatInfluence` (100) or when `maxHighIntensityThreats` (10) threats are at `highIntensityThreshold` (4) or above; win when every threat has been eliminated after at least one has existed. **Deleted rather than fixed:** the survive-N-ticks and defeat-a-faction conditions. Nothing in the game or its data could turn either on, and no mechanic removes a faction (`AbandonTerritory` stops at one tile), so they could not be made reachable without designing new rules. Adding one back is a field on `VictoryStateData` and a branch in `CheckVictoryCondition`. Not done: other overworld actions (moving, attacking) are not blocked after game over. Item 15 did not add this (rechecked 2026-12-21: only `OverworldActionHandler.EndTurn` tests `IsGameOver`); it is a few lines in the other action-handler methods. Tests: `campaign/overworld/tick/victory_test.go`.*
 
 ### 15. Input gating, mode constants, one combat input mode (S to M)
 
-- [ ] Central gating in `gui/framework`: mode hotkeys do not fire while typing in a modal text dialog (G2); clicks on UI panels do not also reach map handlers (G3).
-- [ ] Mode names become typed constants; the eleven names appear as about 85 string literals across `gui`, `setup`, `campaign` and `mind`, with behavior branching on them (§3.10, §17). One transition helper that logs a missing mode; context switching calls `Exit`.
-- [ ] The five combat input flags become one `CombatInputMode` value (§17).
+- [x] Central gating in `gui/framework`: mode hotkeys do not fire while typing in a modal text dialog (G2); clicks on UI panels do not also reach map handlers (G3). *Done 2026-12-13, not yet tried in the game: `ActionMap.ResolveInto` is the one gate. While a dialog opened with `BaseMode.OpenDialog` is up, no action fires; while a text field has focus, no key action fires; while the pointer is over a UI widget (`input.UIHovered`, which is as of the last drawn frame), mouse bindings made with the new `BindMapMouse` do not fire. Combat, overworld and node placement clicks are map-only; the squad editor grid, the raid floor map and the animation screen keep `BindMouse` because the mode draws what is clicked. The five raw `AddWindow` calls go through `OpenDialog`. **Things to look for when playing:** a panel without a background image does not count as "over the UI", so a click on its empty area still reaches the map; any dialog opened without `OpenDialog` is not gated. Tests: `gui/framework/inputgating_test.go`.*
+- [x] Mode names become typed constants; the eleven names appear as about 85 string literals across `gui`, `setup`, `campaign` and `mind`, with behavior branching on them (§3.10, §17). One transition helper that logs a missing mode; context switching calls `Exit`. *Done 2026-12-13: `framework.ModeName` and eleven constants in `gui/framework/modenames.go`; every registration, lookup, return mode and comparison uses them, and a mode sets its name once, in its constructor (`ModeConfig.ModeName` is gone). `UIModeManager.RequestModeTransition(name, reason)` replaces the look-up-then-request pattern and prints a warning when the mode is not registered. `switchToContext` refuses an unregistered mode before changing anything, and calls `Exit` on the mode being left at the time it is left (it used to run on return). The pending transition is now applied before actions are resolved, so a mode's first frame uses its own bindings. **Side effect:** the overworld exports its session log and clears its selection when a battle starts, not when the player comes back. Not done: `combatlifecycle.PostCombatReturnRaid` is still the string `"raid"` in `mind` (the GUI converts it); the camera still reads the tactical manager's input state. Tests: `gui/framework/modetransition_test.go`.*
+- [x] The five combat input flags become one `CombatInputMode` value (§17). *Done 2026-12-13: `TacticalState.InputMode` with `InInputMode`, `EnterInputMode`, `LeaveInputMode` (which only leaves the mode named, so a late close of one mode cannot cancel another). **Behavior change:** entering move, spell, artifact or inspect mode leaves whichever was active; before, two flags could be set at once. `OverworldState.InMoveMode` is a separate flag and unchanged.*
 
 This is the cheapest infrastructure change that removes a whole bug class.
 
@@ -291,7 +301,7 @@ Each of these is correct and worth doing, but not worth a session of its own. Fo
 
 **Squads (`tactical/squads`)**
 - One way to pick a leader and one rule for a dead leader, per D8, defined in `SetSquadLeader` (§12).
-- If not done in Tier 1 item 10: move `MoveSquadCommand` to combat and dissolve `squadservices` into `roster` (§4).
+- Move `MoveSquadCommand` to combat and dissolve `squadservices` into `roster` (§4). *Not done in Tier 1 item 10; `tactical/squads/squadcommands` still imports `tactical/combat`.*
 
 **Overworld (`campaign/overworld`, `gui/guioverworld`, `mind/encounter`)**
 - Faction identity has one representation (`ids.FactionID`); `FactionType`, `OwnerID` and the lowercase names in `initialsetup.json` go; `ThreatType` goes; "threat" has one definition (§16).
@@ -300,7 +310,7 @@ Each of these is correct and worth doing, but not worth a session of its own. Fo
 - Overworld recording follows the session, not the screen's `Enter`/`Exit` (§13, §19).
 - Rewards go to the squads that fought, per D19 (§15).
 - Inert faction mechanics (resources, containment, strength decline): delete or feed per mechanic, per D11 (§16). D17 and D18 as they come up.
-- Overworld encounter rules (starters, resolvers, triggers, rewards) move from `mind/encounter` to `campaign/overworld/encounter`; combat lifecycle and the session half of `mind/encounter` move to `tactical/combat/combatlifecycle`; `mind/spawning` takes level and squad types as parameters and stops importing `campaign`; `tactical/commander` moves to `campaign/commander` with `FindCommanderForSquad` moving to `roster`. These remove the `mind ↔ campaign` and `tactical → campaign` wrong-way imports, so do them with the first substantive overworld change rather than waiting (§3.12, §4).
+- Overworld encounter rules (starters, resolvers, triggers, rewards) move from `mind/encounter` to `campaign/overworld/encounter`; combat lifecycle and the session half of `mind/encounter` move to `tactical/combat/combatlifecycle`; `mind/spawning` takes level and squad types as parameters and stops importing `campaign`; `tactical/commander` moves to `campaign/commander` with `FindCommanderForSquad` moving to `roster` (*the lookup is already there: `roster.FindSquadOwner`, Tier 1 item 11; `FindCommanderForSquad` is a wrapper around it*). These remove the `mind ↔ campaign` and `tactical → campaign` wrong-way imports, so do them with the first substantive overworld change rather than waiting (§3.12, §4).
 - Merge the ten overworld sub-packages into one `campaign/overworld` (keeping `ids` and `overworldlog`) only if the overworld gets a feature pass large enough to touch most of them. On its own it is pure churn (§4).
 - Fold `gui/guinodeplacement` into `gui/guioverworld` when either is next changed (§4).
 
@@ -314,8 +324,8 @@ Each of these is correct and worth doing, but not worth a session of its own. Fo
 - Tile overlays live in per-owner layers in the renderer, not in the one tint slot on `Tile`; this removes the `world/worldmapcore → visual/graphics` import and fixes the spell preview and threat overlay erasing each other (G13) and stale tints after switching renderers (G14) (§3.9, §19, §20).
 - Map generators emit terrain only; one pass shared with the load path assigns images (§11).
 - Map regeneration is shared between boot and the debug menu instead of living in `exploration_panels_registry.go` (§19).
-- The player never starts on a wall (W2); caverns stay connected after the late terrain passes (W3); `initialsetup.json` fallback positions are inside the map and validated (W4) (§11).
-- Dissolve `visual/graphics` once Tier 1 item 11 has moved the geometry out; merge `maprender` into `rendering` when the cache invalidation is next touched (§4, §20).
+- The player never starts on a wall (W2); caverns stay connected after the late terrain passes (W3); `initialsetup.json` fallback positions are inside the map and validated (W4) (§11). *W4 done 2026-12-13 (Tier 1 item 13); W2 and W3 are open.*
+- Dissolve `visual/graphics` (*ready since 2026-12-13: Tier 1 item 11 moved the geometry out and only `colormatrix.go` is left*); merge `maprender` into `rendering` when the cache invalidation is next touched (§4, §20).
 - One path-keyed image loader for the roughly 20 `NewImageFromFile` sites (§3.9).
 
 **GUI infrastructure and modes (`gui/*`)**
@@ -330,7 +340,7 @@ Each of these is correct and worth doing, but not worth a session of its own. Fo
 - Fold `input` into `guiexploration`; move `DetailPanelComponent` to `guicombat`; pass `hasSave` into the start menu. Optional: combat sub-panels under `guicombat`, `gui/widgets` dissolved (§3.12, §4).
 
 **Config (`core/coords`, `core/config`)**
-- Screen and map dimensions come from one object built after data load; today JSON display values never reach the coordinate system (§10).
+- Screen and map dimensions come from one object built after data load (§10). *Partly done 2026-12-13 (Tier 1 item 13): the JSON display values now reach the coordinate system through `coords.ApplyDisplayConfig`. Still open: `coords.ScreenInfo` and `coords.CoordManager` are two objects that copy the same fields.*
 
 **Vocabulary (§3.11)**
 - When the files are open: `PendingRaid` → node attack; `evaluation`'s "power" → "strength" or "rating"; "per round" state renamed "per turn"; the two `PanelType` types deduplicated.
@@ -351,11 +361,11 @@ Defects with no design consequence. Independent of everything above; fix in any 
 | G12 | Overworld "Age: N ticks" shows the creation tick | §19 |
 | — | The XP button in unit view becomes debug-only; its clock-seeded RNG goes | §18 |
 | C8 | Guardian Protocol | Also listed in Tier 2 combat |
-| W2, W3, W4 | Cavern start position, connectivity, fallback positions | Also listed in Tier 2 world |
+| W2, W3 | Cavern start position, connectivity | Also listed in Tier 2 world. W4 (fallback positions) fixed 2026-12-13 by Tier 1 item 13 |
 | R2, G7 | Purchase undo disposing a placed unit; unreachable editor undo | Closed by D4: the undo paths no longer exist |
 | S2, S3, S4 | Equipped perks, raid garrison data, raid player ID not saved | S each; superseded by Tier 1 item 17 |
-| W9 | `"balanced"` vs `"Balanced"` in `campaign/raid/deployment.go` | One-line fix; superseded by Tier 1 item 13 |
-| From `notes/todo.md` | XP awards divided by 10; spells and artifacts castable on the enemy turn | Not in the review; the second is a symptom Tier 1 item 11 fixes |
+| W9 | ~~`"balanced"` vs `"Balanced"` in `campaign/raid/deployment.go`~~ | Fixed 2026-12-13 by Tier 1 item 13: the name is gone |
+| From `notes/todo.md` | XP awards divided by 10; ~~spells and artifacts castable on the enemy turn~~ | Not in the review. The second was fixed in code 2026-12-13 by Tier 1 item 11 (both entry points check the turn); the first is open |
 
 ---
 
@@ -409,14 +419,14 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 | L4 | ~~A battle that ends during the AI animation chain skips combat exit; the encounter stays active and the next combat fails to start~~ Fixed in code 2026-12-13 (Tier 1 item 5, first change); not yet confirmed in game | High | 19 |
 | L5 | ~~Raid battles lasting past the first End Turn return to exploration, not the raid (`Reset()` clears the return mode)~~ Fixed in code 2026-12-13 (Tier 1 item 5, first change); not yet confirmed in game | High | 19 |
 | L6 | The player cannot flee: ESC is swallowed, no button, `HandleFlee` has no callers | High | 19 |
-| L7 | Winning an overworld fight never weakens the threat: `CountDeadUnits` is always 0 because dead units are disposed mid-combat | High | 15 |
-| L8 | An NPC-garrisoned node becomes unattackable after one fight (stale squad IDs in `GarrisonData`) | High / medium-high | 16, 15 |
-| L9 | The overworld cannot be won or lost, and is not saved | High | 16 |
+| L7 | ~~Winning an overworld fight never weakens the threat: `CountDeadUnits` is always 0 because dead units are disposed mid-combat~~ Fixed in code 2026-12-13 (Tier 1 item 14); not yet confirmed in game | High | 15 |
+| L8 | ~~An NPC-garrisoned node becomes unattackable after one fight (stale squad IDs in `GarrisonData`)~~ Fixed in code 2026-12-13 (Tier 1 item 14); not yet confirmed in game | High / medium-high | 16, 15 |
+| L9 | The overworld is not saved (Tier 1 item 17). ~~It cannot be won or lost~~ Fixed in code 2026-12-13 (Tier 1 item 14); not yet confirmed in game | High | 16 |
 | L10 | A failed combat start leaves factions, action states and enemy squads in the world | Medium | 15 |
 | L11 | One encounter entity is leaked per combat | High | 15 |
 | L12 | A load that fails after `ResetWorld` leaves a half-built world | High logic, low likelihood | 10 |
-| L13 | Player squads can be stranded as "garrisoned" after their node is captured | Medium | 16 |
-| L14 | Auto-deploy can pull garrisoned squads into a field battle | Medium | 15 |
+| L13 | ~~Player squads can be stranded as "garrisoned" after their node is captured~~ Fixed in code 2026-12-13 (Tier 1 item 14); not yet confirmed in game | Medium | 16 |
+| L14 | ~~Auto-deploy can pull garrisoned squads into a field battle~~ Fixed in code 2026-12-13 (Tier 1 item 14); not yet confirmed in game | Medium | 15 |
 
 ### Combat rules
 
@@ -426,9 +436,9 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 | C2 | ~~Kills from accumulated hits are not seen as kills (per-hit events use stale HP): Resolute and kill hooks miss them; kill counts wrong~~ Fixed 2026-12-13 (Tier 1 item 7) | High | 13 |
 | C3 | ~~A unit already lethally hit is "killed" again by each later hit~~ Fixed 2026-12-13 (Tier 1 item 7) | High | 13 |
 | C4 | ~~Movement-speed and attack-range effects do nothing on squad units (11 gamedata entries)~~ Fixed 2026-12-13 (Tier 1 item 4) | High | 10, 12 |
-| C5 | Buff spells (War Cry, Arcane Shield) can only be cast on enemies | High | 18 |
-| C6 | AoE shapes are not bounds-clipped: they wrap across map edges and can hit squads on the opposite edge; a negative index reaches the tile slice (panic path) | High | 20 |
-| C7 | Cone spells hit exactly the same tiles as Line spells; even rectangle sizes round up to odd | High | 20 |
+| C5 | ~~Buff spells (War Cry, Arcane Shield) can only be cast on enemies~~ Fixed 2026-12-13 (Tier 1 item 11) | High | 18 |
+| C6 | ~~AoE shapes are not bounds-clipped: they wrap across map edges and can hit squads on the opposite edge; a negative index reaches the tile slice (panic path)~~ Fixed 2026-12-13 (Tier 1 item 11): shapes are clipped | High | 20 |
+| C7 | ~~Cone spells hit exactly the same tiles as Line spells; even rectangle sizes round up to odd~~ Fixed 2026-12-13 (Tier 1 item 11; cones widen per D12) | High | 20 |
 | C8 | Guardian Protocol only works if the attacked squad also has the perk | High | 14 |
 | C9 | ~~"Next attack" perk bonuses are consumed by the first unit's first hit; Adaptive Armor and Grudge Bearer cap inside one attack~~ Fixed 2026-12-13 (Tier 1 item 7) | High | 14 |
 | C10 | ~~Healing can revive a unit recorded as killed; a squad whose last unit would have been healed is disposed anyway~~ Settled 2026-12-13 (Tier 1 item 7) by rule D7: healing never revives; the squad is disposed by design | Medium-high | 13 |
@@ -436,16 +446,16 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 | C12 | ~~Leader `Leadership = 20` override is dropped for every template-built squad (the simulator behaves differently)~~ Fixed 2026-12-13 (Tier 1 item 9) | High | 12 |
 | C13 | ~~Generated enemy squads silently lose units: slot rows fall outside the 3×3 grid; multi-cell units block following slots~~ Fixed 2026-12-13 (Tier 1 item 9) | High | 15 |
 | C14 | ~~Multi-cell units can be placed overlapping or off-grid from the squad editor~~ Fixed 2026-12-13 (Tier 1 item 9) | High | 12 |
-| C15 | Clamped debuffs cause permanent stat drift; effect cleanup depends on faction membership | High in code | 14 |
+| C15 | ~~Clamped debuffs cause permanent stat drift; effect cleanup depends on faction membership~~ Fixed 2026-12-13 (Tier 1 item 12) | High in code | 14 |
 | C16 | Combat movement has no terrain or map-bounds check | Medium | 13 |
-| C17 | Zone of control is not enforced in `MoveSquad`, only when listing tiles | High | 13 |
-| C18 | Newly unlocked spells never become castable for existing squads; squads created later get no spells | High | 14 |
-| C19 | Artifacts on a destroyed player squad become permanently stuck | Medium-high | 14 |
+| C17 | ~~Zone of control is not enforced in `MoveSquad`, only when listing tiles~~ Fixed 2026-12-13 (Tier 1 item 11) | High | 13 |
+| C18 | ~~Newly unlocked spells never become castable for existing squads; squads created later get no spells~~ Fixed 2026-12-13 (Tier 1 item 12) | High | 14 |
+| C19 | ~~Artifacts on a destroyed player squad become permanently stuck~~ Fixed 2026-12-13 (Tier 1 item 12) | Medium-high | 14 |
 | C20 | ~~Units killed by a spell in a surviving squad are not disposed until the next physical attack~~ Fixed 2026-12-13 (Tier 1 item 7) | Medium | 14 |
-| C21 | `combatbalanceconfig.json` fails silently; the combat simulator never loads it, so simulated counterattacks deal 1 damage | High | 13 |
-| C22 | Every squad gets two action-state entities; one ECS view is leaked per combat | High | 13 |
+| C21 | ~~`combatbalanceconfig.json` fails silently; the combat simulator never loads it, so simulated counterattacks deal 1 damage~~ Fixed 2026-12-13 (Tier 1 item 13) | High | 13 |
+| C22 | ~~Every squad gets two action-state entities; one ECS view is leaked per combat~~ Fixed 2026-12-13 (Tier 1 item 10) | High | 13 |
 | C23 | ~~Resolute cannot trigger during the opening enemy turn~~ Fixed 2026-12-13 (Tier 1 item 7) | Medium-high | 14 |
-| C24 | Rotated line spells play their visual effect on the unrotated tiles; AoE rotation is never bound to a key | High | 20, 17 |
+| C24 | ~~Rotated line spells play their visual effect on the unrotated tiles; AoE rotation is never bound to a key~~ Fixed 2026-12-13 (Tier 1 item 11): Q/E rotate | High | 20, 17 |
 | C25 | ~~AI evaluator cache splits after the first combat (`Reset` replaces the map the factory closure still holds): leak plus double computation~~ Fixed 2026-12-13 (Tier 1 item 5) | High | 15 |
 | C26 | "Clear all" in deployment moves every squad in the world to (0,0) (unreachable today) | Medium-high | 12 |
 
@@ -473,8 +483,8 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 | ID | Bug | Confidence | § |
 |---|---|---|---|
 | G1 | Six panels are never created (four overworld, two node placement): spec names missing, nil result, nil-checked | High | 17 |
-| G2 | Mode hotkeys fire while typing in a modal text dialog | High | 17 |
-| G3 | Clicks on UI panels also reach map handlers | High | 17 |
+| G2 | ~~Mode hotkeys fire while typing in a modal text dialog~~ Fixed in code 2026-12-13 (Tier 1 item 15); not yet confirmed in game | High | 17 |
+| G3 | ~~Clicks on UI panels also reach map handlers~~ Fixed in code 2026-12-13 (Tier 1 item 15) for panels with a background; not yet confirmed in game | High | 17 |
 | G4 | List refresh scrambles the perk panel and squad selector layout | High | 18 |
 | G5 | Detail text areas built with the cached wrapper are blank or displaced and cannot scroll | Medium-high | 17 |
 | G6 | ESC does not leave unit view; ESC does nothing in the squad editor in roguelike mode | High | 18 |
@@ -494,12 +504,12 @@ All found by reading code; none reproduced in a running game. Confidence is the 
 | W1 | One overworld POI tile is overwritten by stairs | High | 11 |
 | W2 | Cavern `StartingPosition` can land on a pillar (wall) | Medium | 11 |
 | W3 | Cavern can be disconnected: terrain changes after the connectivity pass | Medium | 11 |
-| W4 | `initialsetup.json` fallback position 4 is outside the map (x=120 on a 100-wide map) | High value, medium trigger | 11 |
-| W5 | `GetFortificationStrengthGain` ignores difficulty (always 1) | High | 16 |
-| W6 | Influence radius not updated when a threat is weakened; nil dereference in `finalizeNetModifiers` | High / latent | 16 |
+| W4 | ~~`initialsetup.json` fallback position 4 is outside the map (x=120 on a 100-wide map)~~ Fixed 2026-12-13 (Tier 1 item 13): moved to x=85, and the loader rejects off-map positions | High value, medium trigger | 11 |
+| W5 | ~~`GetFortificationStrengthGain` ignores difficulty (always 1)~~ Fixed in code 2026-12-13 (Tier 1 item 14); not yet confirmed in game | High | 16 |
+| W6 | ~~Influence radius not updated when a threat is weakened; nil dereference in `finalizeNetModifiers`~~ Fixed in code 2026-12-13 (Tier 1 item 14); not yet confirmed in game | High / latent | 16 |
 | W7 | Gameplay rolls start from the same RNG state on every launch; VFX advances the simulation RNG per drawn frame | High | 10, 20 |
 | W8 | Placement UI order, default node type and perk list order vary per run (map iteration) | High | 16, 14 |
-| W9 | Raid deployment asks for power profile `"balanced"`; the profile is `"Balanced"` (silent fallback) | High | 15 |
+| W9 | ~~Raid deployment asks for power profile `"balanced"`; the profile is `"Balanced"` (silent fallback)~~ Fixed 2026-12-13 (Tier 1 item 13) | High | 15 |
 
 ---
 
@@ -641,6 +651,7 @@ Every non-test file in these packages was read in full. "Unused" claims were che
 #### Design findings
 
 ##### [High] Two screen-config singletons, built at package init, so the JSON display settings are never applied
+- *Status 2026-12-13 (Tier 1 item 13): the dead-knob part is fixed. `NewScreenData` reads `config.Display` (map size included) and `coords.ApplyDisplayConfig` rebuilds `ScreenInfo` and `CoordManager` after `gameconfig.json` loads; the walkable grid reads `config.Display` too. Still open: two singletons that copy fields, built first at package init. Line references below predate the change.*
 - Evidence:
   - `core/coords/cordmanager.go:12` (`var ScreenInfo = NewScreenData()`) and `:26-29` (`init()` builds `CoordManager` from a *second* `NewScreenData()` and copies the fields into private ones at `:99-106`).
   - `NewScreenData` hard-codes `DungeonWidth: 100, DungeonHeight: 80` (`:58-59`) and reads `config.DefaultTilePixels` / `DefaultScaleFactor` / `DefaultRightPadding` at init time (`:61-71`).
@@ -688,11 +699,7 @@ Every non-test file in these packages was read in full. "Unused" claims were che
 
 #### Design findings
 
-##### [Medium] `config.Default*` is a second copy of `templates.GameConfig`, kept in sync by a 17-positional-argument setter
-- Evidence: `core/config/config.go:30-76`; the single caller is `templates/gameconfig.go:26-44`. The variables are named `Default…` and commented "in case JSON loading fails", but a JSON failure is fatal at boot, and after a successful load they are the live values. `mind/evaluation/power.go:66` reads `templates.GameConfig.Combat.CritDamageBonus` directly while `config.CritDamageBonus` (the mirror) has no readers.
-- Problem: every tunable exists twice, and adding one means editing the JSON schema, the validator, the setter signature, the setter body and the call site in matching positional order. Two same-typed arguments swapped in that call would compile.
-- Direction: the mirror exists only because `core/common` and `core/coords` cannot import `templates`. Keep that constraint, but shrink the mechanism: one small struct in `config` (for example `config.Combat` and `config.Display`) that `templates` assigns as a whole, with field names doing the matching. Drop the `Default` prefix. Remove the three mirrors nobody reads.
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 13): `core/config` owns `CombatConfig` and `DisplayConfig` (the types `gameconfig.json` is parsed into) and `templates.ReadGameConfig` assigns `config.Combat` and `config.Display` whole. The setter and the `Default*` names are gone. The initial values in `config.go` remain for package-init code and for unit tests that load no data.*
 
 ##### [Low] Debug and profiling switches are compile-time constants left on
 - Evidence: `config.go:13,16` (`DEBUG_MODE = true`, `ENABLE_BENCHMARKING = true`). `setup/gamesetup/helpers.go:27-43` therefore always starts a pprof HTTP server; `bootstrap.go:124-135` always seeds every artifact; the "release builds drop to warnings" branch of `reportCoverage` (`bootstrap.go:57-71`) cannot run without editing source.
@@ -764,15 +771,7 @@ Every non-test file in these packages was read in full. "Unused" claims were che
 - Direction: one `createSquad(spec)` function driven by a small table (`pool filter`, `min/max count`, `positions`, `formation`). Keep the table in Go for now; moving it to JSON is optional and only worth it if designers need it. Derive the validator's allowed names from the table's keys so the list exists once. Hoist `20` into a named constant shared with the simulator.
 - Effort: S–M. Risk: low, no tests.
 
-##### [Medium] Data loading is split across three places with five failure policies
-- Evidence:
-  - `bootstrap.go:36-51` (`LoadGameData`): `templates.ReadGameData` → fatal; perk definitions → `reportCoverage`; perk and artifact balance → fatal; `combatmath.LoadCombatBalanceConfig()` → prints a warning and continues with whatever is in the struct (`tactical/combat/combatmath`); `core.ValidateNodeRegistry()` → warnings only.
-  - `game_main/setup.go:33-38`: raid config and archetypes → warning, "using defaults".
-  - Unit templates are built lazily in `bootstrap.go:106`, again in `game_main/setup.go:192` for the load path (with a comment explaining why), and a third time in `tactical/squads/squadcore/squadmanager.go:65`.
-  - `log.Fatalf` also appears in `bootstrap.go:107,112,116,154`, `playerinit.go:29`, `moderegistry.go:36,60,87` and `game_main/setup.go:105,143`, although CLAUDE.md describes `LoadGameData` as the single boot-time fatal point.
-- Problem: whether a broken data file stops the game, warns, or is silently ignored depends on which loader it went through. The load-from-save path has to remember which lazy steps `CreatePlayer` would have done.
-- Direction: one `gamesetup.LoadGameData() error` that loads everything static (templates, perks, artifacts, combat balance, raid config, archetypes, unit templates) and returns the first error; one fatal in `main`. Make the world-creation functions return errors instead of calling `log.Fatalf`, so an in-session failure can be handled.
-- Effort: M. Risk: low-medium (changes failure behaviour for combat balance and raid config from "warn" to "stop"; flag that separately when doing it).
+*Finding removed 2026-12-13 (Tier 1 item 13): `setup/gamedata.LoadGameData() error` loads and cross-checks everything; `main` is the only fatal point; the world-creation and mode-registration functions return errors.*
 
 ##### [Medium] Post-load restoration repeats work done elsewhere
 - Evidence:
@@ -793,10 +792,7 @@ Every non-test file in these packages was read in full. "Unused" claims were che
 - Direction: build the roguelike list as "squad modes + core tactical modes + raid", and replace the order-based detection with the explicit mode value suggested under `game_main`.
 - Effort: S. Risk: low.
 
-##### [Low] `mapgenconfig.go` has a no-op builder and inconsistent defaulting
-- Evidence: `buildGarrisonRaidGenerator` (`mapgenconfig.go:105-113`) returns `nil` on both branches. `buildRoomsCorridorsGenerator` starts from `DefaultRoomsCorridorsConfig()` (`:44`), while the cavern and overworld builders construct the config from scratch (`:57-73,83-101`), so a field missing from JSON becomes zero there instead of the code default.
-- Direction: delete the garrison builder and its `case`; start all builders from the generator's default config. The field-by-field copy itself is the price of keeping `world/` free of `templates` and is acceptable.
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 13): `setup/gamesetup/mapgenconfig.go` is deleted.*
 
 ##### [Low] Faction type names exist in three places
 - Evidence: `initial_factions.go:42-54` (switch), `templates/initialsetup.go:61-66` (validator set), and the `FactionType` enum in `campaign/overworld/core`.
@@ -804,14 +800,12 @@ Every non-test file in these packages was read in full. "Unused" claims were che
 - Effort: S. Risk: low.
 
 #### Dead code
-- `buildGarrisonRaidGenerator` (always nil).
 - Unused parameters: `gm` in `SetupDebugContent` (`bootstrap.go:124`), `pd` in `CreateInitialFactions` (`initial_factions.go:17`).
 
 #### Leave alone
 - `InitializeECS` / the subsystem self-registration call.
 - `CreateInitialCommanders` and the ordering comments in `CreateSquadsForCommander` (roster before spells).
 - `newCombatServiceFactory` keeping `mind/ai` out of the GUI packages.
-- The `worldgen.ConfigOverride` hook.
 
 ---
 
@@ -908,7 +902,7 @@ Scope: every non-test `.go` file in the five packages was read in full, plus the
 
 **Themes that cut across the slice**
 
-1. The same map-generation parameters exist three times: Go `Default*Config()` literals, `mapgenconfig.json`, and a hand-written field-by-field copy in `setup/gamesetup/mapgenconfig.go`.
+1. ~~The same map-generation parameters exist three times~~ Fixed 2026-12-13 (Tier 1 item 13): `mapgenconfig.json` is the only source.
 2. Generators produce presentation data (images, pixel coordinates) while generating terrain, and a second copy of the image-selection logic exists for the save-load path.
 3. Walkability is stored in three places that are updated by different code.
 4. Gamedata is loaded through three different conventions, only one of which goes through `templates`.
@@ -929,29 +923,12 @@ Scope: every non-test `.go` file in the five packages was read in full, plus the
 
 #### Design findings
 
-##### [High] Three conventions for loading gamedata; `templates` covers only 16 of 24 files
-- Evidence:
-  - Through `templates`: the 16 paths in `templates/paths.go:5-22`.
-  - Domain packages with their own `os.ReadFile` + `json.Unmarshal`: `tactical/powers/perks/registry.go:130` (perkdata), `tactical/powers/perks/balanceconfig.go:126`, `tactical/powers/artifacts/balanceconfig.go:32`, `tactical/combat/combatmath/balanceconfig.go:32`, `campaign/raid/config.go:70`, `campaign/raid/archetypes.go:32`.
-  - Boot wiring is split: `setup/gamesetup/bootstrap.go:36-51` and `game_main/setup.go:33-38`.
-  - Failure policy differs per loader: `log.Fatalf` (templates, perk and artifact balance), debug-fatal/release-warn (`reportCoverage`), no error return at all (`combatmath.LoadCombatBalanceConfig()`, bootstrap.go:49), and print-a-warning-and-continue for both raid files (setup.go:33-38).
-  - Inside `templates` there are also two shapes: "DTO here, runtime registry elsewhere" (nodes and encounters are copied into `campaign/overworld/core/node_registry.go:79-148`; monsters into `tactical/squads/unitdefs/templates.go:106-116`) versus "runtime type and registry live in templates" (spells, artifacts, unit spells, difficulty).
-- Problem: `doc.go:1` and CLAUDE.md both say this package loads all static JSON. It does not, so there is no single place to see what is loaded, in what order, or what happens on failure. A broken `raidconfig.json` silently runs on code defaults while a broken `aiconfig.json` aborts.
-- Direction: Keep domain-owned types where they are (perks owning `PerkDefinition` is fine), but make every loader use `templates.Loader[T]` and register in one ordered list with one failure policy. Concretely: export a small registration hook or simply call the six outside loaders from `ReadGameData`'s caller through `Loader[T]`, and move the two raid calls out of `game_main/setup.go` into `LoadGameData`. Update `doc.go` and CLAUDE.md to state the real rule: "DTOs and loading mechanics here; domain packages may own their runtime types."
-- Effort: M. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 13): every gamedata file goes through `templates.Loader[T]` and is run from the one ordered list in `setup/gamedata/gamedata.go`. Domain packages still own their types and call the loader themselves (perks, artifacts, combat balance, raid, worldgen, garrisongen). Still two shapes inside `templates`: "DTO here, registry elsewhere" (nodes, encounters, monsters) and "type and registry here" (spells, artifacts, unit spells, difficulty).*
 
-##### [High] Map-generation config is defined three times
-- Evidence:
-  - Go defaults: `world/worldgen/gen_rooms_corridors.go:18-25`, `gen_cavern.go:58-76`, `gen_overworld.go:44-69`, `world/garrisongen/dag.go:43-84`.
-  - JSON: `resources/assets/gamedata/mapgenconfig.json` (values are identical to the Go defaults today).
-  - DTOs: `templates/schema_mapgen.go:17-85`.
-  - Field-by-field copy: `setup/gamesetup/mapgenconfig.go:38-144`, installed through the `worldgen.ConfigOverride` function variable (`world/worldgen/registry.go:14`) and two package-level setters (`world/garrisongen/dag.go:87-94`).
-  - `ReadMapGenConfig` is the only loader that bypasses `Loader[T]` (`templates/readdata.go:199-218`) so that a missing file can mean "use Go defaults".
-- Problem: Adding one tunable means editing four files and remembering the copy step. The Go defaults and the JSON will drift the first time someone tunes one and not the other. The override hook, the nil-pointer sentinel and the registry's "default-configured" generator instances exist only to support the optional file.
-- Direction: Make `mapgenconfig.json` required and the only source. Give the worldgen config structs JSON tags and unmarshal straight into them (either `templates` holds `json.RawMessage` per generator, or worldgen exposes a `Configure(cfg)` per generator). Then delete the `JSON*Config` mapgen DTOs, `setup/gamesetup/mapgenconfig.go`, `ConfigOverride`, the two `SetGarrison*` setters and the hardcoded tables in `dag.go`. Keep one small in-code default only for tests.
-- Effort: M. Risk: low (smoke tests exist for worldgen).
+*Finding removed 2026-12-13 (Tier 1 item 13): `mapgenconfig.json` is required and is the only source. `world/worldgen` and `world/garrisongen` each load their own section into their own config structs; the DTOs, the copy step, `ConfigOverride`, the setters, the `Default*Config()` literals and the hardcoded floor table are deleted.*
 
 ##### [High] Validation is uneven, and several "keep in sync" lists live in the wrong place
+- *Status 2026-12-13 (Tier 1 item 13): done except the last-but-one bullet. Monsters, spells, artifacts and unit spells have validators; stat names, spell shapes, starting perks and spells, squad types and faction types are checked by `setup/gamedata/references.go` against the packages that own them; `validSquadTypeIDs`/`validFactionTypeIDs` are deleted. Still open: `requiredStrategies`, `requiredRoles` and the composition sizes 1-4 in `templates` repeat enums owned by other packages.*
 - Evidence:
   - No validator at all: monsters (`readdata.go:32-35`), spells (`spelldefinitions.go:97-101`), artifacts (`artifactdefinitions.go:55-59`). Monster `role` and `attackType` are only checked later, in `unitdefs.CreateUnitTemplates`, during `CreatePlayer`.
   - Unit spells: an unknown spell ID is a log line, not an error (`unitspelldefinitions.go:35-38`), although `registry.go:13` describes this as validation. Unit type names are not checked against monsters.
@@ -975,6 +952,7 @@ Scope: every non-test `.go` file in the five packages was read in full, plus the
 - Effort: S-M. Risk: low.
 
 ##### [Medium] Map dimensions and other values have more than one home
+- *Status 2026-12-13 (Tier 1 item 13): done. Map size is `config.Display.MapWidth/MapHeight`, assigned whole from the file and read by the walkable grid and by `coords.NewScreenData`; `coords.ScreenInfo` is rebuilt from it after load. The positional setter is gone, the two dead keys no longer exist in the JSON or the DTOs, and fallback positions are bounds-checked (W4).*
 - Evidence:
   - Map size: `gameconfig.json display.mapWidth/mapHeight` is pushed into `core/config` by a 17-positional-argument call (`templates/gameconfig.go:26-44`, `core/config/config.go:54-76`), read again directly as `templates.GameConfig.Display.MapWidth` (`setup/gamesetup/helpers.go:19`, `gui/guiexploration/exploration_panels_registry.go:61`), and held a third time in `coords.ScreenInfo.DungeonWidth`.
   - `overworldconfig.json mapDimensions` is parsed and validated (`schema_overworld.go:55-58`, `validation.go:456-459`) and read by nothing else.
@@ -1115,9 +1093,7 @@ Scope: every non-test `.go` file in the five packages was read in full, plus the
 - Direction: When `Seed == 0`, seed noise from `common.NextSeed()` (the helper already exists for this purpose). Never call `SetRNGSeed` inside a generator; if a generator needs a private stream, create a local `rand.New` from its seed. Seeding the shared RNG at startup is covered under `core/common`.
 - Effort: S. Risk: low.
 
-##### [High] Config duplication and the override hook
-- See templates finding "Map-generation config is defined three times". In this package the removable pieces are the three `Default*Config()` literals as production values, `ConfigOverride` (`registry.go:10-14,29-33`), and registry entries that hold a pre-configured instance.
-- Effort and risk as stated there.
+*Finding removed 2026-12-13 (Tier 1 item 13): see the templates section; the generators are configured by `worldgen.LoadConfig`.*
 
 ##### [Medium] Adding a POI type requires edits in about nine places
 - Evidence: `worldmapcore/tileconfig.go:22-35` (constants and asset map), `campaign/overworld/ids` (`NodeTypeTown` etc. duplicate the same four strings), `StrategicOverworldConfig` per-type counts (`gen_overworld.go:30-33`), `JSONOverworldGenConfig` (`templates/schema_mapgen.go:54-57`), the copy in `setup/gamesetup/mapgenconfig.go:94-97`, four hand-written blocks in `placeTypedPOIs` (`gen_overworld.go:373-407`) with literal distances 15, 10 and 20, the `isValidPOITerrain` switch (`gen_overworld.go:494-512`), `nodeDefinitions.json`, and `influenceconfig.json nodeTypeMultipliers`.
@@ -1179,11 +1155,7 @@ Scope: every non-test `.go` file in the five packages was read in full, plus the
 - Direction: This is a product decision to put to the user. Option A: raids are fought on generated floors; then `Generate` must take the raid's `FloorDAG` (and floor number) as input, return room rectangles keyed by node ID, and `campaign/raid` must use them for deployment. Option B: raids stay abstract; then delete `generator.go` and `terrain.go`, the `garrison_raid` debug button, `roomSizes` from JSON, and the size fields on `FloorNode`. Either way, stop generating a second DAG.
 - Effort: S for B, L for A. Risk: low for B; high for A (no tests).
 
-##### [High] Floor scaling and room sizes are hardcoded tables that JSON then overwrites
-- Evidence: `dag.go:43-84` versus `mapgenconfig.json generators.garrison_raid`, connected by `SetGarrisonRoomSizes` / `SetGarrisonFloorScaling` (`dag.go:87-94`) called from `setup/gamesetup/mapgenconfig.go:115-144`. `BuildGarrisonDAG` silently uses floor 1's entry for any floor missing from the table (`dag.go:100-103`).
-- Problem: Two copies of gameplay data (how many rooms per raid floor, which room types appear) with mutable package globals in between. Raid floor structure is raid balance data, yet it lives in the map-generation config file rather than in `raidconfig.json`, which `campaign/raid` loads itself.
-- Direction: One source: move `floorScaling` into `raidconfig.json` (or keep it in mapgen config but load it once), pass the table into `BuildGarrisonDAG` as an argument, and delete the hardcoded tables and setters. Validate that every floor up to the raid's floor count has an entry.
-- Effort: S-M. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 13): the floor table is loaded by `garrisongen.LoadConfig` from the `garrison_raid` section (floors must run 1..N with no gaps, each with a combat room type), and `raid.ValidateRaidReferences` checks the raid's floor count against it. Not done: the table still lives in the map-generation file rather than `raidconfig.json`, and a floor past the table still uses floor 1's row.*
 
 ##### [Medium] Room-type knowledge is spread across the slice and the raid package
 - Evidence: Constants in `roomtypes/roomtypes.go:7-16`, aliased again as `GarrisonRoom*` (`dag.go:11-20`); "combat" set (`dag.go:237-244`); "branch" set (`dag.go:259-265`); corridor width by type (`generator.go:235-247`); terrain dispatch (`terrain.go:13-27`); size table (`dag.go:43-52`); and behavior switches on the same strings in `campaign/raid/raidrunner.go:129-132`, `alert.go:33`, `rewards.go:41`, `assignment.go:16`, `floorgraph.go:96`, `gui/guiraid/raidmode.go:273`.
@@ -1377,6 +1349,7 @@ unitprogression  <- unitdefs <- squadcore <- roster <- squadservices <- squadcom
 - Effort: S. Risk: low (no tests).
 
 ##### [Medium] Undo of a combat move bypasses the movement system
+- *Status 2026-12-13 (Tier 1 item 10): the undo no longer writes action-state fields; it calls `combatstate.RefundMovement` with what the move cost. Still open: the position is restored with `MoveSquadAndMembers` directly, so the move-complete hook does not fire on undo.*
 - Evidence: `move_squad_command.go:105-143` restores position with `EntityManager.MoveSquadAndMembers` and rewrites `ActionStateData` fields by hand; the forward path goes through `CombatMovementSystem.MoveSquad`, which fires `onMoveComplete` (`tactical/combat/combatcore/combatmovementsystem.go:101-107`).
 - Problem: Anything the post-move hook does (cache invalidation, perk/artifact reactions, threat-layer dirtying) is not reversed or re-notified on undo; the command also knows the internals of the action-state component.
 - Direction: Give the movement system an explicit "revert move" (or have undo call a movement-system function that restores state and fires the same hook). The subscribers are wired in `tactical/combat/combatservices/power_orchestrator.go:119-126`: perk movement tracking and the GUI cache-invalidation hook.
@@ -1458,10 +1431,7 @@ unitprogression  <- unitdefs <- squadcore <- roster <- squadservices <- squadcom
 - Direction: Fix the comment. Leave the literal, or move `SquadGridSize` here since this is the lower package. Not worth more.
 - Effort: S. Risk: low.
 
-##### [Low] Growth grades are not validated
-- Evidence: `templates.go:72-79` casts JSON strings to `GrowthGrade`; `unitprogression.GrowthChance` returns 0 for anything unknown (`experience.go:28-29`). A typo or missing grade silently yields a stat that never grows. `templates` has no monster validator at all (see the `templates` section).
-- Direction: Validate in `CreateUnitTemplates` alongside role and attack type (it already returns errors).
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 13): `unitdefs.InitUnitTemplatesFromJSON` rejects a missing or unknown growth grade.*
 
 #### Dead code
 - `RoleError` (`enums.go:15`): no references.
@@ -1582,7 +1552,7 @@ Net: 7 packages to 5, no new files, fewer files overall.
 #### Cross-cutting themes
 
 - **Two parallel records of one hit.** `AttackEvent` (per hit, computed against stale HP) and `DamageRecord` (accumulated) are reconciled by hand in three places and disagree. This is the source of every correctness bug found in the slice.
-- **Cached handles to ECS state held in Go structs.** `CombatQueryCache` (three live instances plus one leaked per combat), `TurnManager.turnStateEntityID`, `BattleRecorder.currentRound`. None hold data that cannot be queried.
+- **Cached handles to ECS state held in Go structs.** `TurnManager.turnStateEntityID`, `BattleRecorder.currentRound`. Neither holds data that cannot be queried. (`CombatQueryCache`, the third and largest, was deleted 2026-12-13 in Tier 1 item 10.)
 - **Layers of delegation left over from earlier refactors.** `CombatService` has 16 one-line pass-throughs, five of them with no callers.
 - **The turn loop has no headless home.** Ending a turn, checking victory and running the AI are sequenced in `gui/guicombat/combat_turn_flow.go`; the combat simulator re-implements its own loop.
 
@@ -1628,19 +1598,6 @@ Net: 7 packages to 5, no new files, fewer files overall.
 
 #### Design findings
 
-##### [High] `ActionStateData` is a separate entity found by linear scan through an injected cache
-- Evidence: `combatstate/combatqueries.go:141-151` creates a free-standing entity per squad; `combatstate/combatqueriescache.go:30-49` finds it by scanning a view and comparing `SquadID`. By contrast faction membership is a component on the squad entity (`combatfactionmanager.go:69`, with the comment "ECS-idiomatic approach"). `CombatQueryCache` holds exactly one field, `ActionStateView` (`combatqueriescache.go:14-16`); its faction methods already use the package-level `factionView` (`combatqueriescache.go:56-76`).
-- Instances of the cache: `combatservices/combat_service.go:62`, `gui/framework/guiqueries.go:27`, and a new one on every combat start at `mind/combatlifecycle/enrollment.go:43`. Each calls `World.CreateView`. The ECS library has no way to remove a view (`bytearena/ecs@v1.0.0/ecs.go:99-116`, views are only appended) and every component add/remove walks all views (`ecs.go:241,264`).
-- Problem: (1) one ECS view is leaked per combat for the life of the process, and every later entity change pays for it; (2) the cache pointer is threaded through `CanSquadAct`, `CanSquadMove`, `MarkSquadAsActed`, `MarkSquadAsMoved`, `DecrementMovementRemaining`, `CombatFactionManager`, `TurnManager`, `CombatActionSystem`, `CombatMovementSystem`, `CombatExitController`, `MoveSquadCommand`, the artifact `BehaviorContext` and the AI, purely to reach one view; (3) those same functions also take a `manager` they never use; (4) action-state entities for destroyed squads are orphaned until teardown; (5) nothing prevents two action states for one squad, and that is what happens today (see bugs).
-- Direction: make `ActionStateData` a component on the squad entity, added in `AddSquadToFaction` (or the enrollment helper) and removed in `RemoveCombatMembership`. Lookup becomes `GetComponentTypeByID`. `CombatQueryCache` then has no state and can be deleted, along with the cache parameter on every function above; `FindFactionDataByID` becomes a package function. If moving the component is too large a first step, the minimum is: make the action-state view package-level like `factionView`, and stop constructing caches outside `combatstate`.
-- Effort: M (mechanical, touches ~12 files across tactical, mind, gui). Risk: medium (no tests in this package; `combatcore` tests cover the main paths).
-
-##### [Medium] `CombatFactionManager` is a stateless struct with three live copies
-- Evidence: `combatstate/combatfactionmanager.go:11-21` (fields: manager, cache). Constructed at `combat_service.go:73`, `gui/framework/guiqueries.go:31`, `mind/combatlifecycle/enrollment.go:44`.
-- Problem: it holds no state, so the type only forces callers to construct or carry it. It also sits in a "state/query" package while creating entities and moving squads.
-- Direction: turn `CreateFactionWithPlayer`, `AddSquadToFaction`, `CreateStandardFactions` into package functions taking `*EntityManager`; delete the type. `CombatService.FactionManager`, `GUIQueries.factionManager` and the return value of `combatlifecycle.CreateFactionPair` go with it.
-- Effort: S. Risk: low.
-
 ##### [Medium] `FactionData` carries three vestigial concepts
 - Evidence: `combatstate/combatcomponents.go:30-39`.
   - `Mana`/`MaxMana`: set to 100/100 at `combatfactionmanager.go:43-44`, never written again (repo-wide grep), but displayed in the combat HUD via `gui/framework/guiqueries.go:90` and `gui/guicombat/combat_mode_init.go:211`. Real mana is per squad (`spells` `ManaData`). The HUD shows a number that can never change next to the real one (`combat_mode_init.go:218`).
@@ -1649,39 +1606,26 @@ Net: 7 packages to 5, no new files, fewer files overall.
 - Direction: delete `Mana`, `MaxMana`, `GetFactionMana`, and the HUD line. Collapse the player fields to `IsPlayerControlled`. Replace view scans with direct ID lookup.
 - Effort: S. Risk: low.
 
-##### [Medium] `HasMoved` and `MovementRemaining` are two encodings of "can still move", mutated from five packages
-- Evidence: `combatstate/combatcomponents.go:48-54`. `CanSquadMove` uses `MovementRemaining > 0` (`combatqueries.go:163-169`); the AI ends a squad's activation on `HasMoved && HasActed` (`mind/ai/ai_controller.go:111`) and only generates moves when `!HasMoved` (`mind/ai/action_evaluator.go:117`); the GUI displays `HasMoved`. Direct field writes from outside: `tactical/powers/artifacts/context.go:36-47`, `artifacts/behaviors.go:134,310`, `tactical/squads/squadcommands/move_squad_command.go:136-138`, `mind/ai/action_evaluator.go:94-95`, `combatcore/turnmanager.go:87-93`.
-- Problem: the player may move in several steps until `MovementRemaining` hits 0, while the AI treats one step as its whole move. Any writer that updates one field and not the other produces a state the readers interpret differently. The mutator functions in this package (`MarkSquadAsMoved` etc.) are bypassed by most writers.
-- Direction: pick one meaning. Either derive "has moved" from `MovementRemaining < speed` and drop the bool, or keep the bool and document it as display-only. Add the two or three missing mutators (`LockSquad`, `ResetActions(speed)`, `RestoreMovement(remaining, moved)`) here and have artifacts, the AI wait action, and undo call them instead of writing fields.
-- Effort: S-M. Risk: medium (AI behaviour may shift if the meaning changes).
+*Finding removed 2026-12-13 (Tier 1 item 10): movement is `MovementAllowance` and `MovementSpent`; `MovementRemaining(state)` and `HasMoved(state)` are computed, and every write goes through `combatstate/actionstate.go`.*
 
 ##### [Low] Component, data and tag names are crossed
 - Evidence: `combatcomponents.go:12-20,101-104`. `CombatFactionComponent` stores `*FactionData` and its tag is `FactionTag`; `FactionMembershipComponent` stores `*CombatFactionData` and its tag is `CombatFactionTag`. `IsSquad` (`combatqueries.go:125`) means "is enrolled in combat".
 - Direction: rename to one scheme (`FactionComponent`/`FactionData`/`FactionTag`, `FactionMembershipComponent`/`FactionMembershipData`/`FactionMembershipTag`, `IsCombatSquad`).
 - Effort: S. Risk: low.
 
-##### [Low] A logger-injection mechanism exists for one unreachable log line
-- Evidence: `combatstate/logging.go` (whole file), wired at `combatservices/power_orchestrator.go:61-63`, called once at `combatqueries.go:180`.
-- Problem: the call is inside the `BonusAttackActive` branch, which is dead (see Dead code). If it did fire, `classifyLogPrefix("bonus_attack")` (`combatservices/combat_power_dispatch.go:39-46`) would label it `[PERK]`, not `[GEAR]`.
-- Direction: delete `logging.go`, `SetGearLogger`, and the wiring.
-- Effort: S. Risk: low.
+*Finding removed (rechecked 2026-12-21): `logging.go`, `SetGearLogger` and the `BonusAttackActive` branch no longer exist.*
 
 #### Mechanics notes
-- Zone of control is defined here (`combatqueries.go:213-252`) but only applied when listing tiles, not when moving. See the movement finding under `combatcore`.
+- Zone of control is defined here and, since 2026-12-13 (Tier 1 item 11), enforced by `MoveSquad` as well as when listing tiles.
 
 #### Probable bugs
-- **Every squad gets two action-state entities** (confidence: high that it happens; impact currently low). Enrollment creates one (`mind/combatlifecycle/enrollment.go:31`, reached from `mind/encounter/encounter_setup.go:115,121` and `campaign/raid/raidencounter.go:58,71`), then `CombatMode.Enter` (`gui/guicombat/combatmode.go:114`) calls `CombatService.InitializeCombat`, which calls `TurnManager.InitializeCombat`, which creates another for every squad (`combatcore/turnmanager.go:62-67`). Lookups return the first match in view order, and nothing removes action states mid-combat, so the same one is always found. It becomes a real bug the moment anything disposes an action state mid-combat, because the library's view removal swaps elements (`ecs.go:59-70`).
 
 #### Dead code
-- `ActionStateData.BonusAttackActive` (`combatcomponents.go:53`): never set to true outside tests. Twin Strike resets `HasActed` directly (`artifacts/behaviors.go:191`). Removes the branch at `combatqueries.go:178-182` and the reset at `turnmanager.go:89`.
-- `TurnStateData.CombatActive` (`combatcomponents.go:45`): set true at creation; only `TurnManager.EndCombat` clears it and `EndCombat` has no callers. `IsCombatActive` is equivalent to "a turn-state entity exists".
-- `CombatFactionTag` and the four `manager.WorldTags[...]` registrations (`combatcomponents.go:20,104-109`): no readers.
-- `CombatFactionManager.GetFactionName` (`combatfactionmanager.go:110`): no callers. `CreateCombatFaction` (`:23`) is used only by the simulator and tests.
-- `InitCombatComponents`/`InitCombatTags` are exported but only called from the package's own `init`.
+- *Rechecked 2026-12-21: `BonusAttackActive`, `TurnStateData.CombatActive`, `CombatFactionTag`, the `WorldTags` registrations and the exported `InitCombat*` functions are gone; `CombatFactionManager` was deleted in Tier 1 item 10 (`CreateCombatFaction` is now a function in `factions.go`).*
 
 #### Performance
 - `GetSquadsForFaction` (`combatqueries.go:82-93`) iterates a view of every squad in the world (`combatSquadView` on `squadcore.SquadTag`, `combatcomponents.go:71`), including roster and garrison squads not in the battle. It is called per faction by the AI, victory check, GUI and teardown. A view on the faction-membership tag (which already exists, unused) would iterate only combat squads.
-- `FindActionStateBySquadID` is an O(squads) scan called on every action check. Disappears with the High finding.
+- *Removed 2026-12-13 (Tier 1 item 10): action state is a component read on the squad; there is no scan.*
 
 #### Leave alone
 - The four-component data model itself, `GetSquadFaction`, `GetSquadMapPosition`, `GetSquadAtPosition`, `IsInZoneOfControl`, `GetFactionsForEncounter`. Pure-data components with no methods; EntityID-only references. This follows the project's ECS rules.
@@ -1695,12 +1639,7 @@ Net: 7 packages to 5, no new files, fewer files overall.
 
 #### Design findings
 
-##### [Medium] Combat balance config bypasses the gamedata conventions and fails silently
-- Evidence: `combatmath/balanceconfig.go:31-45` reads and parses JSON itself, prints a warning and returns on any error, and `validateCombatBalance` (`:47-57`) only prints. The sibling loaders return errors and are fatal at boot (`setup/gamesetup/bootstrap.go:40-45`); this one is called bare at `bootstrap.go:49`. `CLAUDE.md` states validators return `error` and `LoadGameData` is the single fatal point.
-- Problem: if the file is missing or malformed, `CombatBalance` stays zero-valued: counterattack damage multiplier 0 (every counter hit clamps to 1 damage at `combatcalculation.go:146-149`) and no hit penalty. Crit has an inline fallback of 1.5 (`combatcalculation.go:131-134`) while counterattack has none, so the two knobs behave differently on failure.
-- Concrete consequence today: the combat simulator never calls the loader (`tools/combat_analysis/combat_simulator/bootstrap.go:14-26`; repo-wide grep shows `bootstrap.go:49` in gamesetup as the only caller), so all simulated battles used for balance analysis run with 1-damage counterattacks and no counter hit penalty. `combatcore` tests run with the same zero config.
-- Direction: load through the `templates` `Loader[T]` path (or at minimum return `error` and make boot fatal), validate into errors, delete the inline 1.5 fallback, and have the simulator bootstrap load it. The simulator itself was out of scope for this review.
-- Effort: S. Risk: low (simulator results will change, which is the point).
+*Finding removed 2026-12-13 (Tier 1 item 13): loaded through `Loader[T]`, validated into errors, fatal at boot, loaded by the simulator; the inline crit fallback is deleted. `combatcore` and `combatservices` tests load the real file in `TestMain`.*
 
 ##### [Medium] A "math" package that mutates game state
 - Evidence: `combatcalculation.go:219-243` (`ApplyRecordedDamage`, `ApplyRecordedHealing` write `CurrentHealth`); `combatcalculation.go:193-215` (`RecordDamageToUnit` mutates the result and re-derives the kill list).
@@ -1746,10 +1685,7 @@ Net: 7 packages to 5, no new files, fewer files overall.
 - Effort: M. Risk: medium (combat outcomes change in the affected cases; test suite is strong here).
 
 ##### [Medium] Movement legality is split between "list valid tiles" and "execute move"
-- Evidence: zone of control is applied only in `GetValidMovementTiles` (`combatmovementsystem.go:126`) and in a second copy of that function in `mind/ai/action_evaluator.go:160-171`. `MoveSquad` (`combatmovementsystem.go:58-110`) checks only movement points and occupancy. The GUI pre-filters clicks against the tile list (`gui/guicombat/combatinput/handler.go:250-262`).
-- Problem: the rule holds only because every current caller pre-filters. `MoveSquadCommand`, the AI, or any new caller can move a squad three tiles out of an enemy's zone of control. The AI's tile listing is a line-for-line duplicate.
-- Direction: have `MoveSquad` validate against the same rule (compute the effective range and reject moves beyond it), and have the AI call `GetValidMovementTiles` instead of rebuilding it.
-- Effort: S. Risk: low.
+*Status 2026-12-13 (Tier 1 item 11): `MoveSquad` enforces zone of control (C17; `TestMoveSquad_EnforcesZoneOfControl`). Still open: the AI builds its own tile list in `mind/ai/action_evaluator.go` (it shares the range rule, `combatstate.GetEffectiveMovementRange`, but not `GetValidMovementTiles`).*
 
 ##### [Medium] "Which units can attack" is implemented twice, and the GUI builds a throwaway system to ask
 - Evidence: `executeMainAttack` uses `squadcore.CanUnitAttack` (`combatactionsystem.go:100`); `getUnitsInRange` (`combatactionsystem.go:248-287`) re-implements alive + `CanAct` + range, and backs both `getCounterattackingUnits` and the exported `GetAttackingUnits`. The only caller of `GetAttackingUnits` is `gui/guicombat/combatanimation/colors.go:46-47`, which constructs a new `CombatActionSystem` to call it. `battlelog.SnapshotAttackingUnits` (`battlelog/combatlogging.go:30`) is a third use of the rule.
@@ -1763,10 +1699,7 @@ Net: 7 packages to 5, no new files, fewer files overall.
 - Direction: compute distance once in `ExecuteAttackAction` and pass it to both the rules and the log; set `TotalDamage` in `combatcore`. Move `battlelog/combatlogging.go` into `combatcore` (it has no other callers). Record engagements by subscribing the recorder to the existing attack-complete pipeline in `combatservices/power_orchestrator.go:95-105` instead of injecting it into the action system (`combatactionsystem.go:19,37-39,189-191`); `combatcore` then no longer imports `battlelog`.
 - Effort: S. Risk: low.
 
-##### [Low] `TurnManager` owns a second `CombatMovementSystem` for a one-line delegation
-- Evidence: `turnmanager.go:17,30,92`; `combatmovementsystem.go:38-40` just calls `squadcore.GetSquadMovementSpeedOrDefault`. `CombatService` constructs its own movement system at `combat_service.go:65`.
-- Direction: call `squadcore.GetSquadMovementSpeedOrDefault` directly; delete the field and the wrapper method.
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 10): `TurnManager` has no movement system; it calls `squadcore.GetSquadMovementSpeedOrDefault` and `combatstate.StartSquadTurn`.*
 
 ##### [Low] Thin wrappers and dead branches
 - `ProcessAttackOnTargets`/`ProcessCounterattackOnTargets` (`combatprocessing.go:180-194`) wrap `processAttack` to supply modifiers; `counterattackDamageMultiplier`/`counterattackHitPenalty` (`:13-20`) wrap two config reads.
@@ -1926,7 +1859,7 @@ The layering is sound and should be kept. The problems are in three other places
 - *IDs.* Perks use a typed `PerkID` with Go constants; spells use typed `templates.SpellID`; artifacts use bare `string` for both artifact IDs and behavior keys.
 - *Enums in JSON.* Spells and artifacts use strings (`"damage"`, `"major"`). Perks use raw ints (`"tier": 1, "category": 3` in `perkdata.json`), which are unreadable in data and silently change meaning if the Go `iota` order changes.
 - *Logging.* Perks/artifacts go through `powercore.PowerLogger`; spells and effects call stdlib `log.Printf` unconditionally (`spells/system.go:197,202,231`, `effects/system.go:42,74,128`); the logger itself ends in `fmt.Printf` (`combatservices/combat_power_dispatch.go:26-29`). None of it reaches the in-game UI.
-- *Per-battle state.* Perks keep it in an ECS component (`PerkRoundState`); artifacts keep it in a Go object (`ArtifactChargeTracker`) owned by a service.
+- *Per-battle state.* Perks keep it in an ECS component (`PerkRoundState`); artifacts did keep it in a Go object owned by a service, and since Tier 1 item 12 keep it in ECS components on squads as well.
 
 **Layout.** Keep the six packages. No merges or splits are justified. `progression` (commander currencies and unlock libraries) is not really a "power" and is easy to confuse with `tactical/squads/unitprogression`, but moving it buys little; a rename is optional.
 
@@ -1959,11 +1892,7 @@ The layering is sound and should be kept. The problems are in three other places
 - Direction: Always fill the owner squad and both squad IDs; leave unit IDs zero only where no unit exists, and say so per hook in the interface comment. Rename the `CounterMod` parameter to `attackerSquadID`. Consider passing one small struct of IDs through `combattypes.PerkDispatcher` instead of four positional `ecs.EntityID`s, which removes the argument-order risk at nine call sites.
 - Effort: S. Risk: low.
 
-##### [Medium] Perk rules that are defined in data are not enforced by the system layer
-- Evidence: `perks/registry.go:67` (`Roles`), validated at load (`:157-166`) and displayed (`perks/format.go:23-26`), but `EquipPerk` (`perks/system.go:17-58`) never checks it and `GetPerksByRole` has no callers; unlock gating exists only in `gui/guisquads/squadeditor_perks.go:82-90` (and is skipped when the squad has no commander); `EquipPerk` takes a `maxSlots` parameter whose only caller passes `perks.MaxPerkSlots` (`gui/guisquads/squadeditor_perks.go:165`).
-- Problem: Role restrictions are advertised to the player and do nothing. Unlock gating can be bypassed by any non-GUI caller. The slot cap is a constant that is also a parameter.
-- Direction: Decide whether roles restrict equipping; either enforce in `EquipPerk` or delete the field from data and UI. Move the unlock check to one system-level function (it needs `progression`, which already imports `perks`, so put a `CanEquipPerk`-style check in `progression` or pass an `isUnlocked` predicate). Drop the `maxSlots` parameter.
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 11, D9): roles are deleted from data, code and UI; `progression.EquipPerk` checks the owner's unlocks and the slot rules; `perks.EquipPerk` lost `maxSlots`.*
 
 ##### [Medium] Perk numbers live in three places
 - Evidence: `resources/assets/gamedata/perkbalanceconfig.json` (authoritative), `perkdata.json` descriptions ("+30% damage dealt, but +20% damage received", "+35% damage on squad's first attack"), and Go comments above each behavior (`perks/behaviors_stateless.go:41,55,68,86,146,170,224`).
@@ -1977,6 +1906,7 @@ The layering is sound and should be kept. The problems are in three other places
 - Effort: S. Risk: low.
 
 ##### [Low] Perk definition loading does not follow the templates conventions
+- *Status 2026-12-13 (Tier 1 item 13): loading goes through `Loader[T]` with a validator and returns errors. Still open: integer enums for tier/category in JSON, and the `PerkTier` wording.*
 - Evidence: `perks/registry.go:127-196` (own file read; logs each problem *and* returns it; skips bad entries and continues; integer enums for tier/category); `perks/registry.go:12-18` describes `PerkTier` as "implementation complexity", which is not a gameplay concept.
 - Direction: Use `templates.Loader[T]` with a `Validate` func; return errors without also logging; switch tier/category to strings in JSON. Same for `LoadPerkBalanceConfig`.
 - Effort: S. Risk: low.
@@ -2017,23 +1947,9 @@ The layering is sound and should be kept. The problems are in three other places
 
 #### Design findings
 
-##### [High] Equip state is stored twice and kept in sync by hand
-- Evidence: `artifacts/components.go:11-20` (`EquipmentData.EquippedArtifacts` on the squad; `ArtifactInstance.EquippedOn` in the player inventory); `artifacts/system.go:83-177` (equip/unequip write both, with manual rollback); both are saved (`setup/savesystem/chunks/gear_chunk.go:72,87`). Squad destruction does not touch either: `tactical/combat/combatdisposal/squad_removal.go:27-41` → `squadcore.DisposeSquadAndUnits`; the only caller of `UnequipArtifact` is `gui/guisquads/artifact_refresh.go:370`.
-- Problem: When a player squad carrying artifacts is destroyed, the inventory instances keep `EquippedOn` pointing at a disposed entity. They are neither available nor removable (`RemoveArtifactFromInventory` only removes unequipped instances), and the GUI resolves a squad name for a dead ID.
-- Direction: Keep one source. The squad's `EquippedArtifacts` list is the one combat reads, so keep that and reduce the inventory to owned counts per artifact ID; "available" is owned minus the number equipped across squads (one query). This deletes `ArtifactInstance`, `MarkArtifactEquipped`, `MarkArtifactAvailable`, both rollback branches and the `EquippedOn` remap in the gear chunk. Then decide the rule for a destroyed squad (artifact returns, or is lost) and implement it in one place.
-- Effort: M. Risk: medium (save format change).
+*Two findings removed 2026-12-13 (Tier 1 item 12): equip state stored twice, and charges/pending effects kept in a service object keyed by behavior name. Both are fixed; see the item.*
 
-##### [Medium] Charges and pending effects are combat state kept in a service object, keyed only by behavior name
-- Evidence: `artifacts/artifactcharges.go:15-19` (maps keyed by behavior string); `tactical/combat/combatservices/power_orchestrator.go:33-52` (tracker owned by the orchestrator); `artifacts/pending_effects.go:34-112`; `artifacts/dispatcher.go:54-79`; `artifacts/behaviors.go:81-114`.
-- Problem: CLAUDE.md puts game state in ECS components; this is the one piece of combat state in the slice that is not. Because the key is the behavior, two squads with a copy of the same artifact share one charge (the inventory explicitly supports multiple copies), and the tracker cannot tell factions apart. The pending queue needs `Add`/`AddBroadcast`/`Consume`/`Keys`, a broadcast flag, and special dispatch for "behaviors with pending effects", and `applyPendingEffects` consumes every queued entry for a behavior even when its target is not in the faction being reset (harmless only because every battle currently has exactly two factions).
-- Direction: A deferred effect is "something happens to squad X at its next reset". Store that on the target squad's `ActionStateData` (for example a skip-next-turn flag and a next-turn movement penalty) and let the reset consume it; the pending queue, its dispatch branch and the broadcast mode go away. Store charge usage on the squad that holds the artifact (a small component created at combat init, like `PerkRoundState`). If "one charge per behavior per battle regardless of copies" is the intended rule, write it down and block equipping duplicates.
-- Effort: M. Risk: medium.
-
-##### [Medium] Activation is validated in the GUI, and the GUI assembles the simulation context
-- Evidence: `gui/guiartifacts/artifact_handler.go:150-161` (GUI builds `BehaviorContext` from `CombatService` internals and passes a nil logger); `:71-87` (friendly/enemy target check lives here); `artifacts/registry.go:48-57` (`ActivateArtifact` checks only "is player-activated"); `artifacts/behaviors.go:179-194,297-314` (Twin Strike and Echo Drums never check that the target is friendly, or that any squad has the artifact equipped).
-- Problem: The simulation entry point accepts activations the rules forbid, and the same dispatcher that owns manager, cache, tracker and logger is bypassed, which is why activation log lines are silently dropped.
-- Direction: Add one activation method on `ArtifactDispatcher` (or `CombatService`) that takes behavior key + target, builds the context itself, checks target type against `TargetType()`, checks the artifact is equipped by the acting faction, then calls `Activate`. The GUI handler shrinks to input handling.
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 11): `CombatService.ActivateArtifact` → `ArtifactDispatcher.Activate` checks turn, carrier, charge and target side and builds the context with the combat logger.*
 
 ##### [Low] Slack in the behavior contract
 - Evidence: `ArtifactBehavior.OnTurnEnd` (`artifacts/behavior.go:59`) has no overriding implementation, yet `DispatchOnTurnEnd` sorts and iterates all behaviors every turn (`artifacts/dispatcher.go:100-106`); `ChargeType()` is declared per behavior (`behaviors.go:231,295`) but each `Activate` hardcodes the charge type again in `UseCharge` (`:274,309`) and `ChargeType()` is read only by the GUI (`gui/guiartifacts/artifact_panel.go:81`); `requireCharge` always says "already used this battle" (`behaviors.go:49`); `ArtifactDefinition.Behavior` duplicates the ID for every major artifact (`templates/artifactdefinitions.go:67-70`); `TierMinor`/`TierMajor` are unused while the GUI compares against the literal `"major"` (`gui/guiartifacts/artifact_handler.go:113`).
@@ -2052,18 +1968,15 @@ The layering is sound and should be kept. The problems are in three other places
 
 #### Mechanics notes
 - "Once per round" charges refresh at every faction turn end (`artifacts/dispatcher.go:101`), not at round wrap. With two factions and player-only activation the result is the same; the name is misleading in the same way as the perk reset.
-- Twin Strike's comment says it "grants bonus attack flag" (`behaviors.go:170`) but it resets `HasActed`; the actual `BonusAttackActive` flag in `combatstate` is never set to true anywhere (see `tactical/combat/combatstate`).
 - No production code adds artifacts to the inventory; `AddArtifactToInventory` is called only from `testing/bootstrap/initial_artifacts.go:31`.
 
 #### Probable bugs
-- **Artifacts on a destroyed player squad become permanently stuck** (confidence: medium-high; traced as described in the first finding, not reproduced in-game).
-- **Activation log lines are never emitted** (confidence: high). `gui/guiartifacts/artifact_handler.go:155` passes `nil` as logger, so every `ctx.Log(..., "activated")` in `behaviors.go` is a no-op for the only activation path.
-- **Deferred effects aimed at a faction that is not next in turn order would be consumed and discarded** (confidence: high in code, latent: all encounters use `CreateFactionPair`).
+- *Bug removed 2026-12-13 (Tier 1 item 12) (C19): a destroyed squad no longer exists, so its artifacts count as available again.*
+- *Bug removed 2026-12-13 (Tier 1 item 11): activation goes through the dispatcher, which carries the combat logger.*
+- *Bug removed 2026-12-13 (Tier 1 item 12): a deferred effect is a component on the squad it will hit and is consumed by that squad's own turn start.*
 
 #### Dead code
-- `TierMinor`, `TierMajor` (`artifacts/components.go:37-40`): no references.
-- `RemoveArtifactFromInventory` (`artifacts/system.go:34`), `PendingEffectQueue.Has` and `.Count` (`artifacts/pending_effects.go:87,105`): tests only.
-- `ArtifactBehavior.OnTurnEnd`: never overridden.
+- `RemoveArtifactFromInventory` (`artifacts/system.go`): tests only. (`TierMinor`/`TierMajor`, `ArtifactBehavior.OnTurnEnd` and `PendingEffectQueue` no longer exist; rechecked 2026-12-21.)
 
 #### Leave alone
 - `behaviors.go` as a single file with one small type per artifact, and the three charge/pending helpers at its top.
@@ -2079,11 +1992,7 @@ The layering is sound and should be kept. The problems are in three other places
 
 #### Design findings
 
-##### [High] Effects mutate base `Attributes` in place and undo by inverse arithmetic
-- Evidence: `effects/system.go:29` (apply), `:127,166` (reverse), `:172-196` (each stat clamped with `max(0, …)` on both apply and reverse); cleanup is one call site, `tactical/combat/combatservices/combat_service.go:257-279`, filtered by faction membership; `mind/encounter/exit_hooks.go:56-64` strips faction membership from garrison squads *before* `TeardownCombat` runs.
-- Problem: (a) Apply and reverse are not inverses when the clamp engages: a −2 armor debuff on a unit with 1 armor lowers it by 1 and later raises it by 2. Stacked debuffs make this reachable with current spell data (`weaken`, armor −2 spells against low-armor units). (b) The unit's real stats are only correct if cleanup runs; any exit path that skips it bakes battle-long artifact bonuses into base stats, and they are applied again next battle. (c) Strength changes move `GetMaxHealth()` (`core/common/commoncomponents.go:76-78`) without touching `CurrentHealth`, so a unit can sit above max HP after a buff expires or a debuff lands.
-- Direction: Minimum fix: store the delta actually applied in `ActiveEffect` and reverse exactly that; make cleanup independent of faction membership (remove effects for every unit of the squads in the combat, or do it inside the same function that strips combat components). Cleaner alternative if stat reads can be funnelled: never mutate base stats and compute effective stats from base + active effects; that is a larger change touching every `Attributes` reader, so only do it if another reason appears.
-- Effort: S for the minimum fix, L for effective-stat computation. Risk: low / high.
+*Finding removed 2026-12-13 (Tier 1 item 12): effects now record and reverse the applied delta, and cleanup covers every unit. Effects still change base attributes in place; computing effective stats instead remains an open, L-sized option.*
 
 ##### [Medium] Stat names are parsed at apply time, and the modifier shape is declared three times
 - Evidence: `effects/system.go:71-76` (unknown stat → log line, modifier skipped, at cast time); identical structs `effects.StatModifier` (`effects/components.go:53-56`), `templates.SpellStatModifier` (`templates/spelldefinitions.go:28`), `templates.ArtifactStatModifier` (`templates/artifactdefinitions.go:6-9`); two copy loops to convert between them (`spells/system.go:213-216`, `artifacts/system.go:201-204`).
@@ -2101,12 +2010,11 @@ The layering is sound and should be kept. The problems are in three other places
 - In `ResetSquadActions` the squad's movement for the turn is computed before effects are ticked (`turnmanager.go:92-97`), so a movement modifier that expires this turn still applies to this turn's movement.
 
 #### Probable bugs
-- **Permanent stat drift from clamped debuffs** (confidence: high in code; needs a debuff larger than the current stat, reachable by stacking).
-- **Garrison squads keep battle effects after a successful garrison defense** (confidence: medium). Order traced: `OnBeforeTeardown` strips membership (`mind/encounter/exit_hooks.go:63`), then `cleanupEffects` selects units by player-controlled faction membership and no longer finds them. Depends on whether garrison squads belong to the player-controlled faction in that combat type, which I did not trace.
+- *Bug removed 2026-12-13 (Tier 1 item 12) (C15): removal subtracts the recorded delta.*
+- *Bug removed 2026-12-13 (Tier 1 item 12): `effects.RemoveAllEffectsInWorld` clears every unit with effects, whatever its faction membership, so garrison squads are covered.*
 
 #### Dead code
-- `ActiveEffectsTag` (`effects/init.go:12`): never queried.
-- `SourceAbility`, `SourcePerk`: unused; `GetActiveEffects` and `ApplyEffectToUnits` are used only inside the package and could be unexported.
+- `GetActiveEffects` and `ApplyEffectToUnits` are used only inside the package and could be unexported. (`ActiveEffectsTag`, `SourceAbility` and `SourcePerk` no longer exist; rechecked 2026-12-21.)
 
 #### Leave alone
 - The package boundary (imports only `core/common`), the single `ActiveEffectsData` component, and `ApplyStatModifiers` as the one entry point shared by spells and artifacts.
@@ -2120,17 +2028,10 @@ The layering is sound and should be kept. The problems are in three other places
 
 #### Design findings
 
-##### [High] `SpellBookData` is a snapshot of data that changes
-- Evidence: `spells/system.go:45-63` (spellbook = leader unit type's spells ∩ commander's unlocked spells, computed once); only caller is `setup/gamesetup/initial_squads.go:83`; the only other writer is save load (`setup/savesystem/chunks/squad_chunk.go:297`); `progression.UnlockSpell` (`progression/library.go:126-132`) updates only the commander.
-- Problem: This is the "cached relationship" the project's ECS rules forbid. Unlocking a spell does not add it to any existing squad; changing a squad's leader does not change its spells; squads created after game start never get spells or mana at all. The snapshot is also saved, so stale data persists.
-- Direction: Delete `SpellBookData`. Make `GetAllSpells(squadID)` a query: leader unit type → `templates.GetSpellsForUnitType` → filter by the owning commander's library. Keep `ManaData`, and attach it wherever squads are created (or lazily on first query). This also removes the creation-order dependency documented at `spells/system.go:38-44`.
-- Effort: S-M. Risk: medium (save format; no tests in this package).
+*Finding removed 2026-12-13 (Tier 1 item 12): `SpellBookData` is deleted; the spell list is a query.*
 
-##### [Medium] Spell damage bypasses the combat damage path, and casting rules live in the GUI
-- Evidence: `spells/system.go:152-204` writes `CurrentHealth` directly and handles squad destruction itself; the physical path records damage, applies it, disposes dead units and fires the attack-complete event (`combatcore/combatactionsystem.go:181-213`); "casting uses the squad's action" is applied by the GUI after the call (`gui/guispells/spell_handler.go:310`); AoE target resolution and the enemy-only filter are in `gui/guispells/spell_handler.go:203-232`; `ExecuteSpellCast` checks mana and spellbook but not whether the squad has already acted, whose turn it is, or whether targets are legal.
-- Problem: Two implementations of "apply damage to units, then handle a wiped squad" that already differ: spell kills do not dispose dead units in surviving squads, are not recorded by the battle recorder, and fire no completion event (so GUI refresh and perk tracking depend on the caller). Any second caller of `ExecuteSpellCast` (AI) must re-implement the GUI's rules.
-- Direction: Have `ExecuteSpellCast` validate and mark the caster's action itself, and route spell damage through the same "record damage → apply → dispose → notify" steps the attack path uses (a shared function in the combat packages that takes a damage-by-unit map would serve both). Keeping spells out of perk hooks is a stated design decision and can stay.
-- Effort: M. Risk: medium (no tests).
+##### [Medium] Spell damage bypasses the combat damage path
+*Status 2026-12-13: the casting rules are in `spells.ExecuteSpellCast` (Tier 1 item 11) and spells share the casualty step `combatdisposal.ResolveSquadCasualties` with attacks (Tier 1 item 7, C20). Still open: spells write HP themselves, are not recorded by the battle recorder and fire no completion event.*
 
 ##### [Low] Small inconsistencies in the cast path
 - Evidence: mana is checked before spellbook membership (`spells/system.go:124-134`); an unrecognized `EffectType` spends mana and reports success (`:140-148`); mana defaults come from `templates.GameConfig.Commander` although mana is per squad (`:61-62`).
@@ -2142,11 +2043,10 @@ The layering is sound and should be kept. The problems are in three other places
 - Enemy squads never receive a spellbook, and the AI cannot cast (`mind/ai/ai_controller.go:86` TODO).
 
 #### Probable bugs
-- **Newly unlocked spells never become castable for existing squads** (confidence: high; by grep there is no writer of `SpellBookComponent` after creation/load).
-- **Units killed by a spell in a surviving squad are not disposed until that squad is next in a physical attack** (confidence: medium; `DisposeDeadUnitsInSquad` is called only from `combatactionsystem.go:203,206`. Impact depends on how many readers filter on alive units).
+- *Bug removed 2026-12-13 (Tier 1 item 7) (C20).*
 
 #### Dead code
-- `ManaTag`, `SpellBookTag` and their `WorldTags` entries (`spells/init.go:15-19`): never queried or read.
+- *Rechecked 2026-12-21: `ManaTag` and `SpellBookTag` no longer exist.*
 
 #### Leave alone
 - `queries.go` and the component definitions other than the spellbook. Spell definitions living in `templates` is fine.
@@ -2193,10 +2093,7 @@ The layering is sound and should be kept. The problems are in three other places
 - Direction: Use typed ID slices, or correct the comment. If the save chunk is being touched anyway, giving `ProgressionData` two fields of one small `{Points, Unlocked}` struct would let the shared logic be plain methods with no closures. Not worth a change on its own.
 - Effort: S. Risk: low.
 
-##### [Low] Unlock checks are consumed inconsistently
-- Evidence: spells apply the library at squad creation inside the system layer (`spells/system.go:68-84`); perks apply it only in the GUI list filter (`gui/guisquads/squadeditor_perks.go:89`).
-- Direction: Covered by the perks and spells findings; after those, both layers should ask `progression` at the point of use (equip / cast-list query).
-- Effort: n/a.
+*Finding removed 2026-12-13 (Tier 1 items 11 and 12): both ask `progression` at the point of use, `progression.EquipPerk` for perks and `spells.GetSquadSpellIDs` for the cast list.*
 
 #### Dead code
 - `ProgressionTag` and `WorldTags["progression"]` (`progression/init.go:12-13`): never read.
@@ -2284,10 +2181,8 @@ After this, `mind` = `ai` + `behavior` + `evaluation` + `spawning`, it imports o
 - Direction: One `combatstate` query returning active enemy squad IDs for a faction; four loops collapse to one call.
 - Effort: S. Risk: low.
 
-##### [Low] `WaitAction` writes `ActionStateData` fields directly; unconditional `[AI]` prints
-- Evidence: `mind/ai/action_evaluator.go:91-96` (bypasses the `combatstate` mark-as-acted helpers used elsewhere); `:66-77` prints on every attack regardless of `config.DEBUG_MODE`.
-- Direction: Use the `combatstate` helper; gate prints like `combatlifecycle/reward.go` does.
-- Effort: S. Risk: low.
+##### [Low] Unconditional `[AI]` prints
+*Status 2026-12-13 (Tier 1 item 10): `WaitAction` calls `combatstate.EndSquadTurn`. Still open: `mind/ai/action_evaluator.go` prints on every attack regardless of `config.DEBUG_MODE`.*
 
 #### Mechanics notes
 - **No "stay here" baseline.** Candidate tiles exclude the current tile (`core/common/grid_movement.go:27`) and the only alternative to moving is `WaitAction` at a fixed 0 (`action_evaluator.go:127-130`). Tile scores sit on an absolute scale around 50, so the AI moves whenever any reachable tile scores above 0, even when its current tile would score higher.
@@ -2324,16 +2219,10 @@ After this, `mind` = `ai` + `behavior` + `evaluation` + `spawning`, it imports o
 - Direction: One struct holding `map[squadID]map[int]float64`, with `Update()` (rebuild for all active squads of all factions) and the two getters. No per-faction or per-squad objects.
 - Effort: S-M. Risk: low (tests exist in `dangerlevel_test.go` and will need adjusting).
 
-##### [Medium] Code-side defaults duplicate values the loader already guarantees
-- Evidence: `mind/behavior/threat_constants.go:9-12,51,65,80,94,105,133-138,150,159-161` against `templates/validation.go:196-229` (every role required; all `threatCalculation` values and `healRadius` must be positive).
-- Problem: A second source of truth for every AI knob, reachable only when config is not loaded (tests). The file itself says at `:114-116` that mirrored fallbacks "silently rot", then keeps eight of them.
-- Direction: Read the validated config directly; delete the `if > 0` fallbacks. Tests that need values load the fixture config (or set the template struct).
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 13): `threat_constants.go` reads the validated config directly; the validator now also requires positive shared weights and at least one positive positional risk weight.*
 
-##### [Low] Dead constructor plumbing and oversized helper struct
-- Evidence: `cache *combatstate.CombatQueryCache` is stored in `ThreatLayerBase` (`threat_layers.go:14`), `CompositeThreatEvaluator` (`threat_composite.go:17`), `FactionThreatLevel` and `SquadThreatLevel` (`dangerlevel.go:80,121`) and threaded through six constructors, but never read (only passed on). `UnitCombatData` (`threat_queries.go:15-22`) has six fields; only `AttackType` and `AttackRange` are read, and `GetUnitCombatData` returns nil for a unit lacking `Attributes` it never uses. Its doc comment claims it is used by `evaluation`, which cannot import `behavior`.
-- Direction: Drop the `cache` parameter everywhere in this package; reduce `GetUnitCombatData` to the two values used.
-- Effort: S. Risk: low.
+##### [Low] Oversized helper struct
+*Status 2026-12-13 (Tier 1 item 10): the `cache` parameter is gone from every constructor in the package. Still open: `UnitCombatData` (`threat_queries.go`) has six fields and only `AttackType` and `AttackRange` are read.*
 
 #### Mechanics notes
 - **Support and positional layers are numerically inert in AI scoring.** `GetRoleWeightedThreat` (`threat_composite.go:74-77`) sums four terms on very different scales: melee threat and ranged pressure are sums of squad power (the shipped config normalizes engagement pressure at 200 and sets the retreat-safe threshold at 10, `resources/assets/gamedata/aiconfig.json`), while positional risk is a 0-1 blend × 0.5 (`threat_positional.go:322-333`) and support value is 0-1 per wounded ally × at most 1 (`threat_support.go:52,75`). Against hardcoded bonuses of 5-20 in `mind/ai`, the 333-line positional layer contributes under one point. Consequence: three of the five `aiCompetence` difficulty knobs (`templates/difficulty.go:128-132`: flanking range, isolation threshold, retreat threshold) and the positional weight change essentially nothing. (Confidence: medium-high; derived from the formulas' ranges, not measured in play.) Decide one of: normalize all layers to a common range before weighting, or keep these layers for the threat overlay only and stop presenting them as AI inputs.
@@ -2368,11 +2257,7 @@ After this, `mind` = `ai` + `behavior` + `evaluation` + `spawning`, it imports o
 - Direction: One pure function taking the inputs both paths have (attributes, role, attack type, cover value). The entity path extracts those from components; the template path from template fields. Decide whether healing counts and apply it in the one place. Remove `leaderBonus` from JSON/schema or use it.
 - Effort: S. Risk: medium (changes enemy budgets slightly; tests exist).
 
-##### [Medium] "Power profile" is a one-entry abstraction with three spellings
-- Evidence: one profile in `resources/assets/gamedata/powerconfig.json`; `GetPowerConfigByProfile("Balanced")` at `mind/behavior/dangerlevel.go:139`, `DefaultPowerProfile` const at `mind/spawning/types.go:35`, and `"balanced"` (lowercase) at `campaign/raid/deployment.go:68`. The lookup is case-sensitive (`power_config.go:40-41`) and falls back silently to hardcoded weights (`:50-56`).
-- Problem: The raid call already misses the JSON profile and uses the code defaults; today they are equal, so behaviour is unchanged, but the first JSON tuning pass will make raid deployment diverge without any error. `PowerConfig` also mirrors the template profile struct field for field, and a new one is allocated per squad per threat update.
-- Direction: Replace with a single accessor returning the (validated) config; no name parameter. If multiple profiles are ever needed, reintroduce with typed constants and an error on miss.
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 13): `evaluation.GetPowerConfig()` is the single accessor, with no name parameter; `templates.DefaultPowerProfile` is the one spelling, used by the validator. A `PowerConfig` is still allocated per call.*
 
 ##### [Low] Unused parameters, duplicated bonus code, hardcoded fallbacks, oversized exports
 - Evidence: `config` unused in `CalculateOffensivePower` (`power.go:57`), `CalculateDefensivePower` (`:73`); `attr` and `config` unused in `CalculateUtilityPower` (`:97-102`). Composition bonus computed in `CalculateSquadCompositionBonus` (`:169-191`) and again inline in `CalculateSquadPowerByRange` (`:221,238-240,287`). `healthRatio` arithmetic at `:75-78` reduces to `CurrentHealth`. Fallback tables at `roles.go:30-40,51-63` and `power_config.go:24-29` duplicate validated JSON. Ten exported identifiers are used only inside the package.
@@ -2441,7 +2326,7 @@ After this, `mind` = `ai` + `behavior` + `evaluation` + `spawning`, it imports o
 - Effort: S. Risk: low.
 
 #### Probable bugs
-- **`CountDeadUnits` always returns 0 at combat exit (confidence: high).** `casualties.go:22-32` counts units with `CurrentHealth <= 0` in the given squads. But a destroyed squad and all its units are disposed during combat (`tactical/combat/combatcore/combatactionsystem.go:194-199` → `tactical/combat/combatdisposal/squad_removal.go:37-38` → `squadcore.DisposeSquadAndUnits`), and dead units in surviving squads are disposed after every attack (`combatactionsystem.go:202-207`). By the time a resolver runs there are no dead unit entities left to count. Effect is described under mind/encounter (threats can never be weakened by winning). Raid already uses the workable approach: snapshot alive counts before combat and diff afterwards (`campaign/raid/raidrunner.go:222-233`).
+- *Bug removed 2026-12-13 (Tier 1 item 14): `CountDeadUnits` is deleted; the overworld resolver counts casualties as living enemy units at combat start minus living now (L7).*
 - **Arcana/Skill-only rewards are dropped (confidence: high, impact currently nil).** `exit.go:121` calls `Grant` only if gold, XP or mana is positive, but `Reward` also has `ArcanaPts` and `SkillPts`. `Grant` already skips zero fields, so the guard is both redundant and wrong; delete it. No current resolver produces such a reward.
 
 #### Dead code
@@ -2515,9 +2400,9 @@ After this, `mind` = `ai` + `behavior` + `evaluation` + `spawning`, it imports o
 - Overworld combat results reach the player only as `fmt.Printf` (nine unconditional prints in `resolvers.go`); `RewardText` is surfaced only by raid (`gui/guiraid/summary_panel.go:69-71`).
 
 #### Probable bugs
-- **Winning an overworld fight never weakens or destroys the threat (confidence: high).** `resolvers.go:44` uses `CountDeadUnits`, which is always 0 at exit (traced under combatlifecycle). So `damageDealt` (`:72`) is 0, intensity is unchanged, the `Intensity <= 0` destroy branch (`:85-105`) is unreachable from a normal win, and every victory takes the "weakened" branch: half rewards (`:108`), growth progress reset, and a log line reporting the same intensity as before.
-- **Fighting an NPC-garrisoned node disposes the garrison and leaves the node unattackable (confidence: medium-high).** `encounter_setup.go:55-58` uses `garrisonData.SquadIDs` as the enemy list. Teardown disposes all enemy squads on every exit reason (`combatlifecycle/exit.go:189-191` → `combatservices/combat_service.go:238,334-340`), and destroyed squads are disposed mid-combat anyway. The node's `GarrisonData.SquadIDs` still lists them, `IsNodeGarrisoned` stays true so the faction never re-garrisons (`campaign/overworld/faction/system.go:243-245`), and the next attack fails in `AddSquadToFaction` with "squad N not found" (`tactical/combat/combatstate/combatfactionmanager.go:62-65`), leaking factions as described above. Since victory does not destroy the node (previous bug), this is reachable after any outcome.
-- **Auto-deploy can pull garrisoned squads into a field battle (confidence: medium).** When no squad is deployed, `encounter_setup.go:86-93` marks every squad in `roster.OwnedSquads` deployed without checking `GarrisonedAtNodeID`; garrisoned squads remain in `OwnedSquads` (`campaign/overworld/garrison/queries.go:33-41` filters them by that field).
+- *Bug removed 2026-12-13 (Tier 1 item 14) (L7): see the item.*
+- *Bug removed 2026-12-13 (Tier 1 item 14) (L8): a disposed garrison squad is no longer part of any garrison, so the node reads as ungarrisoned, the faction can re-garrison it, and the next fight generates enemies normally.*
+- *Bug removed 2026-12-13 (Tier 1 item 14) (L14): auto-deploy skips squads with `GarrisonedAtNodeID` set.*
 - `exit_hooks.go:36` marks the encounter defeated on `IsPlayerVictory` even when the exit reason is flee (flee takes precedence in `DetermineExitReason`). Harmless today because the flag is dead.
 
 #### Dead code
@@ -2561,6 +2446,7 @@ After this, `mind` = `ai` + `behavior` + `evaluation` + `spawning`, it imports o
 - Effort: S. Risk: low.
 
 ##### [Low] Staging struct with unused fields; hardcoded fallbacks; duplicated positions call
+- *Status 2026-12-13 (Tier 1 item 13): the hardcoded difficulty row and the literal default level are gone (`templates.DefaultEncounterLevel`, required by the encounter loader). The rest is open.*
 - Evidence: `enemySquadSpec.Power`, `.Type`, `.Name` (`types.go:39-45`) are never read; `util.go:96-107` hardcodes a difficulty row and `squadscreation.go:165` a default level 3, both shadowing JSON; `encounter_setup.go:58` repeats the enemy-ring call from `squadscreation.go:34`; the package doc comment still says "Package generation" (`types.go:1`).
 - Direction: Return IDs and positions directly; drop fallbacks (validated at load); export one `GenerateEnemyPositions(center, n)`.
 - Effort: S. Risk: low.
@@ -2591,7 +2477,7 @@ All paths are repo-relative. "Unused" means the identifier was grepped across th
 
 **Ten overworld sub-packages is the wrong granularity.** 3,300 lines are split into ten packages of 50–510 lines each (apart from `core` at 1,177). The split does not give encapsulation:
 
-- Every component type, tag, view, config accessor, event type, and the registry live in `core`, because every sub-package and five outside packages need them. The sub-packages own functions but not their data. `core.GarrisonData` is mutated by `garrison`, read by `faction` and `mind/encounter`; `core.OverworldNodeData` is mutated by `node`, `threat`, `garrison`, and `mind/encounter/resolvers.go`.
+- Every component type, tag, view, config accessor, event type, and the registry live in `core`, because every sub-package and five outside packages need them. The sub-packages own functions but not their data. (`core.GarrisonData` was the other example until Tier 1 item 14 deleted it.) `core.OverworldNodeData` is mutated by `node`, `threat`, `garrison`, and `mind/encounter/resolvers.go`.
 - The dependency order is strictly linear (`ids` ← `core` ← `node`/`influence`/`garrison` ← `threat` ← `faction` ← `tick`), so there is no cycle the split is protecting against. `tick/tickmanager.go:3-4` says the package exists to "break the circular dependency", but that cycle only exists because of the split.
 - Functions are exported only because their sole caller is in a sibling package: `faction.ExpandTerritory`, `FortifyTerritory`, `ExecuteRaid`, `AbandonTerritory`, `EvaluateFactionIntent`, `threat.EvolveThreatNode`, `ExecuteThreatEvolutionEffect`, `SpreadCorruption`, the four `core.Get*ScoringParams` getters (used only by `faction/scoring.go`).
 
@@ -2601,7 +2487,7 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 
 **What `core` works around.** Nothing structural; it is the shared kernel that the sub-package split forced into existence. It also absorbed things that are not shared at all (faction scoring getters, the event recorder session API, walkability grid).
 
-**The overworld cannot be saved, won, or lost.** There is no overworld save chunk (`setup/savesystem/chunks/` has commander, gear, map, player, progression, raid, squad). The `victory` package is imported by nothing, so `CheckVictoryCondition` never runs and `TickStateData.IsGameOver` is never set to true. These are facts about the current state, not necessarily defects, but they decide how much of the overworld code is live. See the `victory` and cross-package sections.
+**The overworld cannot be saved.** There is no overworld save chunk (`setup/savesystem/chunks/` has commander, gear, map, player, progression, raid, squad); that is Tier 1 item 17. *It can be won and lost since 2026-12-13 (Tier 1 item 14).*
 
 ---
 
@@ -2612,6 +2498,7 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 #### Design findings
 
 ##### [High] Faction identity has four representations that must be kept in sync by hand
+- *Status 2026-12-13 (Tier 1 item 13): the hand-written switch in gamesetup is replaced by `core.ParseFactionType` (derived from `String()`), and `initialsetup.json` faction names are checked against it at load. The enum-versus-ID duplication itself is open.*
 - Evidence: `FactionType` int enum + `String()` (core/types.go:56-94); `ids.FactionID` string documented as "matches FactionType.String() at runtime" (ids/ids.go:24-26); `ids.OwnerID` built from the same string (core/types.go:99-106); lowercase names in `initialsetup.json` mapped by a hand-written switch (setup/gamesetup/initial_factions.go:42-54, which has no case for `FactionBeasts`); `templates.FactionArchetypeTemplates` keyed by `FactionType.String()` (faction/archetype.go:23-24). `OverworldFactionData.FactionID` (core/components.go:42) is a fifth thing: the entity's own ID, never read.
 - Problem: Adding or renaming a faction means editing an enum, a `String()` switch, a second switch in gamesetup, and three JSON files, with only string equality tying them together. The comment on `ThreatType` says new types can be added "via JSON without code changes" (core/types.go:15), which is not true for factions.
 - Direction: Make `ids.FactionID` the only faction identity. Delete the `FactionType` enum and its `String()`; `OverworldFactionData` stores a `FactionID`; `OwnerID(factionID)` is the conversion. `initialsetup.json` uses the same IDs as `nodeDefinitions.json`, validated against the registry at load. This also removes the zero-value sentinel bug in `victory` (below).
@@ -2635,11 +2522,7 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 - Direction: Delete the write-only fields. Replace `TerritorySize` with `len(OwnedTiles)`. Decide whether containment is a mechanic (see Mechanics notes); if not, delete `IsContained`, `GetContainmentSlowdown`, and the config/difficulty keys behind it.
 - Effort: S. Risk: low.
 
-##### [Medium] Influence radius is derived state recomputed in three places, and one path forgets
-- Evidence: `radius = BaseRadius + Intensity` at node/system.go:59-63, threat/system.go:130, mind/encounter/resolvers.go:145. The weakened-but-not-destroyed victory path lowers `Intensity` without touching `InfluenceData` (mind/encounter/resolvers.go:72-74, 107-128).
-- Problem: Cached derived value with three writers. See Probable bugs.
-- Direction: One `SetNodeIntensity(entity, nodeData, n)` in the overworld package that clamps to max and updates `InfluenceData`; all three sites call it. Or drop the cached radius and compute it in `collectAllNodes` (influence/queries.go:49) and the renderer.
-- Effort: S. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 14): `threat.SetThreatIntensity` is the one place a threat's intensity changes (growth, victory, defeat); it clamps to 0..max and sets the radius.*
 
 ##### [Medium] The event system has no in-game consumer
 - Evidence: `LogEvent` (core/events.go:85) appends to `EventLog.Events` and forwards to the recorder. Nothing reads `EventLog.Events` (the GUI event panel is fed by its own `logEvent(string)`, gui/guioverworld/overworldmode.go:300-314). The recorder is gated on `config.ENABLE_OVERWORLD_LOG_EXPORT = false` (core/config/config.go:25). `overworldlog` summaries key off `Data["threat_type"]`, `"intensity"`, `"tiles_gained"`, but every `LogEvent` call in the slice passes `nil` data; only `mind/encounter/resolvers.go` passes data.
@@ -2666,8 +2549,8 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 - Effort: M. Risk: medium.
 
 #### Probable bugs
-- **Influence radius not updated when a threat is weakened** (high). mind/encounter/resolvers.go:72-128 lowers `nodeData.Intensity` but leaves `InfluenceData.Radius` at the old value; the defeat path at 141-147 does update it. Radius then stays too large until the next evolution.
-- **`GetFortificationStrengthGain` ignores difficulty** (high). core/config.go:78-84 does `int(scale)` with no base value; scales are 0.6 / 1.0 / 1.4 (templates/difficulty_test.go:103, 134), which truncate to 0→1, 1, 1. The result is always 1.
+- *Bug removed 2026-12-13 (Tier 1 item 14) (W6).*
+- *Bug removed 2026-12-13 (Tier 1 item 14) (W5): base value `factionAI.fortificationStrengthGain` in `overworldconfig.json` times the difficulty scale; the fractional part is the chance of one extra point.*
 - **Placement UI order and default node type vary per run** (high). Map iteration in `GetPlaceableNodeTypes`, no sort in `gui/guinodeplacement`.
 - **`GetNodeByID` never returns nil when a default exists**, so the `nodeDef == nil` "unknown node type" checks at node/system.go:29, 81 and node/validation.go:83 never fire; an unknown ID silently creates a "default" node (medium; depends on `DefaultNodeTemplate` being present, which the shipped data has).
 
@@ -2762,7 +2645,7 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 - Direction: Fine as is. If it is never displayed, it could be a `map[EntityID]float64` returned from `UpdateInfluenceInteractions` and passed to `UpdateThreatNodes`. Not worth doing on its own.
 
 #### Probable bugs
-- **Nil dereference in `finalizeNetModifiers`** (high as written, low likelihood): `if data == nil || len(data.Interactions) == 0 { data.NetModifier = 1.0; continue }` at influence/system.go:92-95 writes through `data` when it is nil.
+- *Bug removed 2026-12-13 (Tier 1 item 14) (W6).*
 
 #### Leave alone
 - `ClassifyInteraction` and the top-2-per-type rule. Clear, data-driven, cheap at the node counts involved. O(N²) pair scan is fine and is documented.
@@ -2815,11 +2698,7 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 **Role:** Assign/remove player squads on nodes, create NPC garrisons, transfer node ownership. **Verdict:** Needs attention. The garrison relation is stored on both ends and goes stale, with a confirmed lockout bug.
 
 #### Design findings
-##### [High] Garrison membership is stored in two places and neither is cleaned up by combat
-- Evidence: `core.GarrisonData.SquadIDs` on the node and `squadcore.SquadData.GarrisonedAtNodeID` on the squad (garrison/system.go:52-67, 105-109). NPC garrisons set only the node side (172-175). `TransferNodeOwnership` removes the node side only (229-231). Combat teardown disposes enemy squads on every exit (tactical/combat/combatservices/combat_service.go:238) and nothing updates `GarrisonData` afterwards.
-- Problem: Bidirectional cached relation, contrary to the project's "query-based, don't cache relationships" rule, and it drifts in both directions. See the two bugs below.
-- Direction: Keep one side. `SquadData.GarrisonedAtNodeID` is enough: "garrison at node" becomes a query over squads (set it for NPC garrison squads too), and `GarrisonComponent` can be deleted. If the list is kept instead, add one `ClearGarrison(nodeID)` that fixes both sides and call it from ownership transfer and from the encounter resolvers.
-- Effort: M. Risk: medium (touches `mind/encounter`, `gui/guioverworld`, squad save chunk; no tests).
+*Finding removed 2026-12-13 (Tier 1 item 14): `SquadData.GarrisonedAtNodeID` is the only record; `garrison.SquadsAtNode` is a query; `core.GarrisonData` and `GarrisonComponent` are deleted. `garrison.ReleaseGarrison` frees owned squads and disposes NPC ones when a node changes owner or is destroyed.*
 
 ##### [Medium] `generateGarrisonUnits` ignores both of its parameters
 - Evidence: garrison/system.go:186-210 takes `factionType` and `level`, uses neither, and picks 3–4 units uniformly from the entire `unitdefs.Units` pool. The doc comment says "filtered by faction type preferences"; `CreateNPCGarrison`'s says "using power-budget generation".
@@ -2832,9 +2711,9 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 - Direction: Belongs with node code (moot if the packages merge).
 
 #### Probable bugs
-- **NPC-garrisoned threat node becomes un-attackable after one fight that does not destroy it** (high). Trace: `FortifyTerritory` → `CreateNPCGarrison` stores the squad ID in `GarrisonData` (garrison/system.go:172-175). Player attacks; `SpawnCombatEntities` uses `garrisonData.SquadIDs` as the enemy (mind/encounter/encounter_setup.go:55-57). On any exit `TeardownCombat` disposes those squads. If the node survives (weakened, defeat, or flee), `GarrisonData.SquadIDs` still lists the disposed ID, `IsNodeGarrisoned` stays true so Fortify never re-garrisons (faction/system.go:243), and the next attack fails in `AddSquadToFaction` with "squad N not found" (tactical/combat/combatstate/combatfactionmanager.go:62-65).
-- **Player squads can be stranded as "garrisoned" after a node is captured** (medium). `GarrisonDefenseResolver` transfers ownership on any non-victory including flee (mind/encounter/resolvers.go:199-212); `TransferNodeOwnership` removes `GarrisonComponent` but does not clear `GarrisonedAtNodeID` on surviving squads. They are then excluded by `GetAvailableSquadsForGarrison` (garrison/queries.go:39) and `RemoveSquadFromNode` fails with "node has no garrison" (garrison/system.go:86-88). Not verified end to end whether defeated defender squads are disposed elsewhere; the flee case leaves survivors for certain.
-- **NPC garrison squads leak when their node is destroyed without combat teardown covering them** (low). `node.DestroyNode` disposes only the node entity.
+- *Bug removed 2026-12-13 (Tier 1 item 14) (L8).*
+- *Bug removed 2026-12-13 (Tier 1 item 14) (L13): `TransferNodeOwnership` calls `ReleaseGarrison`.*
+- *Bug removed 2026-12-13 (Tier 1 item 14): `threat.DestroyThreatNode` calls `ReleaseGarrison`, which disposes unowned squads.*
 
 #### Dead code
 - `seen` map in `FindPlayerNodesNearFaction` (garrison/queries.go:55, 70-72): each node is visited once, so the check can never hit.
@@ -2856,6 +2735,7 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 - Effort: S. Risk: low.
 
 ##### [Low] Stale comments and unused parameters
+- *Status 2026-12-13 (Tier 1 item 14): the tick file header, the `InfluenceCache` comment and `AdvanceTick`'s unused `playerData` parameter are fixed. The always-nil error returns remain.*
 - Evidence: comment references a non-existent `InfluenceCache`/`influence_cache.go` (tick/tickmanager.go:77-78); file header says `manager.go` and lists "travel, victory" as orchestrated subsystems (1-4); doc says result contains "travel completion status" (41); `AdvanceTick`'s `playerData` parameter is unused; error returns from threat/faction updates are always nil.
 - Direction: Clean up. `AdvanceTick` should either call the victory check or the `IsGameOver` guard at 55-57 should go.
 - Effort: S. Risk: low.
@@ -2870,21 +2750,12 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 **Role:** Overworld win/lose evaluation. **Verdict:** Needs significant rework or deletion: the whole package is unreachable.
 
 #### Design findings
-##### [High] The package is dead; the overworld has no end condition
-- Evidence: No file in the repo imports `game_main/campaign/overworld/victory`. `CheckVictoryCondition`, `CreateVictoryStateEntity`, `CheckPlayerDefeat`, `GetTotalThreatInfluence`, `HasPlayerEliminatedAllThreats`, `HasPlayerDefeatedFactionType`, `GetVictoryState` have no callers. `TickStateData.IsGameOver` is read (tick/tickmanager.go:55, gui/guioverworld/overworldmode.go:267, 335) but never assigned true. `OverworldConfigTemplate.VictoryConditions` is read only here.
-- Problem: 191 lines plus the `VictoryState*`/`VictoryCondition` types, three `IsGameOver` branches, `EventVictory`/`EventDefeat`, and a JSON config block describe a feature that does not run. Anyone reading `tick` or the GUI would assume the game can end.
-- Direction: This is a product decision. Either wire it (call from `tick.AdvanceTick`, set `IsGameOver`, have the GUI react), fixing the issues below first, or delete the package and everything that only it uses. Do not leave it half-present.
-- Effort: S to delete, M to wire. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 14): `tick.AdvanceTick` calls `victory.CheckVictoryCondition` every tick and `endGame` sets `IsGameOver`. See the item for what the conditions now are.*
 
-##### [Medium] If kept: four copies of the same end-of-game block, and a rule mixed with file export
-- Evidence: log event + `core.FinalizeRecording` + `core.ClearRecording` repeated at victory/system.go:26-33, 46-53, 69-76, 88-95.
-- Direction: `CheckVictoryCondition` should return `(condition, reason)` and do nothing else; the caller logs and exports once.
+*Finding removed 2026-12-13 (Tier 1 item 14): `CheckVictoryCondition` returns `(condition, reason)` and only records the result; `tick.endGame` logs and exports once.*
 
 #### Probable bugs (latent, since the code does not run)
-- **Cannot target Necromancers for faction victory** (high): `TargetFactionType != core.FactionType(0)` is the "is configured" test (victory/system.go:82) and `FactionNecromancers` is 0.
-- **Instant victory when no threats exist** (medium): `HasPlayerEliminatedAllThreats` is true on any tick with zero threat nodes (victory/system.go:62, 123-127), including before the first spawn.
-- **Faction-defeat victory is unreachable**: no code ever removes a faction entity (see `faction` mechanics notes).
-- `VictoryAchieved = true` is set on defeat (victory/system.go:22).
+- *Four latent bugs removed 2026-12-13 (Tier 1 item 14): the faction-target and survival conditions are deleted (nothing could configure them, and no mechanic removes a faction); winning by elimination needs a threat to have existed (`VictoryStateData.ThreatsSeen`); `VictoryAchieved` is gone.*
 
 ---
 
@@ -2920,11 +2791,7 @@ Direction: collapse `core`, `node`, `threat`, `influence`, `faction`, `garrison`
 - Direction: `GarrisonSquadData` on the squad is the single record; "squads in room N" is a tag query. Delete `FloorStateData.GarrisonSquadIDs`, `RoomsCleared`, `RoomsTotal`, `GarrisonSquadData.IsDestroyed`; keep one of `IsComplete` / `IsFloorComplete`. `FloorStateData` may reduce to the reserve list or disappear. The save chunk shrinks with it.
 - Effort: M. Risk: medium (save format changes; allowed per the brief).
 
-##### [Medium] Config loading bypasses the templates pipeline and duplicates its defaults in Go
-- Evidence: `LoadRaidConfig`/`LoadArchetypeData` do their own `os.ReadFile` + `json.Unmarshal` (raid/config.go:69-82, archetypes.go:31-47), are called from game_main/setup.go:33-38 outside `LoadGameData`, and on failure the game prints a warning and continues. Eleven accessors return hardcoded fallbacks that mirror `raidconfig.json` value for value (config.go:98-185, rewards.go:73-86). Other code nil-checks `RaidConfig` and silently does nothing (raidrunner.go:192, recovery.go:13, 35, rewards.go:15, alert.go:80). `archetypes.go:45` uses bare `println`. There is no validation that archetype names in `archetypeAssignment` exist, that `monsterType` values resolve, or that the lists are non-empty.
-- Problem: Two sources of truth for every tuning value, a boot path that contradicts the project rule that `LoadGameData` is the single fatal point, and behaviour that differs by which nil check you hit (no recovery, zero rewards, alert frozen). A bad archetype name yields `GetArchetype → nil → InstantiateGarrisonSquad → 0` (garrison.go:96-97, 140-142), leaving a combat room with no squads that `TriggerRaidEncounter` refuses to start (raidrunner.go:153-155) and that can therefore never be cleared.
-- Direction: Move both files to `templates` with `Loader[T]` and validators (names resolve, monster types resolve, alert levels ordered, pools non-empty); fail at boot. Delete every fallback and every `RaidConfig == nil` check; accessors that only added a fallback go away.
-- Effort: M. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 13): both raid files load through `Loader[T]` with validators inside `LoadGameData`; the fallback accessors and `RaidConfig == nil` checks are deleted. The types stay in `campaign/raid`.*
 
 ##### [Low] Small inconsistencies
 - `RaidEncounterResolver` holds a `*RaidStateData` captured at `Prepare` and also re-queries `GetRaidState` in the same method (resolvers.go:17, 23, 32).
@@ -2998,10 +2865,7 @@ All claims below were checked by reading every non-test file in the slice and gr
 #### Design findings
 
 ##### [High] Mode input is dispatched with no awareness of dialogs, text focus, or the pointer being over a widget
-- Evidence: `gui/framework/modemanager.go:104-114` calls `currentMode.HandleInput` unconditionally, before `GetEbitenUI().Update()`. No file under `gui/`, `input/` or `game_main/` references `input.UIHovered`, `UI.HasFocus`, `UI.GetFocusedWidget` or `UI.IsWindowOpen` (grep returns nothing). Dialogs are opened with `GetEbitenUI().AddWindow(dialog)` at `gui/guisquads/squadeditor_roster.go:72,192,235,297` and `gui/guioverworld/overworld_input_handler.go:348`.
-- Problem: Each mode must defend itself against input meant for widgets, and none do. This is the root cause of two bugs listed under "Probable bugs" (hotkeys firing while typing a squad name; clicks on panels also hitting the map). Fixing it per mode would mean the same guard in 12 places.
-- Direction: Gate centrally in `UIModeManager.Update`. ebitenui v0.5.8 already exposes what is needed: `input.UIHovered` (pointer over a widget), `UI.GetFocusedWidget()` (a `*widget.TextInput` has focus) and `UI.IsWindowOpen`. When a text input is focused or a modal window is open, clear key-derived actions before calling `HandleInput`; when the pointer is over a widget, clear mouse-derived actions. A `BaseMode.ShowDialog(window)` helper that tracks open modals would replace the five raw `AddWindow` calls.
-- Effort: S/M. Risk: medium (touches every mode's input; no tests).
+*Finding removed 2026-12-13 (Tier 1 item 15): gated once in `ActionMap.ResolveInto`; dialogs open through `BaseMode.OpenDialog`.*
 
 ##### [High] The panel registry is an indirection with no remaining benefit, and half of it is dead
 - Evidence: 48 `framework.RegisterPanel` calls across 12 files; all 48 supply `OnCreate` (48 `OnCreate:` matches). `BuildRegisteredPanel` only uses `SpecName`, `Position`, `Width`, `Height` and `Content` when `OnCreate == nil` (`gui/framework/panelregistry.go:83-111,118-123`), so that branch never runs. `Content` is set 48 times (44 `ContentCustom`, 4 `ContentText`) and read by nothing reachable. Widgets are returned through `PanelResult.Custom map[string]interface{}` (78 writes) and pulled back out with `GetPanelWidget[T](panels, type, "key")` (74 reads), for example `gui/guisquads/squadeditormode.go:154-185`. Every `OnCreate` starts with a type assertion such as `mode.(*SquadEditorMode)`, which is the only reason `BaseMode.self` / `SetSelf` exist (`gui/framework/basemode.go:35,55`). Modes also add widgets outside the registry (`gui/guisquads/squadeditormode.go:146-147`).
@@ -3030,22 +2894,13 @@ All claims below were checked by reading every non-test file in the slice and gr
 - Effort: M. Risk: low.
 
 ##### [Medium] Mode identity and transitions are stringly typed and inconsistent
-- Evidence: Each of the 12 modes sets its name twice, once in the constructor (`SetModeName("squad_editor")`, needed because `RegisterMode` reads the name before `Initialize`, `modemanager.go:42`) and again in `ModeConfig.ModeName`. About 20 further sites look modes up by literal (`GetMode("combat")`, `GetMode("unit_purchase")`, `fromMode.GetModeName() == "combat_animation"`), and `GameModeCoordinator.EnterCombatMode` hardcodes `"combat"` (`coordinator.go:190`). Transitions are written as `if m, ok := GetMode(name); ok { RequestTransition(m, reason) }`, which does nothing when the name is wrong. Five sites call the immediate `SetMode` from inside callbacks (`gui/guioverworld/overworld_panels_registry.go:90`, `overworld_input_handler.go:52,95`, `gui/guiraid/floormap_panel.go:53`, `raidmode.go:332`) while 22 use the deferred `RequestTransition`. All 12 constructors also assign `mode.ModeManager = modeManager` and call `SetSelf` by hand.
-- Problem: Two sources of truth per mode name, silent failure on a typo, and two transition semantics (mid-frame versus end-of-frame) chosen ad hoc.
-- Direction: One file of mode-name constants in `framework`; a `UIModeManager.RequestTransitionTo(name, reason)` that logs when the mode is missing; make `ModeBuilder` read the name from the mode instead of taking it again; use the deferred transition everywhere a mode switches itself.
-- Effort: S/M. Risk: low.
+*Finding removed 2026-12-13 (Tier 1 item 15): `framework.ModeName` constants, one name per mode set in its constructor, `RequestModeTransition`. Still open: several sites call `SetMode` (immediate) where a queued transition would do.*
 
 ##### [Medium] Context switching skips `Exit`, and the camera reads another manager's input state
-- Evidence: `GameModeCoordinator.switchToContext` (`coordinator.go:93-114`) swaps `activeManager` without calling `Exit` on the outgoing manager's current mode. When the context is re-entered with `SetMode`, that stale mode receives `Exit(toMode)` followed by `Enter(fromMode)` with itself as both (`modemanager.go:72-88`). `game_main/main.go:62-63` passes the tactical manager's `InputState` to the camera controller every frame, including while the overworld manager is active and the tactical one is not being updated. `UIModeManager.Update` resolves actions with the old mode's map and then applies the pending transition, so the new mode's first `HandleInput` sees actions resolved by the previous mode's bindings (`modemanager.go:93-106`, `143-196`).
-- Problem: `Enter`/`Exit` are not a reliable pair, so cleanup placed in `Exit` runs late or not at all (see "Probable bugs"). The camera path keeps three otherwise unnecessary things alive: `UIModeManager.GetInputState`, `InputState.PlayerInputStates` ("bridge to existing system", never read) and `PlayerInputStates.HasKeyInput` (set in `input/cameracontroller.go`, cleared in `main.go:65-66`, read by nothing else).
-- Direction: Have `switchToContext` call `Exit` on the outgoing mode. Move camera handling into `ExplorationMode.HandleInput` (it is the only mode whose `ActionMap` produces camera actions) and delete `GetInputState`, the `PlayerInputStates` bridge, and the unused `coordinator` parameter of `NewCameraController`. Resolve actions after the pending transition.
-- Effort: S/M. Risk: medium (no tests).
+*Status 2026-12-13 (Tier 1 item 15): `switchToContext` calls `Exit` on the mode being left, once, and actions are resolved after the pending transition. Still open: `game_main/main.go` passes the tactical manager's input state to the camera every frame, which keeps `GetInputState`, the `PlayerInputStates` bridge and `HasKeyInput` alive.*
 
 ##### [Medium] `TacticalState` / `OverworldState` mix UI selection with flow state and model one mode as five booleans
-- Evidence: `gui/framework/contextstate.go:24-37` has `InAttackMode`, `InMoveMode`, `InSpellMode`, `InArtifactMode`, `InInspectMode`, which are mutually exclusive in practice and kept consistent by hand in `gui/guicombat/combatbase`, `combatinput`, `gui/guispells` and `gui/guiartifacts`. `TriggeredEncounterID` is written through `SetTriggeredEncounterID` and read nowhere (0 external reads). `PostCombatReturnMode` is game-flow routing stored in a struct whose comment says "UI STATE ONLY". `OverworldState.SelectedCommanderID` doubles as the game-wide "active commander" for roster ownership, including in roguelike mode where there is no overworld (`uimode.go:62-74`, `game_main/setup.go` sets it directly). `OverworldState.CameraX/CameraY` are read 14 times in `gui/guioverworld/overworld_renderer.go` and never written.
-- Problem: Five flags allow 32 states where about six are valid; each handler must remember to clear the others. The state structs no longer match their own documentation.
-- Direction: Replace the five flags with one `CombatInputMode` enum. Delete `TriggeredEncounterID` and its interface method on `encounter.ModeCoordinator`. Move "active commander" to an explicitly named field on the coordinator or `UIContext`. Delete `CameraX/CameraY` or implement overworld scrolling (a feature, so delete for now).
-- Effort: M. Risk: medium (enum change touches four packages; no tests).
+*Status 2026-12-13 (Tier 1 item 15): the combat flags are one `CombatInputMode`. Still open: `OverworldState.SelectedCommanderID` doubles as the game-wide active commander; check `CameraX/CameraY` for use before deleting.*
 
 ##### [Low] Small API leftovers
 - `UIMode.HandleInput` returns a "consumed" bool that `UIModeManager` ignores (`modemanager.go:106`).
@@ -3056,8 +2911,8 @@ All claims below were checked by reading every non-test file in the slice and gr
 
 #### Probable bugs
 
-1. **Mode hotkeys fire while typing in a modal text dialog. Confidence: high (traced, not run).** `SquadEditorMode.onNewSquad` and rename open `CreateTextInputDialog` (`gui/guisquads/squadeditor_roster.go:38,272`). `UIModeManager` still calls `SquadEditorMode.HandleInput` every frame, and `DefaultSquadEditorBindings` binds plain `U`, `R`, `N`, `V`, `B`, `P`, `K` and `Escape` (`gui/framework/defaultbindings.go:61-74`). Typing a lowercase name containing `p` requests a transition to unit purchase; `n` opens a second new-squad dialog; `Escape` leaves the mode with the dialog open.
-2. **Clicks on UI panels also reach map handlers. Confidence: high on mechanism, medium on visible impact.** `ActionMouseClick` is resolved for every left click. For example in spell targeting, clicking the spell panel's own list or Cast button also runs `HandleSingleTargetClick(mouseX, mouseY)` (`gui/guicombat/combatinput/handler.go:100-106`), and outside sub-modes any click runs `handleSquadClick` / `handleMovementClick` (`:148-160`). Impact depends on what tile lies under the widget.
+1. *Fixed in code 2026-12-13 (Tier 1 item 15, G2); not yet confirmed in game.*
+2. *Fixed in code 2026-12-13 (Tier 1 item 15, G3); not yet confirmed in game.*
 3. **AoE shape rotation cannot be triggered. Confidence: high.** `ActionAoERotateLeft/Right` are checked at `gui/guicombat/combatinput/handler.go:91,95` but no `ActionMap` binds them (only references are the enum at `inputaction.go:37-38`).
 4. **Deployment list can hide or show the wrong squads between combats. Confidence: medium.** Create an empty squad, open squad deployment (the squad is cached with `IsDestroyed = true`, `squadinfo_cache.go:112`), return to the editor and add units, reopen deployment: the cached entry is not dirty, so `FilterSquadsAlive` still drops the squad until the next `CombatMode.Enter` clears the cache. The reverse (emptied squad still listed) follows from the same cause.
 5. **`OverworldMode.Exit` does not run when leaving for the tactical context. Confidence: high on mechanism, low on impact.** `Exit` exports the overworld recording and clears selection (`gui/guioverworld/overworldmode.go:177-184`); it runs only later, when `ReturnToOverworld("overworld")` re-enters the same mode.
@@ -3307,9 +3162,7 @@ All files were read in full. Nothing was run; every "bug" below is from tracing 
 - Effort: S. Risk: low.
 
 ##### [Low] Mode wiring by string literal, type assertion and registration order
-- Evidence: mode names such as `"squad_editor"`, `"unit_purchase"`, `"artifact_manager"`, `"progression_manager"`, `"unit_view"` are repeated as literals in constructors, `ModeConfig`, and every `GetMode` call (`squadeditormode.go:207,212,217,356`, `unitpurchase_panels_registry.go:188`, `squadeditor_roster.go:250`). Each mode sets name and return mode twice (constructor and `ModeConfig`, e.g. `artifactmode.go:53-54` and `:67-68`). `squadeditormode.go:100` decides its return mode by probing whether `"overworld"` is already registered, so it depends on the order in `moderegistry.go`. `squadeditor_roster.go:256` is an unchecked type assertion.
-- Direction: mode-name constants in `framework`; set name/return mode in one place; pass the return mode (or a "has overworld" flag) into `NewSquadEditorMode` from `gamesetup`, which already knows which game mode it is building.
-- Effort: S. Risk: low.
+*Status 2026-12-13 (Tier 1 item 15): the string literals and the doubled name are gone. Still open: `squadeditormode.go` decides its return mode by probing whether the overworld mode is registered, and callers type-assert the mode they look up.*
 
 ##### [Low] Repeated panel boilerplate and hardcoded pixels
 - Evidence: the right-side panel block (size from `specs`, `CreateStaticPanel`, `AnchorEndStart`) is repeated at `squadeditor_panels_registry.go:248-262`, `:306-320`, `:355-369`. Pixel sizes such as 400x200, 380x100, 250, 120, 150 are scattered through `squadeditor_panels_registry.go:326-327,381,411,438`, `artifact_panels_registry.go:122-123,130-131`, `squadeditor_refresh.go:121-122`, next to otherwise percentage-based layout. `CreateSimpleStringList` is called with `ScreenWidth: 400` used as a pixel width.
@@ -3435,16 +3288,10 @@ All files were read in full. Nothing was run; every "bug" below is from tracing 
 
 #### Design findings
 
-##### [Medium] The GUI assembles the artifact execution context and validates targets
-- Evidence: `artifact_handler.go:150-159` builds `artifacts.NewBehaviorContext(powercore.NewPowerContext(manager, cache, 0, nil), tracker)` by hand. The canonical builder is `ArtifactDispatcher.makeBehaviorContext` (`tactical/powers/artifacts/dispatcher.go:44-49`), which carries the injected logger. Friendly/enemy target validation is at `artifact_handler.go:72-85`; `artifacts.ActivateArtifact` (`tactical/powers/artifacts/registry.go:48-57`) checks neither target side nor charge.
-- Problem: player activations run with a nil logger, so the `ctx.Log(...)` calls in `tactical/powers/artifacts/behaviors.go:165,192,210,282,312` produce nothing for exactly the actions a player most wants logged. Any second caller (AI, tests, simulator) has to re-implement target validation, charge check and context construction.
-- Direction: add one activation entry point on the dispatcher or `CombatService` (validate charge, validate target side, build context, activate) and have the handler call it and then do only UI cleanup.
-- Effort: S to M. Risk: medium (no tests here; `artifacts` has tests to extend).
+*Finding removed 2026-12-13 (Tier 1 item 11): the handler calls `CombatService.ActivateArtifact`; see §14 artifacts.*
 
 ##### [Low] Small inconsistencies with the sibling spell panel
-- Evidence: `artifact_handler.go:113` uses the literal `"major"` although `artifacts.TierMajor` exists (`tactical/powers/artifacts/components.go:39`). Player position arrives by setter (`:36`, called at `gui/guicombat/combat_mode_init.go:106`) while `guispells` takes it in its deps struct. `ArtifactPanelController.Show` sets `BattleState.InArtifactMode` directly (`artifact_panel.go:112`) while the handler clears it in two places (`artifact_handler.go:92-93,166-167`); the spell side routes all transitions through its handler. Activation failure is only `fmt.Printf` (`:162`).
-- Direction: use the constant; put `PlayerPos` in `ArtifactActivationDeps`; add `EnterArtifactMode()` on the handler and call `CancelArtifactMode()` from `executeArtifact`.
-- Effort: S. Risk: low.
+*Status 2026-12-13 (Tier 1 item 15): entering and leaving artifact mode go through `EnterInputMode`/`LeaveInputMode(CombatInputArtifact)`. Still open: the literal `"major"` (`artifact_handler.go`), the player position arriving by setter, and activation failure reported only by `fmt.Printf`.*
 
 #### Leave alone
 - `ArtifactPanelController` on top of `widgets.SelectionPanelCore`. The shared core removed the real duplication with the spell panel; the remaining parallel methods (`Toggle`, `OnCancelClicked`, `Handler`) are a few lines each and not worth another abstraction.
@@ -3459,21 +3306,15 @@ All files were read in full. Nothing was run; every "bug" below is from tracing 
 
 #### Design findings
 
-##### [High] Spell casting rules are enforced by the GUI, not by `spells.ExecuteSpellCast`
-- Evidence: "a squad that has acted cannot cast" is checked only when the panel opens (`spell_handler.go:116-132`, used at `spell_panel.go:110`). "casting consumes the squad's action" is applied by the GUI after the cast (`spell_handler.go:312`). "targets must be enemies" is applied by the GUI (`:168`, `:224`). `ExecuteSpellCast` (`tactical/powers/spells/system.go:96-148`) checks combat-active, mana and spellbook only. `mind/ai/ai_controller.go:86` has a placeholder comment for AI casting that would call `ExecuteSpellCast` directly.
-- Problem: the simulation's spell rules are incomplete without the GUI. An AI or simulator caller would cast without spending an action, after already acting, at any target. This is the clearest simulation/presentation leak in the slice.
-- Direction: move the acted check, `MarkSquadAsActed`, and target-side validation (driven by `spell.EffectType`) into `ExecuteSpellCast` or a thin `CastSpell` wrapper in `tactical/powers/spells`. The handler keeps click-to-squad resolution, overlay, VFX and cache invalidation.
-- Effort: M. Risk: medium (no tests in this package or in `tactical/powers/spells`).
+*Finding removed 2026-12-13 (Tier 1 item 11): `ExecuteSpellCast` checks turn, acted state, mana, spell list and target side, resolves area targets and uses the caster's action; the handler only aims and shows the result.*
 
 ##### [Medium] Duplicated rule checks and a third spell formatter
 - Evidence: `CanSelectedSquadCast` (`spell_handler.go:116-132`) and `CastBlockReason` (`:136-150`) are the same three checks; one is `CastBlockReason() == ""`. Mana affordability is tested by `spells.HasEnoughMana` at `:44` and re-derived as `currentMana >= spell.ManaCost` at `spell_panel.go:74-75`. `spell_panel.go:77-83` formats spell details by hand while `templates.FormatSpellDetail` (`templates/format.go:12`) exists and is used by `guiprogression`; the hand-rolled one prints "Damage: 0" for buff spells and omits their modifiers and duration.
 - Direction: keep `CastBlockReason` only; use `HasEnoughMana` in the panel; extend `FormatSpellDetail` to cover buff fields and call it here.
 - Effort: S. Risk: low.
 
-##### [Low] Targeting state is spread over three places; pixel math done two ways
-- Evidence: the casting state is `BattleState.InSpellMode`, `BattleState.SelectedSpellID` and `handler.activeShape` together (`spell_handler.go:34,53,57,79-80,315-316`). `spell_handler.go:337-338` multiplies by `coords.ScreenInfo.TileSize` by hand while `:189,214` use `coords.CoordManager.LogicalToPixel`. AoE targets are collected from a map (`:219-236`), so effects are applied in random order.
-- Direction: use `CoordManager.LogicalToPixel` in `triggerSpellVX`. Collect targets in tile order (slice plus seen-set) so results and logs are reproducible. The three-variable state is tolerable at this size; do not build a state machine for it.
-- Effort: S. Risk: low.
+##### [Low] Targeting state is spread over three places
+*Status 2026-12-13: the hand pixel math is gone (Tier 1 item 11: the effect plays on the tiles the cast returned) and the flag is `CombatInputSpell` (Tier 1 item 15). Not rechecked: whether area targets are collected in a fixed order (W8, Tier 1 item 16).*
 
 #### Mechanics notes
 - Buff spells can only be cast on enemies. `war_cry` and `arcane_shield` are `targetType: single`, `effectType: buff` (`resources/assets/gamedata/spelldata.json:234-262`), and the only single-target path rejects any non-enemy squad (`spell_handler.go:167-170`). `SpellDefinition.IsBuff()`/`IsDebuff()` (`templates/spelldefinitions.go:83-90`) exist for this decision and have no callers.
@@ -3870,11 +3711,8 @@ Scope: `gui/guicombat` (+ `combatbase`, `combatinput`, `combatanimation`, `comba
 - Direction: Move its three files into `gui/guioverworld`. No code changes beyond the package clause and dropping the import.
 - Effort: S. Risk: low.
 
-##### [Low] Placement is validated in three places with two different functions
-- Evidence: every frame in `HandleInput` (`nodeplacementmode.go:155-158`, `ValidatePlayerPlacementWithCost`), again on click (`:176-181`), and a fallback in the renderer using `ValidatePlayerPlacement` without the cost check (`nodeplacement_renderer.go:42-46`). `node.CreatePlayerNode` itself does not validate placement, only cost (`campaign/overworld/node/system.go:77-107`).
-- Problem: The renderer fallback is unreachable (the validation result is always set when the cursor position is set, `nodeplacementmode.go:153,158`) and would disagree with the real rule if it ran. More importantly, the placement rule is enforced only because the GUI remembers to call the validator first.
-- Direction: Delete the renderer fallback. Make `CreatePlayerNode` validate internally so the GUI's hover check is purely for feedback. Validate on hover only when the hovered tile or selected type changes.
-- Effort: S. Risk: low.
+##### [Low] Placement is validated on every hover frame
+*Status 2026-12-13 (Tier 1 item 11): `node.CreatePlayerNode` runs `ValidatePlayerPlacementWithCost` itself, and the renderer fallback is gone. Still open: the screen validates every frame in `HandleInput` instead of only when the hovered tile or selected type changes.*
 
 ##### [Low] Info panel doubles as transient feedback
 - Evidence: `setInfo` overwrites the whole placement-info text with a one-line message (`nodeplacementmode.go:296-301`); on success `refreshPlacementInfo` immediately overwrites it again (`:196-198`), so "Placed X at (..)" is never visible; failures replace the whole info panel until the next selection change.
@@ -3971,24 +3809,7 @@ Net: `visual/rendering`, `visual/combatrender`, `visual/vfx`. Two packages and o
 
 #### Design findings
 
-##### [High] The AoE targeting rule lives in a `visual/` package and is only ever evaluated by the GUI
-- Evidence: `visual/graphics/drawableshapes.go:137-163` (`BaseShape`, `GetIndices`); sole consumer `gui/guispells/spell_handler.go:57`, `:193`, `:218`, `:339`. Target squads are gathered from shape tiles inside the click handler (`spell_handler.go:217-227`) and then passed to `spells.ExecuteSpellCast` as a plain ID list (`:299`). A grep for `shape` across `tactical/`, `mind/` and `campaign/` finds no other use of spell shapes.
-- Problem: "which tiles does this spell cover" and "which squads are in that area" are combat rules, but the simulation cannot compute them. Anything that is not the mouse handler (AI casting, a simulator in `tools/`, a replay) has no way to resolve an AoE, and the cast function cannot check that the targets it is handed are actually inside the area.
-- Direction: move the geometry out of `visual/` into the spell system (for example a `targetarea.go` beside the spell code, or `core/coords` if it should stay pure geometry) as a function from (area definition, centre `LogicalPosition`, direction) to a bounds-clipped `[]LogicalPosition`. Move "squads inside area" next to it. The GUI then only calls it for the preview and the confirm.
-- Effort: M. Risk: medium (no tests; behaviour at map edges changes for the better, see bugs).
-
-##### [High] `BaseShape` is three abandoned designs layered on each other
-- Evidence:
-  - Three copies of the same six fields: `templates.JSONTargetArea` (`templates/schema_monster.go:90-97`) → `graphics.ShapeConfig` (`drawableshapes.go:76-83`) → `BaseShape` (`:137-145`), copied field by field in `spell_handler.go:269-276`.
-  - Two type systems: five string names in data (`Circle`, `Square`, `Rectangle`, `Line`, `Cone`) collapse to three `BasicShapeType` values (`:129-135`).
-  - Constructors roll random sizes from the shared RNG (`:181`, `:192`, `:205-206`, `:219`, `:231`) which `CreateShapeFromConfig` then overwrites (`:96-117`). Every shape in `spelldata.json` supplies its dimensions, so the random values are never the final ones, yet each construction still consumes RNG draws.
-  - Position is stored in pixels (`:138`) and converted straight back to logical in `GetIndices` (`:152`). Both callers start with a logical position and convert it to pixels only to satisfy the API (`spell_handler.go:188-192`, `:213-215`, `:337-340`).
-  - `ShapeSize`/`SizeCategory` has one value and is never read (`:12-16`, `:144`). `ShapeConfig.Radius` is never read (`:82`).
-  - `UpdateSize` decides "is this a square" by testing `Width == Height` (`:248`), so a rectangle that happens to be square is silently treated differently.
-  - Section banners still say "NEW SIMPLIFIED SHAPE SYSTEM", "preserved from original", "Replace ShapeUpdater pattern" (`:19`, `:126`, `:243`).
-- Problem: roughly 340 lines, a mutable struct with cross-field invariants, pointer-typed direction, and a factory layer, to answer one pure question. The leftovers hide the real bugs below.
-- Direction: when moving the logic (finding above), replace the struct and its factories with one pure function over the data-file definition plus a direction enum with `RotateLeft/RotateRight`. Drop `ShapeConfig`, `ShapeSize`, the random constructors, `UpdatePosition`, `UpdateSize`, `UpdateDimensions`, `GetDirection`, `Rotate`. The UI keeps only "current direction" as state.
-- Effort: M. Risk: medium (no tests).
+*Two findings removed 2026-12-13 (Tier 1 item 11): the AoE rule is `spells.AreaTiles` (logical tiles, clipped to the map), and `visual/graphics/drawableshapes.go` with `BaseShape`, `ShapeConfig` and the random constructors is deleted. `visual/graphics` is now only `colormatrix.go`.*
 
 ##### [Medium] `ColorMatrix` makes the world model depend on the visual layer, and the tint slot has three unrelated owners
 - Evidence: `world/worldmapcore/dungeontile.go:28`, `:48`, `:53` and `dungeongen.go:139-157` import `graphics.ColorMatrix`. Writers of the single per-tile slot: threat heat map (`gui/guicombat/combatvisualization/threat.go:180`, `:238`), spell AoE preview (`gui/guispells/spell_handler.go:183`, `:199`, `:258`), debug highlight (`input/cameracontroller.go:136`).
@@ -3997,23 +3818,16 @@ Net: `visual/rendering`, `visual/combatrender`, `visual/vfx`. Two packages and o
 - Effort: S (type move) to M (overlay layer). Risk: low to medium.
 
 #### Mechanics notes
-- **Cone is a Line.** `NewCone` (`drawableshapes.go:230-240`) is identical to `NewLine` (`:218-228`); both are `Linear` and both go through `calculateLine`. The three `Cone` spells in `spelldata.json` therefore hit exactly the same tiles as a `Line` of the same length. Either implement a widening cone or delete the type from code and data; today the data advertises a mechanic that does not exist.
-- **Even sizes round up to the next odd size.** `calculateRectangle` uses `Width/2` and `Height/2` and iterates `-half..+half` (`:288-291`). A Square of size 2 covers 3×3, the same as size 3; the Rectangle defined as 3×2 covers 3×3; the one defined as 5×4 covers 5×5. Data values in `spelldata.json`: squares of size 1, 2, 3; rectangles 3×2 and 5×4. Two of the five distinct rectangular sizes do not do what the data says.
-- **Lines start on the clicked tile** (`:312-316`, `i` from 0), while circles and rectangles are centred on it. Likely intended, but worth stating in the data documentation.
+- *Two notes removed 2026-12-13 (Tier 1 item 11): a Cone is a widening wedge (D12), and Square and Rectangle sizes are exactly the data's (C7).*
 
 #### Probable bugs
-- **AoE shapes wrap around the map edge and can produce negative indices (confidence: high).** `calculateCircle/Rectangle/Line` call `CoordManager.LogicalToIndex` on positions with no bounds check (`:279`, `:292`, `:315`), and `LogicalToIndex` is plain `y*width + x` (`core/coords/cordmanager.go:118-120`). With the centre on column 0, `x = -1` yields the last tile of the previous row. `HandleAoEConfirmClick` converts those indices back to positions and collects squads there (`spell_handler.go:221-227`), so a shape touching the left or right edge can hit a squad on the opposite edge, one row away. With the centre on row 0, `y = -1` yields a negative index.
-- **Consequent panic path (confidence: high, in `worldmapcore` but caused here).** `HandleAoETargetingFrame` stores the raw indices in `prevIndices` (`spell_handler.go:202`) and next frame passes them to `GameMap.ApplyColorMatrix`, which guards only `ind < len(tiles)` (`world/worldmapcore/dungeongen.go:143`). A negative index passes that guard and indexes the slice. Hovering an AoE preview so that the shape extends above row 0 should panic on the following frame. The single-index variant at `:153` does check `>= 0`.
-- **Untyped direction constants (confidence: n/a, latent).** `LineUp = iota` (`:25`) has no type, so the direction constants are untyped ints rather than `ShapeDirection`; nothing misbehaves today.
+- *Bug removed 2026-12-13 (Tier 1 item 11) (C6): shapes are clipped to the map.*
+- **Negative index in `GameMap.ApplyColorMatrix` (latent since Tier 1 item 11).** It guards only `ind < len(tiles)`; nothing passes it an off-map index any more, but the guard itself was not changed.
+- *Note removed: the untyped direction constants went with `drawableshapes.go`.*
 
 #### Dead code
 All confirmed by repo-wide grep (including `tools/` and tests):
-- `RedColorMatrix` (`colormatrix.go:21`), `CreateBlueGradient` (`:39`), `CreateMagentaGradient` (`:51`): no references.
-- `BaseShape.GetDirection` and `NoDirection` (`drawableshapes.go:169-174`, `:33`): no callers.
-- `BaseShape.Rotate` (`:263-267`): no callers; the GUI rotates through the pointer directly (`spell_handler.go:244`, `:251`).
-- `ShapeSize`, `SmallShape`, `BaseShape.SizeCategory`: written, never read.
-- `ShapeConfig.Radius` (and therefore `JSONTargetArea.Radius`): never read.
-- `DirectionToCoords`, `UpdateDimensions`, `UpdateSize`, `NewCircle/Square/Rectangle/Line/Cone`: exported but only used inside this file.
+- *Rechecked 2026-12-21: none of the symbols listed here exist any more (the `colormatrix.go` ones went in Tier 1 item 2, the shape ones with `drawableshapes.go` in item 11).*
 
 #### Leave alone
 - `ColorMatrix` as a small value type with `IsTransparent` is fine; only its home and its helper zoo need attention.

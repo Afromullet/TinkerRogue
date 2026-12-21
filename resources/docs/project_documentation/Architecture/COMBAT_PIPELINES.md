@@ -1,5 +1,23 @@
 # Combat Start and End Pipelines
 
+> **Updated 2026-12-13 (overworld combat results).** Text below that names any of the following is out of date:
+>
+> - **Casualties.** `combatlifecycle.CountDeadUnits` is deleted (dead units are disposed during combat, so it always returned 0). `OverworldCombatResolver.EnemyUnitsAtStart` is recorded when combat is prepared and the resolver subtracts the enemies still alive. A win now weakens or destroys the threat.
+> - **Garrisons.** `core.GarrisonData`, `GarrisonComponent` and `garrison.GetGarrisonAtNode` are deleted. `SquadData.GarrisonedAtNodeID` on the squad is the only record (NPC garrison squads included); `garrison.SquadsAtNode(manager, nodeID)` is the query. `garrison.ReleaseGarrison` frees owned squads and disposes NPC squads when a node changes owner or is destroyed. Auto-deploy skips garrisoned squads.
+> - **Threat intensity.** `threat.SetThreatIntensity` is the one writer: it clamps to 0..max and sets the influence radius.
+> - **Victory.** `tick.AdvanceTick(manager)` checks `victory.CheckVictoryCondition` every tick and sets `TickStateData.IsGameOver`; `TickResult.GameOver` and `GameOverReason` report it. Conditions: defeat by the two thresholds in `overworldconfig.json`; victory when every threat is eliminated after one has existed. The survival and faction-defeat conditions, `VictoryTimeLimit`, `VictoryFactionDefeat`, `TicksToSurvive` and `TargetFactionType` are deleted.
+> - **Fortification.** `factionAI.fortificationStrengthGain` in `overworldconfig.json` is the base strength a faction gains per Fortify action, scaled by difficulty.
+
+> **Updated 2026-12-13 (powers state is derived).** Three stored copies are gone; text below that describes them is out of date:
+>
+> - **Spell list.** `SpellBookData`/`SpellBookComponent` are deleted. `spells.GetSquadSpellIDs(squadID, manager)` computes the list each time: the leader's unit-type spells that the owning commander has unlocked. Mana is given by `spells.EnsureSquadMana` when a squad is created or enters combat. Saves no longer contain a spellbook.
+> - **Artifacts.** The squad's `EquipmentData.EquippedArtifacts` is the only record of who carries what. `ArtifactInventoryData.Owned` is copies owned per artifact ID; a copy is available when fewer squads carry it than are owned (`SquadsCarrying`, `IsArtifactAvailable(inv, id, manager)`), so an artifact on a destroyed squad returns to the inventory. `ArtifactInstance` and `MarkArtifactEquipped/Available` are deleted; `UnequipArtifact(squadID, artifactID, manager)` no longer takes a player ID. The gear save chunk writes `owned` and still reads the old `ownedArtifacts` list.
+> - **Artifact battle state.** `ArtifactChargeTracker` and `PendingEffectQueue` are deleted. Charges are `ArtifactChargeData` on the squad carrying the copy (so each copy has its own charge) and a deferred effect is `PendingArtifactEffectsData` on the squad it will hit, applied at that squad's turn start (`artifacts/combatstate.go`). `BehaviorContext` carries `SourceSquadID` instead of a tracker; `artifacts.ClearCombatState` runs at combat start and teardown; the GUI asks `CombatService.CanActivateArtifact(factionID, behaviorKey)`.
+> - **Effects.** `ActiveEffect.Applied` records the change actually made and removal reverses exactly that. `effects.RemoveAllEffectsInWorld` cleans every unit at combat teardown.
+
+> **Updated 2026-12-13 (combat state).** `CombatQueryCache` and `CombatFactionManager` no longer exist. A squad's action state is a component on the squad entity for as long as it is in combat: `combatstate.AddSquadToFaction` adds it with the faction membership and `RemoveCombatMembership` removes both. Read it with `combatstate.GetActionState(squadID, manager)` and change it only through the functions in `combatstate/actionstate.go` (`StartSquadTurn`, `MarkSquadAsActed`, `SpendMovement`, `RefundMovement`, `RefreshMovement`, `ReduceMovement`, `RestoreAction`, `EndSquadTurn`). Movement is stored as allowance and spent; `MovementRemaining(state)` and `HasMoved(state)` are computed. Factions are created and looked up with package functions (`CreateCombatFaction`, `CreateStandardFactions`, `GetFactionData`). No constructor takes a cache any more. Passages below that pass or read a cache describe the old code.
+
+
 **Last Updated:** 2026-05-15
 
 This document is a comprehensive technical reference for every combat entry and exit pathway in TinkerRogue. It covers the five known combat entry points, the shared infrastructure that all of them converge on, and the type-specific teardown logic that runs when each combat concludes.

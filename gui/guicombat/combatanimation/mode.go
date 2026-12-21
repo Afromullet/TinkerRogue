@@ -83,8 +83,8 @@ func NewCombatAnimationMode(modeManager *framework.UIModeManager) *CombatAnimati
 	cam := &CombatAnimationMode{
 		animationPhase: PhaseIdle,
 	}
-	cam.SetModeName("combat_animation")
-	cam.SetReturnMode("combat") // ESC returns to combat mode
+	cam.SetModeName(framework.ModeCombatAnimation)
+	cam.SetReturnMode(framework.ModeCombat) // ESC returns to combat mode
 	cam.ModeManager = modeManager
 	cam.SetSelf(cam) // Required for panel registry building
 	return cam
@@ -117,10 +117,7 @@ func (cam *CombatAnimationMode) Initialize(ctx *framework.UIContext) error {
 	cam.screenHeight = ctx.ScreenHeight
 	cam.calculateLayout()
 
-	err := framework.NewModeBuilder(&cam.BaseMode, framework.ModeConfig{
-		ModeName:   "combat_animation",
-		ReturnMode: "combat",
-	}).Build(ctx)
+	err := framework.NewModeBuilder(&cam.BaseMode, framework.ModeConfig{}).Build(ctx)
 
 	if err != nil {
 		return err
@@ -222,9 +219,7 @@ func (cam *CombatAnimationMode) Update(deltaTime float64) error {
 			cam.onAnimationComplete = nil
 			callback()
 		} else {
-			if combatMode, exists := cam.ModeManager.GetMode("combat"); exists {
-				cam.ModeManager.RequestTransition(combatMode, "Animation complete")
-			}
+			cam.ModeManager.RequestModeTransition(framework.ModeCombat, "Animation complete")
 		}
 	}
 

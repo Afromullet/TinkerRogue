@@ -6,44 +6,44 @@ import (
 	"game_main/core/common"
 	"game_main/core/coords"
 	"game_main/tactical/combat/combatstate"
+	"game_main/tactical/powers/spells"
 	"game_main/tactical/squads/squadcore"
 
 	"github.com/bytearena/ecs"
 )
 
-// enrollSquadInFaction performs the 3-step enrollment of a squad into a combat faction:
-// 1. AddSquadToFaction (faction membership + position)
+// enrollSquadInFaction brings a squad into a combat faction:
+// 1. AddSquadToFaction (faction membership, action state, map position)
 // 2. EnsureUnitPositions (all units get positions at squad location)
-// 3. CreateActionStateForSquad (combat action tracking)
+// 3. spells.EnsureSquadMana (a mana pool for a squad that can cast and has none)
 //
 // Internal helper for EnrollSquadsAtPositions.
 func enrollSquadInFaction(
-	fm *combatstate.CombatFactionManager,
 	manager *common.EntityManager,
 	factionID, squadID ecs.EntityID,
 	pos coords.LogicalPosition,
 ) error {
-	if err := fm.AddSquadToFaction(factionID, squadID, pos); err != nil {
+	if err := combatstate.AddSquadToFaction(manager, factionID, squadID, pos); err != nil {
 		return err
 	}
 
 	EnsureUnitPositions(manager, squadID, pos)
-	combatstate.CreateActionStateForSquad(manager, squadID)
+
+	// A squad whose leader can cast gets its mana pool here if it has none yet
+	// (squads formed after game start, or given a casting leader later).
+	spells.EnsureSquadMana(squadID, manager)
 
 	return nil
 }
 
-// CreateFactionPair creates a CombatQueryCache, CombatFactionManager, and two standard factions.
-// This 3-line sequence is used by all combat setup paths (overworld, garrison, raid).
+// CreateFactionPair creates the player faction and the enemy faction for an
+// encounter. Used by all combat setup paths (overworld, garrison, raid).
 func CreateFactionPair(
 	manager *common.EntityManager,
 	playerName, enemyName string,
 	encounterID ecs.EntityID,
-) (*combatstate.CombatFactionManager, ecs.EntityID, ecs.EntityID) {
-	cache := combatstate.NewCombatQueryCache(manager)
-	fm := combatstate.NewCombatFactionManager(manager, cache)
-	playerFactionID, enemyFactionID := fm.CreateStandardFactions(playerName, enemyName, encounterID)
-	return fm, playerFactionID, enemyFactionID
+) (playerFactionID, enemyFactionID ecs.EntityID) {
+	return combatstate.CreateStandardFactions(manager, playerName, enemyName, encounterID)
 }
 
 // EnrollSquadsAtPositions enrolls multiple squads into a faction at given positions.
@@ -51,7 +51,6 @@ func CreateFactionPair(
 // Deployment status (SquadData.IsDeployed) is the caller's policy — use
 // MarkSquadsDeployed separately if the squads should be marked deployed.
 func EnrollSquadsAtPositions(
-	fm *combatstate.CombatFactionManager,
 	manager *common.EntityManager,
 	factionID ecs.EntityID,
 	squadIDs []ecs.EntityID,
@@ -61,7 +60,7 @@ func EnrollSquadsAtPositions(
 		return fmt.Errorf("squad count (%d) != position count (%d)", len(squadIDs), len(positions))
 	}
 	for i, squadID := range squadIDs {
-		if err := enrollSquadInFaction(fm, manager, factionID, squadID, positions[i]); err != nil {
+		if err := enrollSquadInFaction(manager, factionID, squadID, positions[i]); err != nil {
 			return fmt.Errorf("failed to enroll squad %d: %w", squadID, err)
 		}
 	}

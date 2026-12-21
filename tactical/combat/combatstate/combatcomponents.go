@@ -14,9 +14,8 @@ var (
 	ActionStateComponent       *ecs.Component
 	FactionMembershipComponent *ecs.Component
 
-	FactionTag     ecs.Tag
-	TurnStateTag   ecs.Tag
-	ActionStateTag ecs.Tag
+	FactionTag   ecs.Tag
+	TurnStateTag ecs.Tag
 )
 
 // Package-level Views for zero-allocation queries.
@@ -43,11 +42,13 @@ type TurnStateData struct {
 	CurrentTurnIndex int            // Index into TurnOrder (0 to len-1)
 }
 
+// ActionStateData is what a squad can still do this turn. It is a component on
+// the squad entity while the squad is in combat. Read and change it through the
+// functions in actionstate.go.
 type ActionStateData struct {
-	SquadID           ecs.EntityID // Squad this action state belongs to
-	HasMoved          bool         // True if squad moved this turn
-	HasActed          bool         // True if squad attacked/used skill this turn
-	MovementRemaining int          // Tiles left to move (starts at squad speed)
+	HasActed          bool // True if squad attacked/used skill this turn
+	MovementAllowance int  // Tiles of movement granted this turn
+	MovementSpent     int  // Tiles of that allowance already used
 }
 
 // CombatFactionData links a squad to its faction during combat.
@@ -69,17 +70,19 @@ func init() {
 	})
 }
 
-// RemoveCombatMembership removes FactionMembershipComponent from the entity if
-// present. FactionMembership is combat-only state — it links a squad to its
-// faction during a single combat encounter and must be stripped when the squad
-// leaves combat. Called from combat-exit orchestration (combatlifecycle.cleanup
-// and CombatService.TeardownCombat).
+// RemoveCombatMembership takes a squad out of combat: it removes the squad's
+// faction membership and its action state, the two combat-only components
+// AddSquadToFaction put on it. Called from combat-exit orchestration
+// (combatlifecycle.cleanup and CombatService.TeardownCombat).
 func RemoveCombatMembership(entity *ecs.Entity) {
 	if entity == nil {
 		return
 	}
 	if entity.HasComponent(FactionMembershipComponent) {
 		entity.RemoveComponent(FactionMembershipComponent)
+	}
+	if entity.HasComponent(ActionStateComponent) {
+		entity.RemoveComponent(ActionStateComponent)
 	}
 }
 
@@ -95,5 +98,4 @@ func initCombatComponents(manager *common.EntityManager) {
 func initCombatTags(manager *common.EntityManager) {
 	FactionTag = ecs.BuildTag(CombatFactionComponent)
 	TurnStateTag = ecs.BuildTag(TurnStateComponent)
-	ActionStateTag = ecs.BuildTag(ActionStateComponent)
 }

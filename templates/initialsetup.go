@@ -45,26 +45,9 @@ type JSONFactionEntry struct {
 	Type string `json:"type"`
 }
 
-// validSquadTypeIDs are the squad creators available in setup/gamesetup/initial_squads.go.
-// Keep in sync with the squadCreators map there.
-var validSquadTypeIDs = map[string]bool{
-	"balanced": true,
-	"ranged":   true,
-	"magic":    true,
-	"mixed":    true,
-	"cavalry":  true,
-}
-
-// validFactionTypeIDs are the faction type strings recognized by
-// setup/gamesetup/initial_factions.go::factionTypeFromString. Kept here as
-// strings (not enum imports) to avoid templates depending on campaign/overworld.
-var validFactionTypeIDs = map[string]bool{
-	"necromancers": true,
-	"bandits":      true,
-	"orcs":         true,
-	"cultists":     true,
-}
-
+// validateInitialSetup checks the file's own shape. Squad type and faction type
+// names are owned by other packages (squadcore.StartingSquadRecipes and
+// overworld/core.ParseFactionType); setup/gamedata checks those after the load.
 func validateInitialSetup(cfg *JSONInitialSetup) error {
 	if len(cfg.Commanders) == 0 {
 		return fmt.Errorf("at least one commander required")
@@ -80,11 +63,6 @@ func validateInitialSetup(cfg *JSONInitialSetup) error {
 		}
 		if c.Squads.Count > 0 && len(c.Squads.TypePool) == 0 {
 			return fmt.Errorf("commander[%d] squads.typePool empty but count > 0", i)
-		}
-		for _, t := range c.Squads.TypePool {
-			if !validSquadTypeIDs[t] {
-				return fmt.Errorf("commander[%d] unknown squad type %q", i, t)
-			}
 		}
 		if c.IsPrimary {
 			primaryCount++
@@ -113,8 +91,8 @@ func validateInitialSetup(cfg *JSONInitialSetup) error {
 			len(f.FallbackPositions), len(f.Entries))
 	}
 	for i, e := range f.Entries {
-		if !validFactionTypeIDs[e.Type] {
-			return fmt.Errorf("factions.entries[%d] unknown faction type %q", i, e.Type)
+		if e.Type == "" {
+			return fmt.Errorf("factions.entries[%d] has no type", i)
 		}
 	}
 	return nil

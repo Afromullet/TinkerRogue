@@ -17,7 +17,7 @@ type ExplorationMode struct {
 
 func NewExplorationMode(modeManager *framework.UIModeManager) *ExplorationMode {
 	mode := &ExplorationMode{}
-	mode.SetModeName("exploration")
+	mode.SetModeName(framework.ModeExploration)
 	mode.SetReturnMode("") // No return mode - exploration is the main mode
 	mode.ModeManager = modeManager
 	mode.SetSelf(mode) // Required for panel registry building
@@ -31,11 +31,7 @@ func (em *ExplorationMode) GetActionMap() *framework.ActionMap {
 
 func (em *ExplorationMode) Initialize(ctx *framework.UIContext) error {
 	// Build base UI using ModeBuilder (minimal config - panels handled by registry)
-	err := framework.NewModeBuilder(&em.BaseMode, framework.ModeConfig{
-		ModeName:   "exploration",
-		ReturnMode: "", // No return mode - exploration is the main mode
-
-	}).Build(ctx)
+	err := framework.NewModeBuilder(&em.BaseMode, framework.ModeConfig{}).Build(ctx)
 
 	if err != nil {
 		return err

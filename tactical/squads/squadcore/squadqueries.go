@@ -257,12 +257,12 @@ func GetSquadTotalCapacity(squadID ecs.EntityID, squadmanager *common.EntityMana
 	leaderID := GetLeaderID(squadID, squadmanager)
 	if leaderID == 0 {
 		// No leader found - return default minimum capacity
-		return config.DefaultBaseCapacity
+		return config.Combat.BaseCapacity
 	}
 
 	attr := getUnitAttributes(leaderID, squadmanager)
 	if attr == nil {
-		return config.DefaultBaseCapacity
+		return config.Combat.BaseCapacity
 	}
 
 	return attr.GetUnitCapacity()
@@ -348,12 +348,12 @@ func GetSquadMovementSpeed(squadID ecs.EntityID, squadmanager *common.EntityMana
 }
 
 // GetSquadMovementSpeedOrDefault returns the squad's movement speed, falling back to
-// config.DefaultMovementSpeed only if the squad has no living units. A squad slowed
+// config.Combat.DefaultMovementSpeed only if the squad has no living units. A squad slowed
 // to 0 stays at 0.
 func GetSquadMovementSpeedOrDefault(squadID ecs.EntityID, manager *common.EntityManager) int {
 	speed, ok := squadMovementSpeed(squadID, manager)
 	if !ok {
-		return config.DefaultMovementSpeed
+		return config.Combat.DefaultMovementSpeed
 	}
 	return speed
 }

@@ -125,7 +125,30 @@ func InitUnitTemplatesFromJSON() error {
 		if err != nil {
 			return fmt.Errorf("failed to create unit from %s: %w", monster.UnitType, err)
 		}
+		if err := validateGrowthGrades(unit); err != nil {
+			return err
+		}
 		Units = append(Units, unit)
+	}
+	return nil
+}
+
+// validateGrowthGrades checks that a unit from the monster data has a growth
+// grade for every stat. A missing or misspelled grade would mean that stat never
+// grows, with nothing to say why.
+func validateGrowthGrades(unit UnitTemplate) error {
+	grades := []struct {
+		stat  string
+		grade unitprogression.GrowthGrade
+	}{
+		{"strength", unit.StatGrowths.Strength}, {"dexterity", unit.StatGrowths.Dexterity},
+		{"magic", unit.StatGrowths.Magic}, {"leadership", unit.StatGrowths.Leadership},
+		{"armor", unit.StatGrowths.Armor}, {"weapon", unit.StatGrowths.Weapon},
+	}
+	for _, g := range grades {
+		if !unitprogression.IsValidGrade(g.grade) {
+			return fmt.Errorf("invalid %s growth grade %q for %s, expected S, A, B, C, D, E or F", g.stat, g.grade, unit.UnitType)
+		}
 	}
 	return nil
 }

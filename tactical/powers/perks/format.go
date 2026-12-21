@@ -20,10 +20,6 @@ func FormatPerkDetail(def *PerkDefinition, includeName bool) string {
 	b.WriteString(def.Tier.String())
 	b.WriteString("\nCategory: ")
 	b.WriteString(def.Category.String())
-	if len(def.Roles) > 0 {
-		b.WriteString("\nRoles: ")
-		b.WriteString(strings.Join(def.Roles, ", "))
-	}
 	b.WriteString("\n\n")
 	b.WriteString(def.Description)
 	if len(def.ExclusiveWith) > 0 {

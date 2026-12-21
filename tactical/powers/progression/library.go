@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"game_main/core/common"
 	"game_main/tactical/powers/perks"
+	"game_main/tactical/squads/roster"
 	"game_main/templates"
 
 	"github.com/bytearena/ecs"
@@ -139,4 +140,17 @@ func AddArcanaPoints(ownerID ecs.EntityID, amount int, manager *common.EntityMan
 // AddSkillPoints grants Skill Points to an owner's progression.
 func AddSkillPoints(ownerID ecs.EntityID, amount int, manager *common.EntityManager) {
 	perkLib.addPoints(ownerID, amount, manager)
+}
+
+// EquipPerk equips a perk on a squad. It is the entry point for equipping: on
+// top of the slot rules in perks.EquipPerk it requires that the squad's owner has
+// unlocked the perk. A squad with no owner, or an owner with no progression
+// (enemy and NPC squads), is not restricted.
+func EquipPerk(squadID ecs.EntityID, perkID perks.PerkID, manager *common.EntityManager) error {
+	if ownerID := roster.FindSquadOwner(squadID, manager); ownerID != 0 {
+		if GetProgression(ownerID, manager) != nil && !IsPerkUnlocked(ownerID, perkID, manager) {
+			return fmt.Errorf("perk %q is not unlocked", perkID)
+		}
+	}
+	return perks.EquipPerk(squadID, perkID, manager)
 }

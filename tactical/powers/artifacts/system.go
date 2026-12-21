@@ -20,81 +20,49 @@ func defaultMaxArtifactSlots() int {
 
 // --- ArtifactInventoryData mutation functions ---
 
-// AddArtifactToInventory adds an artifact instance to the inventory as available (not equipped).
+// AddArtifactToInventory adds one copy of an artifact to the inventory.
 // Multiple copies of the same artifact are allowed.
 func AddArtifactToInventory(inv *ArtifactInventoryData, artifactID string) error {
 	if !CanAddArtifact(inv) {
 		return fmt.Errorf("inventory full (%d/%d)", totalInstanceCount(inv), inv.MaxArtifacts)
 	}
-	inv.OwnedArtifacts[artifactID] = append(inv.OwnedArtifacts[artifactID], &ArtifactInstance{EquippedOn: 0})
+	inv.Owned[artifactID]++
 	return nil
 }
 
-// RemoveArtifactFromInventory removes the first unequipped instance of the given artifact.
-func RemoveArtifactFromInventory(inv *ArtifactInventoryData, artifactID string) error {
-	instances, exists := inv.OwnedArtifacts[artifactID]
-	if !exists || len(instances) == 0 {
+// RemoveArtifactFromInventory removes one copy of an artifact. A copy that a
+// squad is carrying cannot be removed; unequip it first.
+func RemoveArtifactFromInventory(inv *ArtifactInventoryData, artifactID string, manager *common.EntityManager) error {
+	if inv.Owned[artifactID] == 0 {
 		return fmt.Errorf("artifact %q not in inventory", artifactID)
 	}
-	for i, inst := range instances {
-		if inst.EquippedOn == 0 {
-			inv.OwnedArtifacts[artifactID] = append(instances[:i], instances[i+1:]...)
-			if len(inv.OwnedArtifacts[artifactID]) == 0 {
-				delete(inv.OwnedArtifacts, artifactID)
-			}
-			return nil
-		}
+	if !IsArtifactAvailable(inv, artifactID, manager) {
+		return fmt.Errorf("artifact %q has no unequipped copies, unequip first", artifactID)
 	}
-	return fmt.Errorf("artifact %q has no unequipped instances, unequip first", artifactID)
+	inv.Owned[artifactID]--
+	if inv.Owned[artifactID] == 0 {
+		delete(inv.Owned, artifactID)
+	}
+	return nil
 }
 
-// MarkArtifactEquipped marks the first available instance of an artifact as equipped on a squad.
-func MarkArtifactEquipped(inv *ArtifactInventoryData, artifactID string, squadID ecs.EntityID) error {
-	instances, exists := inv.OwnedArtifacts[artifactID]
-	if !exists || len(instances) == 0 {
-		return fmt.Errorf("artifact %q not in inventory", artifactID)
-	}
-	for _, inst := range instances {
-		if inst.EquippedOn == 0 {
-			inst.EquippedOn = squadID
-			return nil
-		}
-	}
-	return fmt.Errorf("artifact %q has no available instances", artifactID)
-}
-
-// MarkArtifactAvailable marks the instance of an artifact equipped on the given squad as available.
-func MarkArtifactAvailable(inv *ArtifactInventoryData, artifactID string, squadID ecs.EntityID) error {
-	instances, exists := inv.OwnedArtifacts[artifactID]
-	if !exists || len(instances) == 0 {
-		return fmt.Errorf("artifact %q not in inventory", artifactID)
-	}
-	for _, inst := range instances {
-		if inst.EquippedOn == squadID {
-			inst.EquippedOn = 0
-			return nil
-		}
-	}
-	return fmt.Errorf("artifact %q not equipped on squad %d", artifactID, squadID)
-}
-
-// EquipArtifact equips an artifact on a squad. The player must own the artifact
-// and it must be available (not equipped elsewhere). The squad must have a free slot.
+// EquipArtifact equips an artifact on a squad. The player must own a copy that no
+// squad is carrying, and the squad must have a free slot and not already carry
+// this artifact. Equipping is one write: the artifact ID goes on the squad.
 func EquipArtifact(playerID, squadID ecs.EntityID, artifactID string, manager *common.EntityManager) error {
 	def := templates.GetArtifactDefinition(artifactID)
 	if def == nil {
 		return fmt.Errorf("artifact %q not found in registry", artifactID)
 	}
 
-	// Verify player owns the artifact and it's available
 	inventory := GetPlayerArtifactInventory(playerID, manager)
 	if inventory == nil {
 		return fmt.Errorf("player %d has no artifact inventory", playerID)
 	}
-	if !IsArtifactAvailable(inventory, artifactID) {
-		if !OwnsArtifact(inventory, artifactID) {
-			return fmt.Errorf("player does not own artifact %q", artifactID)
-		}
+	if !OwnsArtifact(inventory, artifactID) {
+		return fmt.Errorf("player does not own artifact %q", artifactID)
+	}
+	if !IsArtifactAvailable(inventory, artifactID, manager) {
 		return fmt.Errorf("artifact %q is already equipped on another squad", artifactID)
 	}
 
@@ -129,51 +97,24 @@ func EquipArtifact(playerID, squadID ecs.EntityID, artifactID string, manager *c
 	}
 
 	data.EquippedArtifacts = append(data.EquippedArtifacts, artifactID)
-
-	// Mark as equipped in inventory
-	if err := MarkArtifactEquipped(inventory, artifactID, squadID); err != nil {
-		// Rollback: remove the artifact we just appended
-		data.EquippedArtifacts = data.EquippedArtifacts[:len(data.EquippedArtifacts)-1]
-		return fmt.Errorf("failed to mark artifact equipped: %w", err)
-	}
-
 	return nil
 }
 
-// UnequipArtifact removes a specific artifact from a squad and returns it to inventory.
-func UnequipArtifact(playerID, squadID ecs.EntityID, artifactID string, manager *common.EntityManager) error {
+// UnequipArtifact takes an artifact off a squad. The copy is then available
+// again, because availability is counted from what squads carry.
+func UnequipArtifact(squadID ecs.EntityID, artifactID string, manager *common.EntityManager) error {
 	data := GetEquipmentData(squadID, manager)
 	if data == nil {
 		return fmt.Errorf("squad %d has no equipment component", squadID)
 	}
 
-	// Find and remove the artifact from the slice
-	found := false
 	for i, equipped := range data.EquippedArtifacts {
 		if equipped == artifactID {
 			data.EquippedArtifacts = append(data.EquippedArtifacts[:i], data.EquippedArtifacts[i+1:]...)
-			found = true
-			break
+			return nil
 		}
 	}
-	if !found {
-		return fmt.Errorf("artifact %q is not equipped on squad %d", artifactID, squadID)
-	}
-
-	// Return to inventory
-	inventory := GetPlayerArtifactInventory(playerID, manager)
-	if inventory == nil {
-		// Rollback: re-add the artifact
-		data.EquippedArtifacts = append(data.EquippedArtifacts, artifactID)
-		return fmt.Errorf("player %d has no artifact inventory", playerID)
-	}
-	if err := MarkArtifactAvailable(inventory, artifactID, squadID); err != nil {
-		// Rollback: re-add the artifact
-		data.EquippedArtifacts = append(data.EquippedArtifacts, artifactID)
-		return fmt.Errorf("failed to return artifact to inventory: %w", err)
-	}
-
-	return nil
+	return fmt.Errorf("artifact %q is not equipped on squad %d", artifactID, squadID)
 }
 
 // ApplyArtifactStatEffects applies permanent stat effects from all equipped
@@ -181,10 +122,10 @@ func UnequipArtifact(playerID, squadID ecs.EntityID, artifactID string, manager 
 // start by CombatService.InitializeCombat, before turn initialization.
 //
 // Inverse: there is no artifact-specific remove. Cleanup happens at battle
-// exit via CombatService.cleanupEffects, which calls effects.RemoveAllEffects
-// per surviving player unit (combat_service.go:267). That removes ALL active
-// effects (artifacts + spells) uniformly — both layers attach as ActiveEffect
-// entries on the unit, so a single bulk-remove is the correct inverse.
+// exit via CombatService.cleanupEffects, which calls
+// effects.RemoveAllEffectsInWorld. That removes ALL active effects (artifacts +
+// spells) uniformly — both layers attach as ActiveEffect entries on the unit,
+// so a single bulk-remove is the correct inverse.
 func ApplyArtifactStatEffects(squadIDs []ecs.EntityID, manager *common.EntityManager) {
 	for _, squadID := range squadIDs {
 		defs := GetArtifactDefinitions(squadID, manager)

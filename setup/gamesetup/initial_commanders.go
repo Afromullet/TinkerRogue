@@ -48,7 +48,7 @@ func CreateInitialCommanders(em *common.EntityManager, pd *common.PlayerData, st
 		)
 
 		// Seed starter perks/spells onto the commander's progression before any
-		// squads are created; InitSquadSpellsFromLeader filters against this list.
+		// squads are created; spells.GetSquadSpellIDs filters against this list.
 		commander.SeedStarters(cmdID, em)
 
 		if err := commander.AddCommanderToPlayerRoster(pd.PlayerEntityID, cmdID, em); err != nil {
